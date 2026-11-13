@@ -16,6 +16,10 @@
     "src/disponibilidad/dominio/referencia-temporal.ts",
     "src/disponibilidad/dominio/periodo-temporal.ts",
     "src/disponibilidad/dominio/interseccion-temporal.ts",
-    "test/disponibilidad/dominio/periodo-temporal.test.ts"
+    "test/disponibilidad/dominio/periodo-temporal.test.ts",
+    "src/solicitudes/aplicacion/registrar-solicitud-evento.ts",
+    "test/solicitudes/aplicacion/registrar-solicitud-evento.test.ts",
+    "src/reservas/aplicacion/evaluar-precondicion-temporal-evento.ts",
+    "test/reservas/aplicacion/evaluar-precondicion-temporal-evento.test.ts"
   ]
 }
