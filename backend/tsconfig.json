@@ -1,0 +1,21 @@
+{
+  "compilerOptions": {
+    "target": "ES2023",
+    "lib": ["ES2023"],
+    "module": "NodeNext",
+    "moduleResolution": "NodeNext",
+    "types": ["node"],
+    "rootDir": ".",
+    "outDir": "dist",
+    "strict": true,
+    "noEmitOnError": true,
+    "forceConsistentCasingInFileNames": true,
+    "incremental": false
+  },
+  "files": [
+    "src/disponibilidad/dominio/referencia-temporal.ts",
+    "src/disponibilidad/dominio/periodo-temporal.ts",
+    "src/disponibilidad/dominio/interseccion-temporal.ts",
+    "test/disponibilidad/dominio/periodo-temporal.test.ts"
+  ]
+}
