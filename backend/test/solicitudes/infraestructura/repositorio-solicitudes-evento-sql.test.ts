@@ -3,13 +3,30 @@ import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { unlinkSync, existsSync } from "node:fs";
+import {
+  unlinkSync,
+  existsSync,
+  writeFileSync,
+  mkdtempSync,
+  symlinkSync,
+  rmSync,
+  mkdirSync,
+  statSync,
+  realpathSync,
+} from "node:fs";
+import fs from "node:fs";
+import { syncBuiltinESMExports } from "node:module";
 import { randomUUID } from "node:crypto";
 import { RepositorioSolicitudesEventoSql } from "../../../src/solicitudes/infraestructura/repositorio-solicitudes-evento-sql.js";
 import type { SolicitudInicialEvento } from "../../../src/solicitudes/aplicacion/registrar-solicitud-evento.js";
 import {
   validarRutaSqlite,
   encontrarRaizRepositorio,
+  resolverRutaCanonica,
+  resolverRutaCanonicaExistente,
+  resolverRutaCanonicaSegura,
+  rutaEstaDentroDeDirectorio,
+  esDirectorioInsensibleAMayusculas,
 } from "../../../src/app-demo.js";
 
 function solicitudBase(parcial: Partial<SolicitudInicialEvento> = {}): SolicitudInicialEvento {
@@ -217,6 +234,271 @@ describe("Validación de seguridad de URBANPULSE_SQLITE_PATH (app-demo)", () => 
       () => validarRutaSqlite(rutaInexistente),
       /El directorio padre para la base de datos no existe/,
     );
+  });
+
+  it("rechaza si el directorio padre es en realidad un archivo regular", () => {
+    const tempFile = join(tmpdir(), `archivo-padre-${randomUUID()}.txt`);
+    writeFileSync(tempFile, "no soy un directorio");
+    try {
+      const rutaInvalida = join(tempFile, "base.db");
+      assert.throws(
+        () => validarRutaSqlite(rutaInvalida),
+        /La ruta padre de la base de datos no es un directorio/,
+      );
+    } finally {
+      if (existsSync(tempFile)) unlinkSync(tempFile);
+    }
+  });
+
+  it("respeta el casing observado del volumen sin inferirlo del sistema operativo", () => {
+    const tempDir = mkdtempSync(join(tmpdir(), "up-casing-"));
+    const repo = join(tempDir, "Repo");
+    const variante = join(tempDir, "rEPO");
+    mkdirSync(repo);
+    try {
+      // Oráculo independiente: existencia e identidad de ambas grafías.
+      const insensible = existsSync(variante) &&
+        statSync(repo).ino === statSync(variante).ino &&
+        statSync(repo).dev === statSync(variante).dev;
+      assert.equal(esDirectorioInsensibleAMayusculas(repo), insensible);
+      if (insensible) {
+        assert.throws(() => validarRutaSqlite(join(variante, "nuevo.db"), repo), /fuera de TODO/);
+      } else {
+        mkdirSync(variante);
+        assert.equal(rutaEstaDentroDeDirectorio(variante, repo), false);
+        assert.equal(validarRutaSqlite(join(variante, "nuevo.db"), repo), join(variante, "nuevo.db"));
+      }
+      assert.throws(() => validarRutaSqlite(join(repo, "nuevo.db"), repo), /fuera de TODO/);
+    } finally {
+      rmSync(tempDir, { recursive: true, force: true });
+    }
+  });
+
+  it("resolverRutaCanonicaExistente falla de forma explicita (fail-closed) ante rutas inexistentes o inaccesibles", () => {
+    const rutaInexistente = join(tmpdir(), `inexistente-${randomUUID()}.db`);
+    assert.throws(
+      () => resolverRutaCanonicaExistente(rutaInexistente),
+      { code: "ENOENT" },
+    );
+  });
+
+  it("resolverRutaCanonicaSegura preserva archivos nuevos sobre directorios existentes", () => {
+    const tempDir = mkdtempSync(join(tmpdir(), "up-segura-"));
+    try {
+      const archivoNuevo = join(tempDir, "nuevo.db");
+      const resuelta = resolverRutaCanonicaSegura(archivoNuevo);
+      const tempDirCanonica = resolverRutaCanonicaExistente(tempDir);
+      assert.equal(resuelta, join(tempDirCanonica, "nuevo.db"));
+    } finally {
+      rmSync(tempDir, { recursive: true, force: true });
+    }
+  });
+
+  it("rechaza si no se puede verificar la raiz del repositorio", () => {
+    const raizInvalida = join(
+      tmpdir(),
+      `raiz-inexistente-${randomUUID()}`,
+      `sub-${randomUUID()}`,
+    );
+    const rutaValida = join(tmpdir(), "valida.db");
+    assert.throws(
+      () => validarRutaSqlite(rutaValida, raizInvalida),
+      /No se pudo verificar la raiz del repositorio/,
+    );
+  });
+
+  it("comprueba pertenencia canónica con rutaEstaDentroDeDirectorio", () => {
+    assert.equal(rutaEstaDentroDeDirectorio(raizRepo, raizRepo), true);
+    assert.equal(
+      rutaEstaDentroDeDirectorio(join(raizRepo, "backend"), raizRepo),
+      true,
+    );
+    assert.equal(
+      rutaEstaDentroDeDirectorio(join(tmpdir(), "otra-cosa"), raizRepo),
+      false,
+    );
+  });
+
+  it("enlace simbólico válido hacia dentro del repositorio es rechazado (SEC-02)", (t) => {
+    const tempDir = mkdtempSync(join(tmpdir(), "up-sym-test-"));
+    const linkPath = join(tempDir, "link-al-repo.db");
+    const targetDentroRepo = join(raizRepo, "backend", "package.json");
+    try {
+      symlinkSync(targetDentroRepo, linkPath);
+    } catch (err) {
+      if (process.platform !== "win32" || !["EPERM", "EACCES"].includes((err as NodeJS.ErrnoException).code ?? "")) throw err;
+      // En Windows sin Developer Mode ni elevación administrativa, symlinkSync arroja EPERM
+      t.skip("Privilegios del sistema operativo insuficientes para crear enlaces simbólicos en este entorno (requiere SeCreateSymbolicLinkPrivilege o Developer Mode)");
+      rmSync(tempDir, { recursive: true, force: true });
+      return;
+    }
+
+    try {
+      assert.throws(
+        () => validarRutaSqlite(linkPath),
+        /se resuelve mediante enlace simbolico dentro del repositorio/,
+      );
+    } finally {
+      rmSync(tempDir, { recursive: true, force: true });
+    }
+  });
+
+  it("enlace simbólico roto es rechazado de forma explícita fail-closed (SEC-02)", (t) => {
+    const tempDir = mkdtempSync(join(tmpdir(), "up-sym-roto-"));
+    const linkPath = join(tempDir, "link-roto.db");
+    const targetInexistente = join(tmpdir(), `inexistente-${randomUUID()}.db`);
+    try {
+      symlinkSync(targetInexistente, linkPath);
+    } catch (err) {
+      if (process.platform !== "win32" || !["EPERM", "EACCES"].includes((err as NodeJS.ErrnoException).code ?? "")) throw err;
+      t.skip("Privilegios del sistema operativo insuficientes para crear enlaces simbólicos en este entorno (requiere SeCreateSymbolicLinkPrivilege o Developer Mode)");
+      rmSync(tempDir, { recursive: true, force: true });
+      return;
+    }
+
+    try {
+      assert.throws(
+        () => validarRutaSqlite(linkPath),
+        { code: "ENOENT" },
+      );
+    } finally {
+      rmSync(tempDir, { recursive: true, force: true });
+    }
+  });
+
+  it("enlace simbólico válido hacia fuera del repositorio es aceptado si cumple restricciones (SEC-02)", (t) => {
+    const tempDir = mkdtempSync(join(tmpdir(), "up-sym-fuera-"));
+    const linkPath = join(tempDir, "link-fuera.db");
+    const targetFueraRepo = join(tempDir, "archivo-real-fuera.db");
+    writeFileSync(targetFueraRepo, "dummy db content");
+
+    try {
+      symlinkSync(targetFueraRepo, linkPath);
+    } catch (err) {
+      if (process.platform !== "win32" || !["EPERM", "EACCES"].includes((err as NodeJS.ErrnoException).code ?? "")) throw err;
+      t.skip("Privilegios del sistema operativo insuficientes para crear enlaces simbólicos en este entorno (requiere SeCreateSymbolicLinkPrivilege o Developer Mode)");
+      rmSync(tempDir, { recursive: true, force: true });
+      return;
+    }
+
+    try {
+      const res = validarRutaSqlite(linkPath);
+      assert.equal(res, linkPath);
+    } finally {
+      rmSync(tempDir, { recursive: true, force: true });
+    }
+  });
+
+  it("encuentra el marcador .git más cercano sin depender de los ascendentes de tmpdir", () => {
+    const tempDir = mkdtempSync(join(tmpdir(), "up-git-"));
+    try {
+      writeFileSync(join(tempDir, ".git"), "gitdir: marcador-de-prueba");
+      const hijo = join(tempDir, "hijo");
+      mkdirSync(hijo);
+      assert.equal(encontrarRaizRepositorio(hijo), resolverRutaCanonicaExistente(tempDir));
+    } finally {
+      rmSync(tempDir, { recursive: true, force: true });
+    }
+  });
+
+  for (const code of ["EPERM", "EACCES", "EIO"]) {
+    it(`no oculta ${code} al resolver un ancestro de un archivo nuevo`, (t) => {
+      const tempDir = mkdtempSync(join(tmpdir(), "up-error-"));
+      const native = realpathSync.native;
+      const causa = Object.assign(new Error("fallo inyectado sin texto de permisos"), { code });
+      t.mock.method(realpathSync, "native", ((ruta: string) => {
+        if (ruta === tempDir) throw causa;
+        return native(ruta);
+      }) as typeof realpathSync.native);
+      try {
+        assert.throws(() => resolverRutaCanonica(join(tempDir, "ausente", "nuevo.db")), { code, cause: causa });
+        assert.throws(() => validarRutaSqlite(join(tempDir, "nuevo.db")), { code });
+      } finally {
+        t.mock.restoreAll();
+        rmSync(tempDir, { recursive: true, force: true });
+      }
+    });
+
+    it(`rechaza ${code} al resolver un enlace (inyección de fallo de filesystem)`, (t) => {
+      const tempDir = mkdtempSync(join(tmpdir(), "up-link-error-"));
+      const ruta = join(tempDir, "enlace.db");
+      const lstat = fs.lstatSync;
+      const native = realpathSync.native;
+      const causa = Object.assign(new Error("fallo inyectado"), { code });
+      t.mock.method(fs, "lstatSync", ((entrada: string) => {
+        if (entrada === ruta) return { isSymbolicLink: () => true };
+        return lstat(entrada);
+      }) as typeof fs.lstatSync);
+      syncBuiltinESMExports();
+      t.mock.method(realpathSync, "native", ((entrada: string) => {
+        if (entrada === ruta) throw causa;
+        return native(entrada);
+      }) as typeof realpathSync.native);
+      try {
+        assert.throws(() => resolverRutaCanonica(ruta), { code, cause: causa });
+        assert.throws(() => validarRutaSqlite(ruta), { code });
+      } finally {
+        t.mock.restoreAll();
+        syncBuiltinESMExports();
+        rmSync(tempDir, { recursive: true, force: true });
+      }
+    });
+  }
+
+  for (const code of ["EPERM", "EACCES"]) {
+    it(`no interpreta lstat ${code} como archivo inexistente`, (t) => {
+      const ruta = join(tmpdir(), `up-lstat-${randomUUID()}.db`);
+      const original = fs.lstatSync;
+      t.mock.method(fs, "lstatSync", ((entrada: string) => {
+        if (entrada === ruta) throw Object.assign(new Error("fallo inyectado"), { code });
+        return original(entrada);
+      }) as typeof fs.lstatSync);
+      syncBuiltinESMExports();
+      try {
+        assert.throws(() => resolverRutaCanonica(ruta), { code });
+        assert.throws(() => validarRutaSqlite(ruta), { code });
+      } finally {
+        t.mock.restoreAll();
+        syncBuiltinESMExports();
+      }
+    });
+  }
+
+  it("rechaza ENOENT de realpath sobre una entrada existente", (t) => {
+    const tempDir = mkdtempSync(join(tmpdir(), "up-existing-"));
+    const ruta = join(tempDir, "existente.db");
+    writeFileSync(ruta, "");
+    const native = realpathSync.native;
+    t.mock.method(realpathSync, "native", ((entrada: string) => {
+      if (entrada === ruta) throw Object.assign(new Error("fallo inyectado"), { code: "ENOENT" });
+      return native(entrada);
+    }) as typeof realpathSync.native);
+    try {
+      assert.throws(() => resolverRutaCanonica(ruta), { code: "ENOENT" });
+      assert.throws(() => validarRutaSqlite(ruta), { code: "ENOENT" });
+    } finally {
+      t.mock.restoreAll();
+      rmSync(tempDir, { recursive: true, force: true });
+    }
+  });
+
+  it("rechaza enlaces rotos usados como ancestros sin reconstruirlos", (t) => {
+    const tempDir = mkdtempSync(join(tmpdir(), "up-ancestor-"));
+    const enlace = join(tempDir, "roto");
+    try {
+      try {
+        symlinkSync(join(tempDir, "ausente"), enlace, "dir");
+      } catch (err) {
+        if (process.platform !== "win32" || !["EPERM", "EACCES"].includes((err as NodeJS.ErrnoException).code ?? "")) throw err;
+        t.skip("Windows no permite crear enlaces simbólicos en este entorno");
+        return;
+      }
+      assert.throws(() => resolverRutaCanonica(enlace), { code: "ENOENT" });
+      assert.throws(() => resolverRutaCanonica(join(enlace, "nuevo.db")), { code: "ENOENT" });
+      assert.throws(() => validarRutaSqlite(join(enlace, "nuevo.db")));
+    } finally {
+      rmSync(tempDir, { recursive: true, force: true });
+    }
   });
 
   it("acepta una ruta absoluta válida fuera del repositorio", () => {

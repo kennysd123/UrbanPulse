@@ -1,21 +1,108 @@
 import { DatabaseSync } from "node:sqlite";
 import { fileURLToPath } from "node:url";
-import { isAbsolute, resolve, dirname, sep } from "node:path";
-import { existsSync, statSync, realpathSync } from "node:fs";
+import { isAbsolute, resolve, dirname, basename, sep } from "node:path";
+import {
+  existsSync,
+  statSync,
+  lstatSync,
+  realpathSync,
+} from "node:fs";
 import { RepositorioSolicitudesEventoSql } from "./solicitudes/infraestructura/repositorio-solicitudes-evento-sql.js";
 import { ServidorSolicitudesHttp } from "./solicitudes/presentacion/servidor-solicitudes-http.js";
 
 const PUERTO_DEFAULT = 3000;
 
+export function resolverRutaCanonica(ruta: string): string {
+  return resolverRutaCanonicaSegura(ruta);
+}
+
+function errorDeRuta(contexto: string, ruta: string, causa: unknown): Error {
+  const code = (causa as NodeJS.ErrnoException).code ?? "UNKNOWN";
+  return Object.assign(new Error(`${contexto} (${code}): ${ruta}`, { cause: causa }), { code });
+}
+
+export function resolverRutaCanonicaExistente(ruta: string): string {
+  const rutaResuelta = resolve(ruta);
+  try {
+    return typeof realpathSync.native === "function"
+      ? realpathSync.native(rutaResuelta)
+      : realpathSync(rutaResuelta);
+  } catch (err: unknown) {
+    throw errorDeRuta("No se pudo resolver la ruta canonica", rutaResuelta, err);
+  }
+}
+
+export function resolverRutaCanonicaSegura(ruta: string): string {
+  let actual = resolve(ruta);
+  const segmentosFaltantes: string[] = [];
+  while (true) {
+    try {
+      lstatSync(actual);
+    } catch (err: unknown) {
+      // Solo una entrada ausente permite ascender. Un enlace roto existe para
+      // lstat y debe fallar en realpath, sin intentar reconstruir su destino.
+      const padre = dirname(actual);
+      if ((err as NodeJS.ErrnoException).code !== "ENOENT" || padre === actual) {
+        throw errorDeRuta("Error al inspeccionar la ruta", actual, err);
+      }
+      segmentosFaltantes.unshift(basename(actual));
+      actual = padre;
+      continue;
+    }
+    const canonica = resolverRutaCanonicaExistente(actual);
+    if (segmentosFaltantes.length > 0 && !statSync(canonica).isDirectory()) {
+      throw errorDeRuta("El ancestro no es un directorio", actual, { code: "ENOTDIR" });
+    }
+    return resolve(canonica, ...segmentosFaltantes);
+  }
+}
+
+export function esDirectorioInsensibleAMayusculas(dirReferencia: string): boolean {
+  const dirNorm = resolverRutaCanonicaSegura(dirReferencia);
+  let existente = dirNorm;
+  while (!existsSync(existente) && dirname(existente) !== existente) {
+    existente = dirname(existente);
+  }
+  const nombre = basename(existente);
+  const invertido = nombre.replace(/[a-zA-Z]/g, (letra) =>
+    letra === letra.toLowerCase() ? letra.toUpperCase() : letra.toLowerCase());
+  if (invertido === nombre) return false;
+  const original = statSync(existente);
+  try {
+    const alternativo = statSync(resolve(dirname(existente), invertido));
+    return original.ino === alternativo.ino && original.dev === alternativo.dev;
+  } catch (err: unknown) {
+    if ((err as NodeJS.ErrnoException).code === "ENOENT") return false;
+    throw errorDeRuta("No se pudo verificar la sensibilidad a mayusculas", existente, err);
+  }
+}
+
+export function rutaEstaDentroDeDirectorio(
+  rutaHijo: string,
+  rutaPadreRaiz: string,
+): boolean {
+  const hijoNorm = resolve(rutaHijo);
+  const padreNorm = resolve(rutaPadreRaiz);
+  const insensible =
+    esDirectorioInsensibleAMayusculas(padreNorm) ||
+    esDirectorioInsensibleAMayusculas(hijoNorm);
+
+  const h = insensible ? hijoNorm.toLowerCase() : hijoNorm;
+  const p = insensible ? padreNorm.toLowerCase() : padreNorm;
+
+  if (h === p) {
+    return true;
+  }
+
+  const prefijoConSeparador = p.endsWith(sep) ? p : p + sep;
+  return h.startsWith(prefijoConSeparador);
+}
+
 export function encontrarRaizRepositorio(desdeDirectorio?: string): string {
   let actual = resolve(desdeDirectorio ?? dirname(fileURLToPath(import.meta.url)));
   while (true) {
     if (existsSync(resolve(actual, ".git"))) {
-      try {
-        return realpathSync(actual);
-      } catch {
-        return actual;
-      }
+      return resolverRutaCanonicaExistente(actual);
     }
     const padre = dirname(actual);
     if (padre === actual) {
@@ -47,62 +134,76 @@ export function validarRutaSqlite(
   const raizRepo = raizRepoPersonalizada ?? encontrarRaizRepositorio();
   let raizRepoReal: string;
   try {
-    raizRepoReal = realpathSync(raizRepo);
-  } catch {
-    raizRepoReal = resolve(raizRepo);
+    raizRepoReal = resolverRutaCanonicaExistente(raizRepo);
+  } catch (err: unknown) {
+    throw errorDeRuta("No se pudo verificar la raiz del repositorio", raizRepo, err);
   }
 
   const rutaNormalizada = resolve(ruta);
   const dirPadre = dirname(rutaNormalizada);
 
-  if (!existsSync(dirPadre)) {
-    throw new Error(
-      `El directorio padre para la base de datos no existe: ${dirPadre}`,
-    );
-  }
-
+  let statsPadre: ReturnType<typeof statSync>;
   let dirPadreReal: string;
   try {
-    const statsPadre = statSync(dirPadre);
-    if (!statsPadre.isDirectory()) {
-      throw new Error(
-        `La ruta padre de la base de datos no es un directorio: ${dirPadre}`,
-      );
-    }
-    dirPadreReal = realpathSync(dirPadre);
-  } catch (err) {
-    if (err instanceof Error && err.message.includes("no es un directorio")) {
-      throw err;
-    }
-    throw new Error(`No se pudo verificar el directorio padre: ${dirPadre}`);
+    statsPadre = statSync(dirPadre);
+    dirPadreReal = resolverRutaCanonicaExistente(dirPadre);
+  } catch (err: unknown) {
+    const contexto = (err as NodeJS.ErrnoException).code === "ENOENT"
+      ? "El directorio padre para la base de datos no existe o su enlace no se puede resolver"
+      : "No se pudo verificar el directorio padre";
+    throw errorDeRuta(contexto, dirPadre, err);
+  }
+  if (!statsPadre.isDirectory()) {
+    throw errorDeRuta("La ruta padre de la base de datos no es un directorio", dirPadre, { code: "ENOTDIR" });
   }
 
-  if (
-    dirPadreReal === raizRepoReal ||
-    dirPadreReal.startsWith(raizRepoReal + sep)
-  ) {
+  if (rutaEstaDentroDeDirectorio(dirPadreReal, raizRepoReal)) {
     throw new Error(
       "URBANPULSE_SQLITE_PATH debe residir fuera de TODO el repositorio UrbanPulse.\n" +
         `Repositorio: ${raizRepoReal}\nRuta recibida: ${rutaNormalizada}`,
     );
   }
 
-  if (existsSync(rutaNormalizada)) {
+  // Inspección de archivo o enlace simbólico si existe la ruta destino
+  let lstatsDestino: ReturnType<typeof lstatSync> | undefined;
+  try {
+    lstatsDestino = lstatSync(rutaNormalizada);
+  } catch (err: unknown) {
+    const errorObj = err as { code?: string };
+    if (errorObj.code === "ENOENT") {
+      // El archivo todavía no existe; el directorio padre ya fue canónicamente validado fuera del repo
+      return rutaNormalizada;
+    }
+    throw errorDeRuta("No se pudo verificar la ruta de la base de datos", rutaNormalizada, err);
+  }
+
+  if (lstatsDestino.isSymbolicLink()) {
+    let destinoEnlaceReal: string;
     try {
-      const archivoReal = realpathSync(rutaNormalizada);
-      if (
-        archivoReal === raizRepoReal ||
-        archivoReal.startsWith(raizRepoReal + sep)
-      ) {
-        throw new Error(
-          "URBANPULSE_SQLITE_PATH se resuelve mediante enlace simbolico dentro del repositorio.\n" +
-            `Repositorio: ${raizRepoReal}\nRuta real: ${archivoReal}`,
-        );
-      }
-    } catch (err) {
-      if (err instanceof Error && err.message.includes("dentro del repositorio")) {
-        throw err;
-      }
+      destinoEnlaceReal = resolverRutaCanonicaExistente(rutaNormalizada);
+    } catch (err: unknown) {
+      throw errorDeRuta("No se pudo verificar el destino del enlace simbolico", rutaNormalizada, err);
+    }
+
+    if (rutaEstaDentroDeDirectorio(destinoEnlaceReal, raizRepoReal)) {
+      throw new Error(
+        "URBANPULSE_SQLITE_PATH se resuelve mediante enlace simbolico dentro del repositorio.\n" +
+          `Repositorio: ${raizRepoReal}\nRuta real: ${destinoEnlaceReal}`,
+      );
+    }
+  } else {
+    let archivoReal: string;
+    try {
+      archivoReal = resolverRutaCanonicaExistente(rutaNormalizada);
+    } catch (err: unknown) {
+      throw errorDeRuta("No se pudo verificar el archivo existente", rutaNormalizada, err);
+    }
+
+    if (rutaEstaDentroDeDirectorio(archivoReal, raizRepoReal)) {
+      throw new Error(
+        "URBANPULSE_SQLITE_PATH debe residir fuera de TODO el repositorio UrbanPulse.\n" +
+          `Repositorio: ${raizRepoReal}\nRuta real: ${archivoReal}`,
+      );
     }
   }
 
