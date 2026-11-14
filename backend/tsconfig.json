@@ -20,6 +20,13 @@
     "src/solicitudes/aplicacion/registrar-solicitud-evento.ts",
     "test/solicitudes/aplicacion/registrar-solicitud-evento.test.ts",
     "src/reservas/aplicacion/evaluar-precondicion-temporal-evento.ts",
-    "test/reservas/aplicacion/evaluar-precondicion-temporal-evento.test.ts"
+    "test/reservas/aplicacion/evaluar-precondicion-temporal-evento.test.ts",
+    "src/solicitudes/infraestructura/repositorio-solicitudes-evento-sql.ts",
+    "src/solicitudes/presentacion/dto-solicitud-evento.ts",
+    "src/solicitudes/presentacion/controlador-solicitud-evento.ts",
+    "src/solicitudes/presentacion/servidor-solicitudes-http.ts",
+    "src/app-demo.ts",
+    "test/solicitudes/infraestructura/repositorio-solicitudes-evento-sql.test.ts",
+    "test/solicitudes/presentacion/controlador-solicitud-evento.test.ts"
   ]
 }
