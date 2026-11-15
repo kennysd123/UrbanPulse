@@ -230,7 +230,7 @@ async function iniciar(): Promise<void> {
   console.log(`[app-demo] Base de datos SQLite validada: ${rutaSqlite}`);
   const db = new DatabaseSync(rutaSqlite);
   const repositorio = new RepositorioSolicitudesEventoSql(db);
-  const servidor = new ServidorSolicitudesHttp(repositorio);
+  const servidor = new ServidorSolicitudesHttp(repositorio, repositorio);
 
   const info = await servidor.iniciar(puertoDeseado);
   console.log(

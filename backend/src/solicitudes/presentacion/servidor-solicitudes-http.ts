@@ -1,6 +1,8 @@
 import { createServer, type Server } from "node:http";
 import type { PuertoRegistroSolicitudEvento } from "../aplicacion/registrar-solicitud-evento.js";
 import { ControladorSolicitudEvento } from "./controlador-solicitud-evento.js";
+import type { PuertoLecturaSolicitudEvento } from "../aplicacion/consultar-solicitud-evento.js";
+import { ControladorConsultaSolicitudEvento, esDestinoConsultaSolicitudEvento } from "./controlador-consulta-solicitud-evento.js";
 
 export const HOST_LOCAL_SEGURO = "127.0.0.1";
 
@@ -9,10 +11,13 @@ export class ServidorSolicitudesHttp {
   private readonly controlador: ControladorSolicitudEvento;
   private puertoAsignado: number | null = null;
 
-  constructor(puertoRegistro: PuertoRegistroSolicitudEvento) {
+  constructor(puertoRegistro: PuertoRegistroSolicitudEvento, puertoLectura?: PuertoLecturaSolicitudEvento) {
     this.controlador = new ControladorSolicitudEvento(puertoRegistro);
+    const consulta = puertoLectura ? new ControladorConsultaSolicitudEvento(puertoLectura) : undefined;
     this.servidor = createServer((req, res) => {
-      this.controlador.manejarPeticion(req, res).catch(() => {
+      const controlador = consulta && req.method === "GET" && esDestinoConsultaSolicitudEvento(req.url ?? "")
+        ? consulta : this.controlador;
+      controlador.manejarPeticion(req, res).catch(() => {
         if (!res.headersSent) {
           res.writeHead(500, { "Content-Type": "application/json; charset=utf-8" });
           res.end(

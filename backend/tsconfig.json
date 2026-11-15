@@ -13,6 +13,10 @@
     "incremental": false
   },
   "files": [
+    "src/solicitudes/aplicacion/consultar-solicitud-evento.ts",
+    "src/solicitudes/presentacion/controlador-consulta-solicitud-evento.ts",
+    "test/solicitudes/aplicacion/consultar-solicitud-evento.test.ts",
+    "test/solicitudes/presentacion/controlador-consulta-solicitud-evento.test.ts",
     "src/disponibilidad/dominio/referencia-temporal.ts",
     "src/disponibilidad/dominio/periodo-temporal.ts",
     "src/disponibilidad/dominio/interseccion-temporal.ts",
