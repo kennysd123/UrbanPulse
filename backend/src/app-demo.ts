@@ -236,6 +236,7 @@ async function iniciar(): Promise<void> {
   console.log(
     `[app-demo] Servidor de demostración escuchando en ${info.url}\n` +
       `[app-demo] Endpoint: POST ${info.url}/api/v1/solicitudes-evento\n` +
+      `[app-demo] Swagger UI: ${info.url}/docs\n` +
       `[app-demo] Presione Ctrl+C para finalizar de forma ordenada.`,
   );
 

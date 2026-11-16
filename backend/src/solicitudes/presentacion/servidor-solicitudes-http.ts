@@ -1,4 +1,5 @@
 import { createServer, type Server } from "node:http";
+import { crearDocumentacionDemo } from "./documentacion-api-demo.js";
 import type { PuertoRegistroSolicitudEvento } from "../aplicacion/registrar-solicitud-evento.js";
 import { ControladorSolicitudEvento } from "./controlador-solicitud-evento.js";
 import type { PuertoLecturaSolicitudEvento } from "../aplicacion/consultar-solicitud-evento.js";
@@ -14,7 +15,9 @@ export class ServidorSolicitudesHttp {
   constructor(puertoRegistro: PuertoRegistroSolicitudEvento, puertoLectura?: PuertoLecturaSolicitudEvento) {
     this.controlador = new ControladorSolicitudEvento(puertoRegistro);
     const consulta = puertoLectura ? new ControladorConsultaSolicitudEvento(puertoLectura) : undefined;
+    const documentacion = crearDocumentacionDemo(!!puertoLectura);
     this.servidor = createServer((req, res) => {
+      if (documentacion(req, res)) return;
       const controlador = consulta && req.method === "GET" && esDestinoConsultaSolicitudEvento(req.url ?? "")
         ? consulta : this.controlador;
       controlador.manejarPeticion(req, res).catch(() => {

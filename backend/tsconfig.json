@@ -13,6 +13,7 @@
     "incremental": false
   },
   "files": [
+    "test/solicitudes/presentacion/documentacion-api-demo.test.ts",
     "src/solicitudes/aplicacion/consultar-solicitud-evento.ts",
     "src/solicitudes/presentacion/controlador-consulta-solicitud-evento.ts",
     "test/solicitudes/aplicacion/consultar-solicitud-evento.test.ts",

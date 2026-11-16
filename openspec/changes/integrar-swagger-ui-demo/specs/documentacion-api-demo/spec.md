@@ -1,0 +1,47 @@
+# Documentación interactiva de la demo
+
+## Purpose
+
+Permitir consultar y ejecutar desde el navegador los endpoints existentes de la demo local, con ejemplos y respuestas acordes con su comportamiento implementado.
+
+## ADDED Requirements
+
+### Requirement: Interfaz local de documentación
+
+El servidor de demostración SHALL ofrecer Swagger UI en `/docs` y `/docs/` y OpenAPI en `/openapi.json`, con recursos JavaScript y CSS locales y solicitudes al mismo origen. Consultar la documentación SHALL NOT escribir solicitudes de evento ni divulgar datos persistidos.
+
+#### Scenario: Abrir documentación
+- **WHEN** el usuario abre `/docs` o `/docs/` con la demo iniciada
+- **THEN** obtiene una interfaz Swagger UI utilizable que carga la especificación local sin depender de una CDN ni de un validador remoto.
+
+#### Scenario: Obtener el contrato
+- **WHEN** se solicita GET `/openapi.json`
+- **THEN** se obtiene JSON OpenAPI válido con los endpoints disponibles, esquemas, ejemplos y códigos de respuesta actuales.
+
+### Requirement: Ejecución de operaciones existentes
+
+La interfaz SHALL documentar POST `/api/v1/solicitudes-evento` y, cuando exista soporte de lectura configurado, GET `/api/v1/solicitudes-evento/{solicitudId}`. SHALL permitir ejecutarlos y mostrar su respuesta real, indicando que registrar una solicitud no confirma una reserva. El ejemplo SHALL usar fechas y horas civiles como objetos y conservar campos horarios opcionales.
+
+#### Scenario: Registrar y consultar
+- **WHEN** el usuario ejecuta el POST con un identificador nuevo y datos válidos, y después consulta ese identificador en una instancia con lectura
+- **THEN** recibe 201 con estado `registrada` y luego 200 con estado `encontrada` y la solicitud registrada.
+
+#### Scenario: Error real
+- **WHEN** se repite el registro con el mismo identificador
+- **THEN** Swagger muestra el 409 y el error `id_duplicado` devueltos por el backend.
+
+#### Scenario: Instancia sin lectura
+- **WHEN** la documentación se obtiene en una instancia sin puerto de lectura
+- **THEN** incluye el POST y omite la operación GET por identificador.
+
+### Requirement: Compatibilidad y alcance local
+
+La integración SHALL preservar el enlace a `127.0.0.1`, las respuestas y validaciones de los endpoints existentes y la configuración de persistencia externa al checkout. SHALL servir únicamente los recursos documentales previstos, sin exponer archivos arbitrarios ni añadir operaciones funcionales.
+
+#### Scenario: Ruta de recurso no admitida
+- **WHEN** se solicita bajo `/docs/` un archivo no incluido entre los recursos de documentación
+- **THEN** no se entrega contenido del sistema de archivos ajeno a dichos recursos.
+
+#### Scenario: Regresión de contratos
+- **WHEN** se ejecutan las pruebas HTTP existentes tras integrar la documentación
+- **THEN** permanecen los resultados, errores, cabeceras y restricciones previamente comprobados.
