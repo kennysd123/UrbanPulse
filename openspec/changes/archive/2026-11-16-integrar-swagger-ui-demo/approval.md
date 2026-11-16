@@ -41,3 +41,11 @@ Estado inicial adicional respecto de la propuesta: tsconfig modificado y nueve a
 - OpenSpec validate strict, diff --check, cached --check y whitespace de archivos nuevos correctos; índice sin cambios staged. Hashes de los demás archivos iniciales preservados. tsconfig conserva las nueve entradas preexistentes de colección y añade únicamente la prueba Swagger.
 - Limitaciones: Node 24.14.0/npm 11.9.0 activos frente a 24.22.3/11.19.1 declarados; no se cambiaron engines. Primer intento npm falló por caché offline, resuelto con acceso autorizado al registro. Runner bloqueado por spawn EPERM en sandbox, resuelto fuera del sandbox. Primera suite sin TZ tuvo un fallo preexistente que exige UTC, corregido al configurar el entorno de ejecución sin editar dominio/pruebas ajenas. Primera compilación mostró tipos unknown en pruebas nuevas, corregidos antes de la ejecución final. Inspección Get-NetTCPConnection fue denegada; bind comprobado en código, pruebas y servidor HTTP accesible. No se ejecutó un validador OpenAPI externo independiente ni captura exhaustiva de red; Swagger cargó la especificación y recursos locales, con validador remoto desactivado.
 - Lista para revisión Git y cierre humano; sin staging, commit, push, PR, Sync o Archive. No aprueba stack definitivo, producción ni pendientes de negocio. Informe de ejecución auxiliar fuera del repositorio; no forma parte del commit.
+
+## Cierre y archivo formal — 2026-11-16
+
+- El responsable aprobó expresamente la ejecución de OpenSpec Archive para el change `integrar-swagger-ui-demo`.
+- Precondiciones confirmadas: rama `codex/modelo-reservas-confirmacion-consistente`, HEAD `59ced25659e33612b2591f8cc92eaf45b3326d5b`, índice limpio, 8/8 tareas completadas y verificadas.
+- Sincronización realizada: delta spec consolidado en `openspec/specs/documentacion-api-demo/spec.md`, conservando propósito, 3 requisitos normativos y 7 escenarios WHEN/THEN.
+- Archivo completado: change trasladado a `openspec/changes/archive/2026-11-16-integrar-swagger-ui-demo/` con sus seis artefactos intactos.
+- Estado metodológico final: Concluido y archivado.
