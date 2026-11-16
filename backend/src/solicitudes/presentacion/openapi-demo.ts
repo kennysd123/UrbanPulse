@@ -24,7 +24,7 @@ const respuesta = (estado: string) => ({
 });
 
 /** Describe la demo observada; no introduce contratos de negocio adicionales. */
-export function crearOpenApiDemo(conLectura: boolean) {
+export function crearOpenApiDemo(conLectura: boolean, conColeccion = false) {
   const paths: Record<string, unknown> = {
     [RUTA_SOLICITUDES_EVENTO]: {
       post: {
@@ -73,12 +73,14 @@ export function crearOpenApiDemo(conLectura: boolean) {
       },
     },
   };
+  if (conColeccion) paths["/api/v1/demo/solicitudes-evento"] = { get: operacionColeccion() };
   return {
     openapi: "3.0.3",
     info: { title: "UrbanPulse — API de demostración", version: "0.0.0",
       description: "Demo local. Try it out ejecuta operaciones reales sobre la base de demostración. Registrar una solicitud no confirma una reserva. Esta documentación no aprueba el stack definitivo ni nuevas funciones de negocio." },
     servers: [{ url: "/", description: "Servidor local actual" }], paths,
     components: { schemas: {
+      ...(conColeccion ? esquemasColeccion() : {}),
       FechaCivil: { type: "object", required: ["anio", "mes", "dia"], description: "Fecha civil válida; el backend valida los días del mes y años bisiestos.", properties: {
         anio: { type: "integer", minimum: 1, maximum: 9999 }, mes: { type: "integer", minimum: 1, maximum: 12 }, dia: { type: "integer", minimum: 1, maximum: 31 },
       } },
@@ -101,5 +103,70 @@ export function crearOpenApiDemo(conLectura: boolean) {
         } },
       } },
     } },
+  };
+}
+
+function esquemasColeccion() {
+  return {
+    NavegacionColeccion: {
+      type: "object", additionalProperties: false,
+      required: ["limite", "desplazamiento", "hayMas", "siguienteDesplazamiento", "limiteNavegacionAlcanzado"],
+      properties: {
+        limite: { type: "integer", minimum: 1, maximum: 50 },
+        desplazamiento: { type: "integer", minimum: 0, maximum: 10000 },
+        hayMas: { type: "boolean", description: "Había una fila adicional al realizar esta lectura; no garantiza una página futura." },
+        siguienteDesplazamiento: { type: "integer", minimum: 0, maximum: 10000, nullable: true },
+        limiteNavegacionAlcanzado: { type: "boolean", description: "Hay más filas, pero el siguiente desplazamiento superaría 10000. No significa fin de colección." },
+      },
+    },
+    ColeccionSolicitudesEvento: {
+      type: "object", additionalProperties: false, required: ["estado", "solicitudes", "navegacion"],
+      properties: {
+        estado: { type: "string", enum: ["consultada"] },
+        solicitudes: { type: "array", maxItems: 50, items: ref("SolicitudEvento") },
+        navegacion: ref("NavegacionColeccion"),
+      },
+    },
+  };
+}
+
+function operacionColeccion() {
+  const cabeceras = {
+    "Cache-Control": { schema: { type: "string", enum: ["no-store"] } },
+    "Content-Length": { description: "Longitud del JSON en bytes UTF-8; HEAD no transmite cuerpo.", schema: { type: "integer", minimum: 0 } },
+  };
+  const ejemplo = (solicitudes: unknown[], desplazamiento = 0, hayMas = false) => ({
+    estado: "consultada", solicitudes,
+    navegacion: { limite: 20, desplazamiento, hayMas, siguienteDesplazamiento: null, limiteNavegacionAlcanzado: hayMas && desplazamiento + 20 > 10000 },
+  });
+  const respuestaError = (description: string, codigo: string, mensaje: string) => ({
+    description, headers: cabeceras, content: json(ref("Error"), { error: codigo, mensaje }),
+  });
+  return {
+    operationId: "consultarColeccionSolicitudesEvento", tags: ["Solicitudes de evento"],
+    summary: "Consultar una colección paginada de solicitudes iniciales",
+    description: "Demostración local en 127.0.0.1, exclusivamente con datos sintéticos y sin identidad o autorización real. Orden técnico solicitud_id COLLATE BINARY ASC, no cronológico. Sin instantánea entre páginas: inserciones pueden repetir u omitir elementos durante el recorrido. Solo admite limite y desplazamiento, una vez cada uno, en decimal canónico: sin signos, espacios, ceros iniciales, porcentajes codificados ni +. Rechaza parámetros desconocidos, duplicados o vacíos. No admite cuerpo declarado, fragmentos literales ni destinos absolutos. No consulta disponibilidad ni confirma reservas o pagos. Métodos distintos de GET reciben 405; HEAD no transmite cuerpo.",
+    parameters: [
+      { name: "limite", in: "query", required: false, description: "Máximo de solicitudes por página; decimal canónico de 1 a 50.", schema: { type: "integer", default: 20, minimum: 1, maximum: 50 }, example: 20 },
+      { name: "desplazamiento", in: "query", required: false, description: "Posición inicial de lectura; decimal canónico de 0 a 10000.", schema: { type: "integer", default: 0, minimum: 0, maximum: 10000 }, example: 0 },
+    ],
+    responses: {
+      "200": { description: "Colección consultada, incluso vacía. Content-Type: application/json; charset=utf-8.", headers: cabeceras, content: {
+        "application/json": { schema: ref("ColeccionSolicitudesEvento"), examples: {
+          vacia: { value: ejemplo([]) },
+          conDatos: { value: ejemplo([ejemploSolicitud]) },
+          limiteNavegacion: { value: ejemplo(Array.from({ length: 20 }, (_, i) => ({ ...ejemploSolicitud, solicitudId: `demo-tope-${String(i).padStart(2, "0")}` })), 10000, true) },
+        } },
+      } },
+      "400": { description: "Parámetros o petición inválidos. Si se declara cuerpo, se cierra la conexión sin esperar su recepción completa.", headers: {
+        ...cabeceras, Connection: { description: "close cuando se rechaza cuerpo declarado.", schema: { type: "string", enum: ["close"] } },
+      }, content: { "application/json": { schema: ref("Error"), examples: {
+        parametros: { value: { error: "parametros_invalidos", mensaje: "Solo se admiten limite entre 1 y 50 y desplazamiento entre 0 y 10000, sin repeticiones." } },
+        peticion: { value: { error: "peticion_invalida", mensaje: "La consulta de colección no admite cuerpo ni fragmento y requiere una ruta de origen válida." } },
+      } } } },
+      "405": { ...respuestaError("Método distinto de GET sobre esta ruta; HEAD devuelve cabeceras sin cuerpo.", "metodo_no_permitido", "La consulta de colección solo admite GET."), headers: { ...cabeceras, Allow: { schema: { type: "string", enum: ["GET"] } } } },
+      "503": respuestaError("Fallo de lectura; no se presenta una colección vacía ni parcial.", "lectura_no_acreditada", "No se pudo completar la lectura de la colección en el almacenamiento local."),
+      "500": respuestaError("Fallo inesperado fuera del contrato de lectura.", "error_interno", "Ocurrió un error inesperado al procesar la consulta de colección."),
+    },
   };
 }

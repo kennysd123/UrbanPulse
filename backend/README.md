@@ -23,7 +23,26 @@ Los ejemplos incluyen fechas y horas civiles como objetos, con una variante sin 
 
 Swagger UI usa `swagger-ui-dist` 5.35.0 con JS/CSS servidos localmente; no necesita CDN ni validador remoto durante su uso. La instalación inicial requiere acceso a npm o una caché completa. El servidor solo expone los recursos documentales permitidos.
 
-Esta guía corresponde a `app-demo.ts`. La demo de colección en desarrollo tiene su entrada independiente y no forma parte de esta integración.
+## Colección paginada G7-F5
+
+Después de compilar, para iniciar la instancia con colección use, en lugar del punto de entrada histórico:
+
+```powershell
+node dist/src/app-demo-coleccion.js
+```
+
+Utiliza las mismas variables `URBANPULSE_SQLITE_PATH` y `URBANPULSE_PUERTO`. Use exclusivamente una base de demostración externa al checkout y datos sintéticos. No hay autenticación ni autorización real: `clienteId` y `unidadId` no acreditan titularidad. Ambos servidores escuchan únicamente en `127.0.0.1`; use puertos distintos si los ejecuta simultáneamente.
+
+| Punto de entrada | Operaciones disponibles | Documentación |
+|---|---|---|
+| `app-demo.js` | POST y GET individual históricos | `/docs`, `/docs/` y `/openapi.json` |
+| `app-demo-coleccion.js` | Las anteriores y GET `/api/v1/demo/solicitudes-evento` | Mismos recursos Swagger, con la colección incluida |
+
+En `/docs`, abra **Consultar una colección paginada de solicitudes iniciales**, pulse **Try it out**, indique `limite` y `desplazamiento` y pulse **Execute**. La petición utiliza el mismo origen y puerto. También puede consultar `/api/v1/demo/solicitudes-evento?limite=20&desplazamiento=0` directamente.
+
+`limite` tiene valor predeterminado 20 y rango 1–50; `desplazamiento`, 0 y rango 0–10000. Ambos son opcionales y admiten únicamente decimales canónicos sin repetición. El orden es técnico por identificador (`COLLATE BINARY ASC`), no por fecha. No hay instantánea entre páginas: las inserciones pueden desplazar el recorrido. `hayMas` describe la lectura realizada; `limiteNavegacionAlcanzado` distingue el tope operativo del fin de colección. Los datos horarios ausentes no se completan.
+
+La colección usa `Cache-Control: no-store`, no admite cuerpo y no confirma reservas, pagos ni disponibilidad. El GET de colección histórico `/api/v1/solicitudes-evento` conserva 405 y `Allow: POST`. La especificación se genera desde una única implementación compartida, según las operaciones disponibles en cada instancia.
 
 ## Verificaciones
 

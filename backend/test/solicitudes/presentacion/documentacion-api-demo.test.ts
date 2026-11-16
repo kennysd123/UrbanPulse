@@ -95,3 +95,103 @@ test("Swagger: instancia sin lectura omite GET y conserva su respuesta anterior"
     assert.equal(r.status, 404); await r.text();
   });
 });
+
+import { ServidorDemoSolicitudesHttp } from "../../../src/solicitudes/presentacion/servidor-demo-solicitudes-http.js";
+import { RepositorioColeccionSolicitudesEventoSql } from "../../../src/solicitudes/infraestructura/repositorio-coleccion-solicitudes-evento-sql.js";
+import { crearOpenApiDemo } from "../../../src/solicitudes/presentacion/openapi-demo.js";
+
+const rutaColeccion = "/api/v1/demo/solicitudes-evento";
+test("F5 Swagger: capacidad opcional, esquemas, parámetros y ejemplos", () => {
+  for (const lectura of [true, false]) {
+    assert.deepEqual(crearOpenApiDemo(lectura), crearOpenApiDemo(lectura, false));
+    assert.equal(crearOpenApiDemo(lectura).paths[rutaColeccion], undefined);
+  }
+  const api: any = crearOpenApiDemo(true, true);
+  const operacion = api.paths[rutaColeccion].get;
+  assert.equal(operacion.operationId, "consultarColeccionSolicitudesEvento");
+  assert.equal(operacion.requestBody, undefined);
+  assert.deepEqual(Object.keys(api.paths[rutaColeccion]), ["get"]);
+  assert.deepEqual(operacion.parameters.map((p: any) => [p.name, p.in, p.required, p.schema]), [
+    ["limite", "query", false, { type: "integer", default: 20, minimum: 1, maximum: 50 }],
+    ["desplazamiento", "query", false, { type: "integer", default: 0, minimum: 0, maximum: 10000 }],
+  ]);
+  assert.deepEqual(Object.keys(operacion.responses).sort(), ["200", "400", "405", "500", "503"]);
+  const schemas = api.components.schemas;
+  assert.deepEqual(schemas.ColeccionSolicitudesEvento.properties.solicitudes.items, { $ref: "#/components/schemas/SolicitudEvento" });
+  assert.deepEqual(schemas.SolicitudEvento, crearOpenApiDemo(true).components.schemas.SolicitudEvento);
+  assert.deepEqual(schemas.NavegacionColeccion.required, ["limite", "desplazamiento", "hayMas", "siguienteDesplazamiento", "limiteNavegacionAlcanzado"]);
+  assert.equal(schemas.NavegacionColeccion.properties.siguienteDesplazamiento.nullable, true);
+  const ejemplos = operacion.responses["200"].content["application/json"].examples;
+  assert.deepEqual(ejemplos.vacia.value.solicitudes, []);
+  assert.equal(ejemplos.conDatos.value.solicitudes.length, 1);
+  assert.deepEqual(ejemplos.limiteNavegacion.value.navegacion, { limite: 20, desplazamiento: 10000, hayMas: true, siguienteDesplazamiento: null, limiteNavegacionAlcanzado: true });
+  assert.match(operacion.description, /solicitud_id COLLATE BINARY ASC/);
+  assert.match(operacion.description, /Sin instantánea/);
+});
+
+test("F5 Swagger: documentación no usa puertos de negocio y comparte recursos", async () => {
+  const servidor = new ServidorDemoSolicitudesHttp({
+    registro: { async guardarNueva() { assert.fail("no escribe"); } },
+    lecturaIndividual: { buscarPorId() { assert.fail("no consulta"); } },
+    lecturaColeccion: { async leerPagina() { assert.fail("no lista"); } },
+  });
+  const { url } = await servidor.iniciar();
+  try {
+    for (const ruta of ["/docs", "/docs/", "/docs/swagger-ui.css", "/docs/swagger-ui-bundle.js", "/docs/swagger-initializer.js", "/openapi.json"]) {
+      const r = await fetch(url + ruta); assert.equal(r.status, 200); assert.equal(r.headers.get("cache-control"), "no-store");
+      assert.ok((await r.text()).length > 0);
+    }
+    const api: any = await (await fetch(url + "/openapi.json")).json();
+    assert.deepEqual(api.servers.map((s: any) => s.url), ["/"]);
+    assert.ok(api.paths[rutaColeccion]);
+    await conServidor(true, async historico => {
+      const anterior: any = await (await fetch(historico + "/openapi.json")).json();
+      assert.equal(anterior.paths[rutaColeccion], undefined);
+    });
+  } finally { await servidor.detener(); }
+});
+
+test("F5 Swagger: correspondencia HTTP de ejemplos, errores y contratos históricos", async () => {
+  const db = new DatabaseSync(":memory:"); const repo = new RepositorioSolicitudesEventoSql(db);
+  const lector = new RepositorioColeccionSolicitudesEventoSql(db);
+  let fallo: "ninguno" | "lectura" | "serializacion" = "ninguno";
+  const servidor = new ServidorDemoSolicitudesHttp({ registro: repo, lecturaIndividual: repo,
+    lecturaColeccion: { async leerPagina(p) {
+      if (fallo === "lectura") throw Error("privado");
+      if (fallo === "serializacion") return { solicitudes: [1n as any], hayMas: false };
+      return lector.leerPagina(p);
+    } },
+  });
+  const { url } = await servidor.iniciar();
+  try {
+    const api: any = await (await fetch(url + "/openapi.json")).json();
+    const respuestas = api.paths[rutaColeccion].get.responses;
+    const ejemplos = respuestas["200"].content["application/json"].examples;
+    const origen = new URL(api.servers[0].url, url);
+    const consultar = () => fetch(new URL(rutaColeccion, origen));
+    assert.deepEqual(await (await consultar()).json(), ejemplos.vacia.value);
+    const dato = ejemplos.conDatos.value.solicitudes[0];
+    const creada = await fetch(url + "/api/v1/solicitudes-evento", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(dato) });
+    assert.equal(creada.status, 201); await creada.json();
+    const individual = await fetch(new URL(creada.headers.get("location")!, url));
+    assert.deepEqual(await individual.json(), { estado: "encontrada", solicitud: dato });
+    const r = await consultar(); assert.equal(r.status, 200);
+    const texto = await r.text(); assert.deepEqual(JSON.parse(texto), ejemplos.conDatos.value);
+    assert.equal(r.headers.get("cache-control"), respuestas["200"].headers["Cache-Control"].schema.enum[0]);
+    assert.equal(Number(r.headers.get("content-length")), Buffer.byteLength(texto));
+    for (const query of ["?limite=0", "?limite=51", "?desplazamiento=10001", "?limite=01", "?x=1", "?limite=1&limite=2"]) {
+      const error = await fetch(url + rutaColeccion + query); assert.equal(error.status, 400);
+      assert.deepEqual(await error.json(), respuestas["400"].content["application/json"].examples.parametros.value);
+    }
+    const cuerpo = await fetch(url + rutaColeccion, { method: "POST", body: "x" });
+    assert.equal(cuerpo.status, 400); assert.deepEqual(await cuerpo.json(), respuestas["400"].content["application/json"].examples.peticion.value);
+    for (const [codigo, method, modo] of [[405, "OPTIONS", "ninguno"], [503, "GET", "lectura"], [500, "GET", "serializacion"]] as const) {
+      fallo = modo; const error = await fetch(url + rutaColeccion, { method });
+      assert.equal(error.status, codigo); assert.deepEqual(await error.json(), respuestas[String(codigo)].content["application/json"].example);
+      assert.equal(error.headers.get("cache-control"), "no-store");
+      if (codigo === 405) assert.equal(error.headers.get("allow"), "GET");
+    }
+    const historica = await fetch(url + "/api/v1/solicitudes-evento");
+    assert.equal(historica.status, 405); assert.equal(historica.headers.get("allow"), "POST"); await historica.text();
+  } finally { await servidor.detener(); db.close(); }
+});

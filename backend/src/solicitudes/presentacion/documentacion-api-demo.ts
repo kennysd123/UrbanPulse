@@ -18,14 +18,14 @@ const inicializador = `window.onload = function () {
   });
 };`;
 
-export function crearDocumentacionDemo(conLectura: boolean) {
+export function crearDocumentacionDemo(conLectura: boolean, conColeccion = false) {
   // Lista cerrada: ningún segmento de la petición llega al sistema de archivos.
   const recursos = new Map<string, { tipo: string; contenido: Buffer }>();
   const agregar = (ruta: string, tipo: string, contenido: string | Buffer) =>
     recursos.set(ruta, { tipo, contenido: Buffer.from(contenido) });
   agregar("/docs", "text/html; charset=utf-8", html);
   agregar("/docs/", "text/html; charset=utf-8", html);
-  agregar("/openapi.json", "application/json; charset=utf-8", JSON.stringify(crearOpenApiDemo(conLectura)));
+  agregar("/openapi.json", "application/json; charset=utf-8", JSON.stringify(crearOpenApiDemo(conLectura, conColeccion)));
   agregar("/docs/swagger-initializer.js", "text/javascript; charset=utf-8", inicializador);
   for (const [nombre, tipo] of [["swagger-ui.css", "text/css"], ["swagger-ui-bundle.js", "text/javascript"]]) {
     agregar(`/docs/${nombre}`, `${tipo}; charset=utf-8`, readFileSync(require.resolve(`swagger-ui-dist/${nombre}`)));
