@@ -1,0 +1,205 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { request } from "node:http";
+import { DatabaseSync } from "node:sqlite";
+import { crearOpenApiDemo } from "../../../src/solicitudes/presentacion/openapi-demo.js";
+import { ServidorDemoSolicitudesHttp } from "../../../src/solicitudes/presentacion/servidor-demo-solicitudes-http.js";
+import { DDL_ESTABLECIMIENTOS } from "../../../src/establecimientos/infraestructura/esquema-establecimientos-sql.js";
+import { RepositorioRecursosPublicosSql } from "../../../src/recursos/infraestructura/repositorio-recursos-publicos-sql.js";
+import { RepositorioCatalogoEstablecimientosSql } from "../../../src/establecimientos/infraestructura/repositorio-catalogo-establecimientos-sql.js";
+import { RepositorioFichaEstablecimientoSql } from "../../../src/establecimientos/infraestructura/repositorio-ficha-establecimiento-sql.js";
+import { ControladorCatalogoEstablecimientos } from "../../../src/establecimientos/presentacion/controlador-catalogo-establecimientos.js";
+import { ControladorFichaEstablecimiento } from "../../../src/establecimientos/presentacion/controlador-ficha-establecimiento.js";
+
+function get(puerto: number, path: string): Promise<{ codigo: number; texto: string; headers: import("node:http").IncomingHttpHeaders }> {
+  return new Promise((resolve, reject) => {
+    const req = request({ host: "127.0.0.1", port: puerto, path, method: "GET", agent: false }, (res) => {
+      const chunks: Buffer[] = [];
+      res.on("data", (d) => chunks.push(Buffer.from(d)));
+      res.on("end", () => resolve({ codigo: res.statusCode!, texto: Buffer.concat(chunks).toString("utf-8"), headers: res.headers }));
+      res.on("error", reject);
+    });
+    req.on("error", reject);
+    req.end();
+  });
+}
+
+test("Swagger/OpenAPI Establecimientos: correspondencia de esquemas, retrocompatibilidad y recursos locales", async () => {
+  // 1. Capacidad inactiva por defecto (retrocompatibilidad G7-F3 a G7-F5)
+  const docSin = crearOpenApiDemo(true, true, false);
+  const pathsSin = docSin.paths as Record<string, unknown>;
+  assert.equal(pathsSin["/api/v1/demo/establecimientos"], undefined);
+  assert.equal(pathsSin["/api/v1/demo/establecimientos/{establecimientoId}"], undefined);
+
+  // 2. Capacidad activa (G7-F6)
+  const docCon = crearOpenApiDemo(true, true, true);
+  const pathsCon = docCon.paths as Record<string, unknown>;
+  assert.ok(pathsCon["/api/v1/demo/establecimientos"]);
+  assert.ok(pathsCon["/api/v1/demo/establecimientos/{establecimientoId}"]);
+
+  const schemas = (docCon.components as { schemas: Record<string, unknown> }).schemas;
+  assert.ok(schemas.CategoriaEstablecimiento);
+  assert.ok(schemas.DistritoDemo);
+  assert.ok(schemas.TarifaReferencial);
+  assert.ok(schemas.HorarioAtencion);
+  assert.ok(schemas.RecursoInformativo);
+  assert.ok(schemas.EstablecimientoResumen);
+  assert.ok(schemas.EstablecimientoDetalle);
+  assert.ok(schemas.ColeccionEstablecimientos);
+  assert.ok(schemas.RespuestaFichaEstablecimiento);
+
+  // 3. Verificación de servicio HTTP sobre el mismo origen
+  const mockCat = new ControladorCatalogoEstablecimientos({
+    leerPagina: async () => ({ establecimientos: [], hayMas: false }),
+  });
+  const mockFicha = new ControladorFichaEstablecimiento(
+    { leerFichaPublica: async () => null },
+    { obtenerRecursosPublicosPorEstablecimiento: async () => [], obtenerRecursosPublicosPorEstablecimientos: async () => new Map() },
+  );
+
+  const servidor = new ServidorDemoSolicitudesHttp({
+    registro: { async guardarNueva() { assert.fail(); } },
+    catalogoEstablecimientos: mockCat,
+    fichaEstablecimiento: mockFicha,
+    conEstablecimientos: true,
+  });
+
+  const info = await servidor.iniciar();
+  try {
+    // /openapi.json debe devolver exactamente el documento con establecimientos
+    const rOpenApi = await get(info.puerto, "/openapi.json");
+    assert.equal(rOpenApi.codigo, 200);
+    assert.equal(rOpenApi.headers["content-type"], "application/json; charset=utf-8");
+    const json = JSON.parse(rOpenApi.texto);
+    assert.ok(json.paths["/api/v1/demo/establecimientos"]);
+    assert.ok(json.paths["/api/v1/demo/establecimientos/{establecimientoId}"]);
+
+    // /docs debe servir la interfaz Swagger UI
+    const rDocs = await get(info.puerto, "/docs");
+    assert.equal(rDocs.codigo, 200);
+    assert.ok(rDocs.texto.includes("UrbanPulse — Swagger UI"));
+  } finally {
+    await servidor.detener();
+  }
+});
+
+test("Swagger/OpenAPI Establecimientos: validación de correspondencia de cargas útiles reales frente a esquemas OpenAPI", async () => {
+  const db = new DatabaseSync(":memory:");
+  db.exec("PRAGMA foreign_keys = ON;");
+  db.exec(DDL_ESTABLECIMIENTOS);
+
+  // Insertar establecimiento y recurso sintéticos de prueba
+  db.prepare(`
+    INSERT INTO demo_establecimientos (
+      establecimiento_id, nombre_publico, categoria, descripcion_publica, distrito, direccion_civil,
+      referencia_ubicacion, latitud, longitud, estado_publicacion, condiciones_json, servicios_json, horarios_json, tarifas_json
+    ) VALUES (
+      'demo-est-cancha-01', 'Cancha Sintética Demo Alfa', 'cancha', 'Instalación deportiva sintética',
+      'ayacucho', 'Av. Demostración 101', 'Frente al parque', -13.15878, -74.22321, 'publicado',
+      '["Uso obligatorio de calzado deportivo"]', '["Estacionamiento", "Vestuarios"]',
+      '[{"dias":"Lunes a Viernes","horaApertura":"08:00","horaCierre":"22:00"}]', '[]'
+    )
+  `).run();
+
+  db.prepare(`
+    INSERT INTO demo_recursos_establecimiento (
+      recurso_id, establecimiento_id, nombre_recurso, modalidad, capacidad_referencial,
+      tarifa_monto_centimos, tarifa_moneda, tarifa_criterio, tarifa_concepto, activo
+    ) VALUES (
+      'demo-rec-01', 'demo-est-cancha-01', 'Cancha 1 (Fútbol 7)', 'gras_sintetico', 14,
+      4000, 'PEN', 'por_hora', 'Tarifa diurna', 1
+    )
+  `).run();
+
+  const repoRecursos = new RepositorioRecursosPublicosSql(db);
+  const repoCatalogo = new RepositorioCatalogoEstablecimientosSql(db, repoRecursos);
+  const repoFicha = new RepositorioFichaEstablecimientoSql(db);
+
+  const controladorCat = new ControladorCatalogoEstablecimientos(repoCatalogo);
+  const controladorFicha = new ControladorFichaEstablecimiento(repoFicha, repoRecursos, repoFicha);
+
+  const servidor = new ServidorDemoSolicitudesHttp({
+    registro: { async guardarNueva() { assert.fail(); } },
+    catalogoEstablecimientos: controladorCat,
+    fichaEstablecimiento: controladorFicha,
+    conEstablecimientos: true,
+  });
+
+  const info = await servidor.iniciar();
+  try {
+    const docOpenApi = crearOpenApiDemo(true, true, true);
+    const schemas = (docOpenApi.components as { schemas: Record<string, any> }).schemas;
+
+    // 1. Contrastar respuesta de Catálogo 200 con esquema ColeccionEstablecimientos
+    const rCat = await get(info.puerto, "/api/v1/demo/establecimientos?limite=10");
+    assert.equal(rCat.codigo, 200);
+    const bodyCat = JSON.parse(rCat.texto);
+
+    assert.equal(bodyCat.estado, "consultada");
+    assert.ok(Array.isArray(bodyCat.establecimientos));
+    assert.equal(typeof bodyCat.navegacion, "object");
+    assert.equal(typeof bodyCat.navegacion.limite, "number");
+    assert.equal(typeof bodyCat.navegacion.desplazamiento, "number");
+    assert.equal(typeof bodyCat.navegacion.hayMas, "boolean");
+
+    const estItem = bodyCat.establecimientos[0];
+    assert.equal(typeof estItem.establecimientoId, "string");
+    assert.equal(typeof estItem.nombrePublico, "string");
+    assert.ok(schemas.CategoriaEstablecimiento.enum.includes(estItem.categoria));
+    assert.ok(schemas.DistritoDemo.enum.includes(estItem.ubicacion.distrito));
+    assert.equal(typeof estItem.ubicacion.direccionCivil, "string");
+    assert.ok(Array.isArray(estItem.servicios));
+
+    if (estItem.tarifaDesde) {
+      assert.equal(typeof estItem.tarifaDesde.concepto, "string");
+      assert.ok(Number.isInteger(estItem.tarifaDesde.montoCentimos));
+      assert.ok(estItem.tarifaDesde.montoCentimos >= 0);
+      assert.equal(estItem.tarifaDesde.moneda, "PEN");
+      assert.ok(schemas.TarifaReferencial.properties.criterio.enum.includes(estItem.tarifaDesde.criterio));
+    }
+
+    // 2. Contrastar respuesta de Ficha 200 con esquema RespuestaFichaEstablecimiento
+    const rFicha = await get(info.puerto, "/api/v1/demo/establecimientos/demo-est-cancha-01");
+    assert.equal(rFicha.codigo, 200);
+    const bodyFicha = JSON.parse(rFicha.texto);
+
+    assert.equal(bodyFicha.estado, "encontrada");
+    assert.equal(typeof bodyFicha.establecimiento, "object");
+    const detalle = bodyFicha.establecimiento;
+    assert.equal(detalle.establecimientoId, "demo-est-cancha-01");
+    assert.ok(schemas.CategoriaEstablecimiento.enum.includes(detalle.categoria));
+    assert.ok(Array.isArray(detalle.horariosAtencion));
+    assert.ok(Array.isArray(detalle.tarifasReferenciales));
+    assert.ok(Array.isArray(detalle.condicionesPublicas));
+    assert.ok(Array.isArray(detalle.recursos));
+
+    const rec = detalle.recursos[0];
+    assert.equal(typeof rec.recursoId, "string");
+    assert.equal(typeof rec.nombre, "string");
+    assert.equal(typeof rec.modalidad, "string");
+    if (rec.capacidadReferencial !== undefined) {
+      assert.ok(Number.isInteger(rec.capacidadReferencial) && rec.capacidadReferencial > 0);
+    }
+    if (rec.tarifaReferencial) {
+      assert.equal(rec.tarifaReferencial.moneda, "PEN");
+      assert.ok(schemas.TarifaReferencial.properties.criterio.enum.includes(rec.tarifaReferencial.criterio));
+    }
+
+    // 3. Contrastar error 404 con esquema ErrorRespuestaDemo
+    const r404 = await get(info.puerto, "/api/v1/demo/establecimientos/demo-est-inexistente");
+    assert.equal(r404.codigo, 404);
+    const body404 = JSON.parse(r404.texto);
+    assert.equal(typeof body404.error, "string");
+    assert.equal(typeof body404.mensaje, "string");
+
+    // 4. Contrastar error 400 con esquema ErrorRespuestaDemo
+    const r400 = await get(info.puerto, "/api/v1/demo/establecimientos?categoria=invalida");
+    assert.equal(r400.codigo, 400);
+    const body400 = JSON.parse(r400.texto);
+    assert.equal(typeof body400.error, "string");
+    assert.equal(typeof body400.mensaje, "string");
+  } finally {
+    await servidor.detener();
+    db.close();
+  }
+});

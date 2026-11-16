@@ -37,12 +37,27 @@ Utiliza las mismas variables `URBANPULSE_SQLITE_PATH` y `URBANPULSE_PUERTO`. Use
 |---|---|---|
 | `app-demo.js` | POST y GET individual históricos | `/docs`, `/docs/` y `/openapi.json` |
 | `app-demo-coleccion.js` | Las anteriores y GET `/api/v1/demo/solicitudes-evento` | Mismos recursos Swagger, con la colección incluida |
+| `app-demo-establecimientos.js` | Las anteriores, GET `/api/v1/demo/establecimientos` y GET `/api/v1/demo/establecimientos/{id}` | Mismos recursos Swagger, con catálogo y ficha de establecimientos incluidos |
 
 En `/docs`, abra **Consultar una colección paginada de solicitudes iniciales**, pulse **Try it out**, indique `limite` y `desplazamiento` y pulse **Execute**. La petición utiliza el mismo origen y puerto. También puede consultar `/api/v1/demo/solicitudes-evento?limite=20&desplazamiento=0` directamente.
 
 `limite` tiene valor predeterminado 20 y rango 1–50; `desplazamiento`, 0 y rango 0–10000. Ambos son opcionales y admiten únicamente decimales canónicos sin repetición. El orden es técnico por identificador (`COLLATE BINARY ASC`), no por fecha. No hay instantánea entre páginas: las inserciones pueden desplazar el recorrido. `hayMas` describe la lectura realizada; `limiteNavegacionAlcanzado` distingue el tope operativo del fin de colección. Los datos horarios ausentes no se completan.
 
 La colección usa `Cache-Control: no-store`, no admite cuerpo y no confirma reservas, pagos ni disponibilidad. El GET de colección histórico `/api/v1/solicitudes-evento` conserva 405 y `Allow: POST`. La especificación se genera desde una única implementación compartida, según las operaciones disponibles en cada instancia.
+
+## Catálogo y Ficha de Establecimientos G7-F6
+
+Para iniciar la instancia completa con catálogo público y ficha detallada de establecimientos:
+
+```powershell
+node dist/src/app-demo-establecimientos.js
+```
+
+En Swagger UI (`/docs`), se habilitan los endpoints:
+- `GET /api/v1/demo/establecimientos`: Catálogo paginado con filtros opcionales de `categoria` (`cancha`, `karaoke`, `salon`, `recreo`) y `distrito` de demostración (`ayacucho`, `san_juan_bautista`, `carmen_alto`, `jesus_nazareno`, `quinua`, `andres_avelino_caceres`). Solo proyecta establecimientos publicados, con orden `establecimiento_id COLLATE BINARY ASC` y selección determinista de `tarifaDesde`.
+- `GET /api/v1/demo/establecimientos/{establecimientoId}`: Ficha detallada con las ocho categorías informativas D1 y recursos asociados activos (`activo = 1`). Responde `404 Not Found` de forma neutral ante establecimientos inexistentes, en borrador o retirados.
+
+Ambos endpoints rechazan cuerpos declarados (`400 Bad Request`), admiten únicamente `GET` y devuelven `405 Method Not Allowed` con cabecera `Allow: GET` sin cuerpo ante solicitudes `HEAD`. Las tarifas son referenciales en céntimos enteros (PEN) y los horarios comerciales no constituyen disponibilidad de turnos reservables.
 
 ## Verificaciones
 

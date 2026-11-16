@@ -18,29 +18,56 @@ const inicializador = `window.onload = function () {
   });
 };`;
 
-export function crearDocumentacionDemo(conLectura: boolean, conColeccion = false) {
+export function crearDocumentacionDemo(
+  conLectura: boolean,
+  conColeccion = false,
+  conEstablecimientos = false,
+) {
   // Lista cerrada: ningún segmento de la petición llega al sistema de archivos.
   const recursos = new Map<string, { tipo: string; contenido: Buffer }>();
   const agregar = (ruta: string, tipo: string, contenido: string | Buffer) =>
     recursos.set(ruta, { tipo, contenido: Buffer.from(contenido) });
   agregar("/docs", "text/html; charset=utf-8", html);
   agregar("/docs/", "text/html; charset=utf-8", html);
-  agregar("/openapi.json", "application/json; charset=utf-8", JSON.stringify(crearOpenApiDemo(conLectura, conColeccion)));
+  agregar(
+    "/openapi.json",
+    "application/json; charset=utf-8",
+    JSON.stringify(crearOpenApiDemo(conLectura, conColeccion, conEstablecimientos)),
+  );
   agregar("/docs/swagger-initializer.js", "text/javascript; charset=utf-8", inicializador);
-  for (const [nombre, tipo] of [["swagger-ui.css", "text/css"], ["swagger-ui-bundle.js", "text/javascript"]]) {
-    agregar(`/docs/${nombre}`, `${tipo}; charset=utf-8`, readFileSync(require.resolve(`swagger-ui-dist/${nombre}`)));
+  for (const [nombre, tipo] of [
+    ["swagger-ui.css", "text/css"],
+    ["swagger-ui-bundle.js", "text/javascript"],
+  ]) {
+    agregar(
+      `/docs/${nombre}`,
+      `${tipo}; charset=utf-8`,
+      readFileSync(require.resolve(`swagger-ui-dist/${nombre}`)),
+    );
   }
   return (req: IncomingMessage, res: ServerResponse): boolean => {
     const recurso = recursos.get(req.url ?? "");
     if (!recurso) return false;
     req.resume();
     if (req.method !== "GET") {
-      res.writeHead(405, { Allow: "GET", "Content-Type": "application/json; charset=utf-8" });
-      res.end(JSON.stringify({ error: "metodo_no_permitido", mensaje: "Utilice GET para consultar la documentación." }));
+      res.writeHead(405, {
+        Allow: "GET",
+        "Content-Type": "application/json; charset=utf-8",
+      });
+      res.end(
+        JSON.stringify({
+          error: "metodo_no_permitido",
+          mensaje: "Utilice GET para consultar la documentación.",
+        }),
+      );
       return true;
     }
-    res.writeHead(200, { "Content-Type": recurso.tipo, "Content-Length": recurso.contenido.length,
-      "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" });
+    res.writeHead(200, {
+      "Content-Type": recurso.tipo,
+      "Content-Length": recurso.contenido.length,
+      "Cache-Control": "no-store",
+      "X-Content-Type-Options": "nosniff",
+    });
     res.end(recurso.contenido);
     return true;
   };

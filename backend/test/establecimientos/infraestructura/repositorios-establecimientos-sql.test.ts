@@ -1,0 +1,389 @@
+import { describe, it, beforeEach } from "node:test";
+import assert from "node:assert/strict";
+import { existsSync, readFileSync } from "node:fs";
+import { resolve } from "node:path";
+import { DatabaseSync } from "node:sqlite";
+import { DDL_ESTABLECIMIENTOS } from "../../../src/establecimientos/infraestructura/esquema-establecimientos-sql.js";
+import { RepositorioCatalogoEstablecimientosSql } from "../../../src/establecimientos/infraestructura/repositorio-catalogo-establecimientos-sql.js";
+import { RepositorioFichaEstablecimientoSql } from "../../../src/establecimientos/infraestructura/repositorio-ficha-establecimiento-sql.js";
+import { RepositorioRecursosPublicosSql } from "../../../src/recursos/infraestructura/repositorio-recursos-publicos-sql.js";
+
+describe("Repositorios e Integridad SQLite — Infraestructura", () => {
+  let db: DatabaseSync;
+  let repoRecursos: RepositorioRecursosPublicosSql;
+  let repoFicha: RepositorioFichaEstablecimientoSql;
+  let repoCatalogo: RepositorioCatalogoEstablecimientosSql;
+
+  beforeEach(() => {
+    db = new DatabaseSync(":memory:");
+    db.exec("PRAGMA foreign_keys = ON;");
+    db.exec(DDL_ESTABLECIMIENTOS);
+
+    repoRecursos = new RepositorioRecursosPublicosSql(db);
+    repoFicha = new RepositorioFichaEstablecimientoSql(db);
+    repoCatalogo = new RepositorioCatalogoEstablecimientosSql(db, repoRecursos);
+  });
+
+  it("garantiza equivalencia exacta entre el archivo SQL declarativo y la constante DDL_ESTABLECIMIENTOS", () => {
+    const rutaSql = existsSync(resolve("src/establecimientos/infraestructura/esquema-establecimientos.sql"))
+      ? resolve("src/establecimientos/infraestructura/esquema-establecimientos.sql")
+      : resolve("backend/src/establecimientos/infraestructura/esquema-establecimientos.sql");
+    const contenidoSql = readFileSync(rutaSql, "utf-8").replace(/\r\n/g, "\n").trim();
+    const contenidoTs = DDL_ESTABLECIMIENTOS.replace(/\r\n/g, "\n").trim();
+    assert.equal(contenidoTs, contenidoSql, "El archivo .sql y la constante TypeScript deben ser idénticos");
+  });
+
+  describe("Restricciones CHECK en demo_recursos_establecimiento", () => {
+    beforeEach(() => {
+      db.prepare(`
+        INSERT INTO demo_establecimientos (
+          establecimiento_id, nombre_publico, categoria, distrito, direccion_civil
+        ) VALUES ('est-01', 'Establecimiento Test', 'cancha', 'ayacucho', 'Dir 123')
+      `).run();
+    });
+
+    it("permite tarifa completamente ausente (los 4 campos NULL)", () => {
+      assert.doesNotThrow(() => {
+        db.prepare(`
+          INSERT INTO demo_recursos_establecimiento (
+            recurso_id, establecimiento_id, nombre_recurso, modalidad,
+            tarifa_monto_centimos, tarifa_moneda, tarifa_criterio, tarifa_concepto
+          ) VALUES ('rec-01', 'est-01', 'Recurso 1', 'gras', NULL, NULL, NULL, NULL)
+        `).run();
+      });
+    });
+
+    it("permite tarifa completamente presente y válida", () => {
+      assert.doesNotThrow(() => {
+        db.prepare(`
+          INSERT INTO demo_recursos_establecimiento (
+            recurso_id, establecimiento_id, nombre_recurso, modalidad,
+            tarifa_monto_centimos, tarifa_moneda, tarifa_criterio, tarifa_concepto
+          ) VALUES ('rec-02', 'est-01', 'Recurso 2', 'gras', 4000, 'PEN', 'por_hora', 'Hora juego')
+        `).run();
+      });
+    });
+
+    it("rechaza tarifa parcialmente definida (monto presente sin moneda/criterio)", () => {
+      assert.throws(() => {
+        db.prepare(`
+          INSERT INTO demo_recursos_establecimiento (
+            recurso_id, establecimiento_id, nombre_recurso, modalidad,
+            tarifa_monto_centimos, tarifa_moneda, tarifa_criterio, tarifa_concepto
+          ) VALUES ('rec-03', 'est-01', 'Recurso 3', 'gras', 4000, NULL, NULL, NULL)
+        `).run();
+      }, /CHECK constraint failed/i);
+    });
+
+    it("rechaza tarifa con monto negativo o número flotante", () => {
+      assert.throws(() => {
+        db.prepare(`
+          INSERT INTO demo_recursos_establecimiento (
+            recurso_id, establecimiento_id, nombre_recurso, modalidad,
+            tarifa_monto_centimos, tarifa_moneda, tarifa_criterio, tarifa_concepto
+          ) VALUES ('rec-04', 'est-01', 'Recurso 4', 'gras', -10, 'PEN', 'por_hora', 'Concepto')
+        `).run();
+      }, /CHECK constraint failed/i);
+
+      assert.throws(() => {
+        db.prepare(`
+          INSERT INTO demo_recursos_establecimiento (
+            recurso_id, establecimiento_id, nombre_recurso, modalidad,
+            tarifa_monto_centimos, tarifa_moneda, tarifa_criterio, tarifa_concepto
+          ) VALUES ('rec-05', 'est-01', 'Recurso 5', 'gras', 40.5, 'PEN', 'por_hora', 'Concepto')
+        `).run();
+      }, /CHECK constraint failed/i);
+    });
+
+    it("rechaza tarifa con moneda no admitida o criterio inválido", () => {
+      assert.throws(() => {
+        db.prepare(`
+          INSERT INTO demo_recursos_establecimiento (
+            recurso_id, establecimiento_id, nombre_recurso, modalidad,
+            tarifa_monto_centimos, tarifa_moneda, tarifa_criterio, tarifa_concepto
+          ) VALUES ('rec-06', 'est-01', 'Recurso 6', 'gras', 4000, 'USD', 'por_hora', 'Concepto')
+        `).run();
+      }, /CHECK constraint failed/i);
+
+      assert.throws(() => {
+        db.prepare(`
+          INSERT INTO demo_recursos_establecimiento (
+            recurso_id, establecimiento_id, nombre_recurso, modalidad,
+            tarifa_monto_centimos, tarifa_moneda, tarifa_criterio, tarifa_concepto
+          ) VALUES ('rec-07', 'est-01', 'Recurso 7', 'gras', 4000, 'PEN', 'por_dia', 'Concepto')
+        `).run();
+      }, /CHECK constraint failed/i);
+    });
+
+    it("rechaza capacidad_referencial menor o igual a cero o flotante", () => {
+      assert.throws(() => {
+        db.prepare(`
+          INSERT INTO demo_recursos_establecimiento (
+            recurso_id, establecimiento_id, nombre_recurso, modalidad, capacidad_referencial
+          ) VALUES ('rec-08', 'est-01', 'Recurso 8', 'gras', 0)
+        `).run();
+      }, /CHECK constraint failed/i);
+    });
+
+    it("rechaza recurso con establecimiento_id huérfano por clave foránea", () => {
+      assert.throws(() => {
+        db.prepare(`
+          INSERT INTO demo_recursos_establecimiento (
+            recurso_id, establecimiento_id, nombre_recurso, modalidad
+          ) VALUES ('rec-09', 'est-inexistente', 'Recurso 9', 'gras')
+        `).run();
+      }, /FOREIGN KEY constraint failed/i);
+    });
+  });
+
+  describe("Restricciones CHECK en demo_establecimientos", () => {
+    it("asigna estado_publicacion 'borrador' por defecto", () => {
+      db.prepare(`
+        INSERT INTO demo_establecimientos (
+          establecimiento_id, nombre_publico, categoria, distrito, direccion_civil
+        ) VALUES ('est-borr', 'Nombre', 'cancha', 'ayacucho', 'Dir 123')
+      `).run();
+
+      const fila = db.prepare("SELECT estado_publicacion FROM demo_establecimientos WHERE establecimiento_id = 'est-borr'").get() as { estado_publicacion: string };
+      assert.equal(fila.estado_publicacion, "borrador");
+    });
+
+    it("rechaza estado_publicacion no contemplado", () => {
+      assert.throws(() => {
+        db.prepare(`
+          INSERT INTO demo_establecimientos (
+            establecimiento_id, nombre_publico, categoria, distrito, direccion_civil, estado_publicacion
+          ) VALUES ('est-inv', 'Nombre', 'cancha', 'ayacucho', 'Dir 123', 'activo')
+        `).run();
+      }, /CHECK constraint failed/i);
+    });
+
+    it("rechaza paridad inválida de coordenadas (latitud sin longitud o viceversa)", () => {
+      assert.throws(() => {
+        db.prepare(`
+          INSERT INTO demo_establecimientos (
+            establecimiento_id, nombre_publico, categoria, distrito, direccion_civil, latitud, longitud
+          ) VALUES ('est-coord1', 'Nombre', 'cancha', 'ayacucho', 'Dir 123', -13.15, NULL)
+        `).run();
+      }, /CHECK constraint failed/i);
+
+      assert.throws(() => {
+        db.prepare(`
+          INSERT INTO demo_establecimientos (
+            establecimiento_id, nombre_publico, categoria, distrito, direccion_civil, latitud, longitud
+          ) VALUES ('est-coord2', 'Nombre', 'cancha', 'ayacucho', 'Dir 123', NULL, -74.22)
+        `).run();
+      }, /CHECK constraint failed/i);
+    });
+
+    it("rechaza coordenadas fuera del rango geográfico válido", () => {
+      assert.throws(() => {
+        db.prepare(`
+          INSERT INTO demo_establecimientos (
+            establecimiento_id, nombre_publico, categoria, distrito, direccion_civil, latitud, longitud
+          ) VALUES ('est-coord3', 'Nombre', 'cancha', 'ayacucho', 'Dir 123', 95.0, -74.22)
+        `).run();
+      }, /CHECK constraint failed/i);
+    });
+  });
+
+  describe("Manejo de corrupción JSON y exclusión de inactivos", () => {
+    it("lanza error controlado si una columna JSON no es array o tiene estructura corrupta", async () => {
+      db.prepare(`
+        INSERT INTO demo_establecimientos (
+          establecimiento_id, nombre_publico, categoria, distrito, direccion_civil,
+          estado_publicacion, servicios_json
+        ) VALUES ('est-corrupto', 'Nombre', 'cancha', 'ayacucho', 'Dir 123', 'publicado', '{"objeto": 1}')
+      `).run();
+
+      await assert.rejects(async () => {
+        await repoFicha.leerFichaPublica("est-corrupto");
+      }, /Estructura JSON inválida/i);
+
+      await assert.rejects(async () => {
+        await repoCatalogo.leerPagina({ limite: 10, desplazamiento: 0 });
+      }, /Estructura JSON inválida/i);
+    });
+
+    it("excluye recursos inactivos en la ficha y en el catálogo", async () => {
+      db.prepare(`
+        INSERT INTO demo_establecimientos (
+          establecimiento_id, nombre_publico, categoria, distrito, direccion_civil, estado_publicacion
+        ) VALUES ('est-activos', 'Local Deportivo', 'cancha', 'ayacucho', 'Dir 123', 'publicado')
+      `).run();
+
+      db.prepare(`
+        INSERT INTO demo_recursos_establecimiento (
+          recurso_id, establecimiento_id, nombre_recurso, modalidad, activo,
+          tarifa_monto_centimos, tarifa_moneda, tarifa_criterio, tarifa_concepto
+        ) VALUES ('rec-act', 'est-activos', 'Cancha Activa', 'gras', 1, 4000, 'PEN', 'por_hora', 'Concepto 1'),
+                 ('rec-inact', 'est-activos', 'Cancha Inactiva', 'gras', 0, 2000, 'PEN', 'por_hora', 'Concepto 2')
+      `).run();
+
+      const ficha = await repoFicha.leerFichaPublica("est-activos");
+      assert.ok(ficha);
+      const recursos = await repoRecursos.obtenerRecursosPublicosPorEstablecimiento("est-activos");
+      assert.equal(recursos.length, 1);
+      assert.equal(recursos[0].recursoId, "rec-act");
+
+      const pagina = await repoCatalogo.leerPagina({ limite: 10, desplazamiento: 0 });
+      assert.equal(pagina.establecimientos.length, 1);
+      // tarifaDesde debe ser 4000 del activo, NO 2000 del inactivo
+      assert.equal(pagina.establecimientos[0].tarifaDesde?.montoCentimos, 4000);
+    });
+
+    it("selecciona deterministamente tarifaDesde priorizando por modalidad", async () => {
+      db.prepare(`
+        INSERT INTO demo_establecimientos (
+          establecimiento_id, nombre_publico, categoria, distrito, direccion_civil, estado_publicacion,
+          tarifas_json
+        ) VALUES ('est-salon', 'Salón Gamma', 'salon', 'carmen_alto', 'Dir 123', 'publicado',
+          '[{"concepto":"Alquiler completo evento","montoCentimos":80000,"moneda":"PEN","criterio":"por_evento"},{"concepto":"Entrada persona","montoCentimos":2000,"moneda":"PEN","criterio":"por_persona"}]')
+      `).run();
+
+      const pagina = await repoCatalogo.leerPagina({ limite: 10, desplazamiento: 0 });
+      assert.equal(pagina.establecimientos.length, 1);
+      // Para 'salon', se prioriza 'por_evento' antes que 'por_persona', evitando comparar 2000 vs 80000 engañosamente
+      assert.equal(pagina.establecimientos[0].tarifaDesde?.criterio, "por_evento");
+      assert.equal(pagina.establecimientos[0].tarifaDesde?.montoCentimos, 80000);
+    });
+  });
+
+  describe("Coordinación transaccional", () => {
+    it("ejecuta lecturas compuestas bajo BEGIN DEFERRED y COMMIT", async () => {
+      const resultado = await repoFicha.ejecutarEnTransaccionLectura(async () => {
+        return 42;
+      });
+      assert.equal(resultado, 42);
+    });
+
+    it("hace ROLLBACK y propaga el error ante excepción en la transacción de lectura", async () => {
+      await assert.rejects(async () => {
+        await repoFicha.ejecutarEnTransaccionLectura(async () => {
+          throw new Error("Fallo forzado en lectura");
+        });
+      }, /Fallo forzado en lectura/);
+    });
+
+    it("encola y ejecuta en FIFO dos peticiones independientes concurrentes usando barreras controladas", async () => {
+      const eventos: string[] = [];
+      let resolverBarreraA!: () => void;
+      const barreraA = new Promise<void>((resolve) => {
+        resolverBarreraA = resolve;
+      });
+
+      let aIniciada = false;
+      let bIniciada = false;
+
+      // 1. Iniciar Operación A (mantiene la transacción abierta mediante barrera controlada)
+      const promesaA = repoFicha.ejecutarEnTransaccionLectura(async () => {
+        aIniciada = true;
+        eventos.push("A:inicio");
+        await barreraA;
+        eventos.push("A:fin");
+        return "A_OK";
+      });
+
+      // Esperar a que A esté efectivamente dentro de su transacción
+      while (!aIniciada) {
+        await new Promise((r) => setImmediate(r));
+      }
+
+      // 2. Invocar Operación B desde contexto independiente mientras A continúa activa
+      const promesaB = repoFicha.ejecutarEnTransaccionLectura(async () => {
+        bIniciada = true;
+        eventos.push("B:inicio");
+        eventos.push("B:fin");
+        return "B_OK";
+      });
+
+      // Dar ciclos al bucle de eventos para comprobar que B NO inicia mientras A esté abierta
+      await new Promise((r) => setImmediate(r));
+      assert.equal(bIniciada, false, "La operación B debe permanecer encolada en FIFO sin iniciar");
+
+      // 3. Liberar la barrera de A
+      resolverBarreraA();
+
+      const [resA, resB] = await Promise.all([promesaA, promesaB]);
+      assert.equal(resA, "A_OK");
+      assert.equal(resB, "B_OK");
+      assert.equal(bIniciada, true);
+
+      // Verificación estricta del orden cronológico
+      assert.deepEqual(eventos, ["A:inicio", "A:fin", "B:inicio", "B:fin"]);
+    });
+
+    it("rechaza reentrancia auténtica desde el callback de A sin deadlock", async () => {
+      let errorReentrancia: unknown;
+
+      const resultadoA = await repoFicha.ejecutarEnTransaccionLectura(async () => {
+        try {
+          // Intento de transacción anidada dentro del mismo contexto asíncrono
+          await repoFicha.ejecutarEnTransaccionLectura(async () => {
+            return "anidado";
+          });
+        } catch (err) {
+          errorReentrancia = err;
+        }
+        return "A_COMPLETADO";
+      });
+
+      assert.equal(resultadoA, "A_COMPLETADO");
+      assert.ok(errorReentrancia instanceof Error);
+      assert.match(
+        (errorReentrancia as Error).message,
+        /No se admiten transacciones anidadas o reentrantes sobre la misma conexión/i,
+      );
+    });
+
+    it("permite el éxito de B cuando A falla con rollback previo", async () => {
+      let bIniciada = false;
+
+      const promesaA = repoFicha.ejecutarEnTransaccionLectura(async () => {
+        throw new Error("Fallo en A");
+      });
+
+      const promesaB = repoFicha.ejecutarEnTransaccionLectura(async () => {
+        bIniciada = true;
+        return "B_EXITOSO";
+      });
+
+      await assert.rejects(promesaA, /Fallo en A/);
+      const resB = await promesaB;
+
+      assert.equal(bIniciada, true);
+      assert.equal(resB, "B_EXITOSO");
+    });
+
+    it("recupera la cola y permite operaciones exitosas si BEGIN falla", async () => {
+      // Simular fallo de BEGIN forzando un error en db.exec
+      const dbOriginalExec = db.exec.bind(db);
+      let forzarFalloBegin = true;
+
+      db.exec = (sql: string) => {
+        if (forzarFalloBegin && typeof sql === "string" && sql.includes("BEGIN DEFERRED TRANSACTION")) {
+          forzarFalloBegin = false;
+          throw new Error("Fallo simulado en SQLite BEGIN");
+        }
+        return dbOriginalExec(sql);
+      };
+
+      try {
+        // La primera operación falla en BEGIN
+        await assert.rejects(async () => {
+          await repoFicha.ejecutarEnTransaccionLectura(async () => {
+            return "no_alcanzado";
+          });
+        }, /Fallo simulado en SQLite BEGIN/);
+
+        // La cola debe estar restaurada y permitir que la siguiente operación proceda con éxito
+        const res = await repoFicha.ejecutarEnTransaccionLectura(async () => {
+          return "recuperado_con_exito";
+        });
+        assert.equal(res, "recuperado_con_exito");
+      } finally {
+        db.exec = dbOriginalExec;
+      }
+    });
+  });
+});

@@ -1,31 +1,83 @@
 import { crearDocumentacionDemo } from "./documentacion-api-demo.js";
 import type { PuertoLecturaColeccionSolicitudesEvento } from "../aplicacion/consultar-coleccion-solicitudes-evento.js";
-import { ControladorColeccionSolicitudesEvento, esDestinoColeccionDemo } from "./controlador-coleccion-solicitudes-evento.js";
-import { createServer, type Server } from "node:http";
+import {
+  ControladorColeccionSolicitudesEvento,
+  esDestinoColeccionDemo,
+} from "./controlador-coleccion-solicitudes-evento.js";
+import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import type { PuertoRegistroSolicitudEvento } from "../aplicacion/registrar-solicitud-evento.js";
 import { ControladorSolicitudEvento } from "./controlador-solicitud-evento.js";
 import type { PuertoLecturaSolicitudEvento } from "../aplicacion/consultar-solicitud-evento.js";
-import { ControladorConsultaSolicitudEvento, esDestinoConsultaSolicitudEvento } from "./controlador-consulta-solicitud-evento.js";
+import {
+  ControladorConsultaSolicitudEvento,
+  esDestinoConsultaSolicitudEvento,
+} from "./controlador-consulta-solicitud-evento.js";
+import {
+  ControladorCatalogoEstablecimientos,
+  esDestinoCatalogoDemo,
+} from "../../establecimientos/presentacion/controlador-catalogo-establecimientos.js";
+import {
+  ControladorFichaEstablecimiento,
+  esDestinoFichaDemo,
+} from "../../establecimientos/presentacion/controlador-ficha-establecimiento.js";
 
 export const HOST_LOCAL_SEGURO = "127.0.0.1";
 
-// Ciclo de vida y despacho duplicados intencionalmente para preservar F3/F4.
+export type DependenciasServidorDemo = Readonly<{
+  registro: PuertoRegistroSolicitudEvento;
+  lecturaIndividual?: PuertoLecturaSolicitudEvento;
+  lecturaColeccion?: PuertoLecturaColeccionSolicitudesEvento;
+  catalogoEstablecimientos?: ControladorCatalogoEstablecimientos;
+  fichaEstablecimiento?: ControladorFichaEstablecimiento;
+  conEstablecimientos?: boolean;
+}>;
+
+// Ciclo de vida y despacho unificados para demostración local.
 export class ServidorDemoSolicitudesHttp {
   private readonly servidor: Server;
   private readonly controlador: ControladorSolicitudEvento;
   private puertoAsignado: number | null = null;
 
-  constructor(dependencias: Readonly<{ registro: PuertoRegistroSolicitudEvento; lecturaIndividual: PuertoLecturaSolicitudEvento; lecturaColeccion: PuertoLecturaColeccionSolicitudesEvento }>) {
+  constructor(dependencias: DependenciasServidorDemo) {
     const { registro: puertoRegistro, lecturaIndividual: puertoLectura } = dependencias;
-    const coleccion = new ControladorColeccionSolicitudesEvento(dependencias.lecturaColeccion);
+    const coleccion = dependencias.lecturaColeccion
+      ? new ControladorColeccionSolicitudesEvento(dependencias.lecturaColeccion)
+      : undefined;
     this.controlador = new ControladorSolicitudEvento(puertoRegistro);
-    const consulta = puertoLectura ? new ControladorConsultaSolicitudEvento(puertoLectura) : undefined;
-    const documentacion = crearDocumentacionDemo(true, true);
+    const consulta = puertoLectura
+      ? new ControladorConsultaSolicitudEvento(puertoLectura)
+      : undefined;
+    const catalogo = dependencias.catalogoEstablecimientos;
+    const ficha = dependencias.fichaEstablecimiento;
+    const conEstablecimientos = Boolean(dependencias.conEstablecimientos);
+
+    const documentacion = crearDocumentacionDemo(
+      Boolean(puertoLectura),
+      Boolean(dependencias.lecturaColeccion),
+      conEstablecimientos,
+    );
+
     this.servidor = createServer((req, res) => {
       if (documentacion(req, res)) return;
-      const controlador = esDestinoColeccionDemo(req.url ?? "") ? coleccion : consulta && req.method === "GET" && esDestinoConsultaSolicitudEvento(req.url ?? "")
-        ? consulta : this.controlador;
-      controlador.manejarPeticion(req, res).catch(() => {
+      const url = req.url ?? "";
+
+      let controladorActivo: {
+        manejarPeticion(req: IncomingMessage, res: ServerResponse): Promise<void>;
+      };
+
+      if (catalogo && esDestinoCatalogoDemo(url)) {
+        controladorActivo = catalogo;
+      } else if (ficha && esDestinoFichaDemo(url)) {
+        controladorActivo = ficha;
+      } else if (coleccion && esDestinoColeccionDemo(url)) {
+        controladorActivo = coleccion;
+      } else if (consulta && req.method === "GET" && esDestinoConsultaSolicitudEvento(url)) {
+        controladorActivo = consulta;
+      } else {
+        controladorActivo = this.controlador;
+      }
+
+      controladorActivo.manejarPeticion(req, res).catch(() => {
         if (!res.headersSent) {
           res.writeHead(500, { "Content-Type": "application/json; charset=utf-8" });
           res.end(

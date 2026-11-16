@@ -41,6 +41,24 @@
     "src/solicitudes/presentacion/servidor-solicitudes-http.ts",
     "src/app-demo.ts",
     "test/solicitudes/infraestructura/repositorio-solicitudes-evento-sql.test.ts",
-    "test/solicitudes/presentacion/controlador-solicitud-evento.test.ts"
+    "test/solicitudes/presentacion/controlador-solicitud-evento.test.ts",
+    "src/establecimientos/dominio/establecimiento.ts",
+    "src/establecimientos/aplicacion/puerto-lectura-recursos-publicos.ts",
+    "src/establecimientos/aplicacion/consultar-catalogo-establecimientos.ts",
+    "src/establecimientos/aplicacion/consultar-ficha-establecimiento.ts",
+    "src/establecimientos/infraestructura/esquema-establecimientos-sql.ts",
+    "src/establecimientos/infraestructura/repositorio-catalogo-establecimientos-sql.ts",
+    "src/establecimientos/infraestructura/repositorio-ficha-establecimiento-sql.ts",
+    "src/recursos/infraestructura/repositorio-recursos-publicos-sql.ts",
+    "src/establecimientos/infraestructura/sembrador-datos-sinteticos.ts",
+    "src/establecimientos/presentacion/controlador-catalogo-establecimientos.ts",
+    "src/establecimientos/presentacion/controlador-ficha-establecimiento.ts",
+    "src/app-demo-establecimientos.ts",
+    "test/establecimientos/aplicacion/consultar-catalogo-establecimientos.test.ts",
+    "test/establecimientos/aplicacion/consultar-ficha-establecimiento.test.ts",
+    "test/establecimientos/infraestructura/repositorios-establecimientos-sql.test.ts",
+    "test/establecimientos/infraestructura/sembrador-datos-sinteticos.test.ts",
+    "test/establecimientos/presentacion/controladores-establecimientos.test.ts",
+    "test/establecimientos/presentacion/correspondencia-openapi-establecimientos.test.ts"
   ]
 }
