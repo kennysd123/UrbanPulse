@@ -474,3 +474,106 @@ describe("G7-F7 — búsqueda SQLite", () => {
     } finally { db.close(); }
   });
 });
+
+
+describe("G7-F8 — servicios públicos SQLite", () => {
+  function preparar() {
+    const db = new DatabaseSync(":memory:");
+    db.exec(DDL_ESTABLECIMIENTOS);
+    const insertar = db.prepare(`INSERT INTO demo_establecimientos
+      (establecimiento_id,nombre_publico,categoria,distrito,direccion_civil,estado_publicacion,servicios_json)
+      VALUES (?,?,'cancha','ayacucho','Dirección',?,?)`);
+    const lotes: string[][] = [];
+    const recursos = {
+      obtenerRecursosPublicosPorEstablecimiento: async () => { assert.fail("N+1"); },
+      obtenerRecursosPublicosPorEstablecimientos: async (ids: readonly string[]) => {
+        lotes.push([...ids]); return new Map();
+      },
+    };
+    return { db, insertar, lotes, recursos, repo: new RepositorioCatalogoEstablecimientosSql(db, recursos) };
+  }
+  for (const [lista, clave, coincide] of [
+    [[], "piscina", false], [[""], "piscina", false],
+    [["Piscina", "Otro"], "piscina", true], [["Otro", "Piscina"], "piscina", true],
+    [["Piscina", "Piscina privada"], "piscina", true],
+    [["pis", "cina"], "piscina", false], [["Sin piscina"], "piscina", true],
+    [["Wi-Fi"], "wifi", false], [["Salo\u0301n PEÑA 😀"], "salón", true],
+    [["Peña"], "pena", false], [["Salón"], "salon", false],
+    [["😀"], "😀", true], [["Oferta %_+ ' \\"], "%_+ ' \\", true],
+    [["Estacionamiento privado"], "estacionamiento", true],
+  ] as const) {
+    it(`coincidencia ${JSON.stringify(lista)} / ${clave}`, async () => {
+      const { db, insertar, repo } = preparar();
+      try {
+        insertar.run("a", "Nombre", "publicado", JSON.stringify(lista));
+        const pagina = await repo.leerPagina({limite: 20, desplazamiento: 0, servicio: clave});
+        assert.equal(pagina.establecimientos.length, coincide ? 1 : 0);
+        if (coincide) assert.deepEqual(pagina.establecimientos[0].servicios, lista);
+      } finally { db.close(); }
+    });
+  }
+  for (const json of ["{", "{}", "null", '"Piscina"', '["Piscina",7]', '[null]', '[["Piscina"]]']) {
+    it(`rechaza JSON completo ${json}`, async () => {
+      const {db, repo} = preparar();
+      try {
+        await repo.leerPagina({limite: 1, desplazamiento: 0, servicio: "piscina"});
+        assert.throws(() => db.prepare("SELECT urbanpulse_catalogo_servicio_contiene(?, 'piscina')").get(json));
+        assert.throws(() => db.prepare("SELECT urbanpulse_catalogo_servicio_contiene(1, 'piscina')").get());
+        assert.throws(() => db.prepare("SELECT urbanpulse_catalogo_servicio_contiene('[]', NULL)").get());
+      } finally { db.close(); }
+    });
+  }
+  it("AND, publicación, filtro previo a paginación y lote final", async () => {
+    const {db, insertar, repo, lotes} = preparar();
+    try {
+      for (let i=0;i<15;i++) insertar.run(`0${i}`, "Cancha", "publicado", '["Otro"]');
+      for (const id of ["b", "a", "B", "A"]) insertar.run(id, "Cancha", "publicado", '["Piscina","Piscina privada"]');
+      insertar.run("C", "Cancha", "borrador", '["Piscina"]');
+      insertar.run("D", "Cancha", "retirado", '["Piscina"]');
+      insertar.run("E", "Otro", "publicado", '["Piscina"]');
+      insertar.run("F", "Cancha", "publicado", '["Piscina"]');
+      insertar.run("G", "Cancha", "publicado", '["Piscina"]');
+      db.exec("UPDATE demo_establecimientos SET distrito='quinua' WHERE establecimiento_id='F'; UPDATE demo_establecimientos SET categoria='salon' WHERE establecimiento_id='G'");
+      const filtros = {q: "cancha", servicio: "piscina", categoria: "cancha" as const, distrito: "ayacucho" as const};
+      const pagina = await repo.leerPagina({limite: 2, desplazamiento: 1, ...filtros});
+      assert.deepEqual(pagina.establecimientos.map(e=>e.establecimientoId), ["B","a"]);
+      assert.equal(pagina.hayMas, true); assert.deepEqual(lotes, [["B","a"]]);
+      const fin = await repo.leerPagina({limite: 2, desplazamiento: 2, ...filtros});
+      assert.equal(fin.hayMas, false);
+      assert.deepEqual(fin.establecimientos.map(e=>e.establecimientoId), ["a","b"]);
+      assert.equal((await repo.leerPagina({limite: 2, desplazamiento: 10000, ...filtros})).establecimientos.length, 0);
+      assert.equal((await repo.leerPagina({limite: 50, desplazamiento: 0, q: "piscina"})).establecimientos.length, 0);
+    } finally { db.close(); }
+  });
+  for (const primero of ["q", "servicio"] as const) {
+    it(`registro compartido por conexión, primero ${primero}`, async () => {
+      for (let i=0;i<2;i++) {
+        const {db, repo, recursos} = preparar();
+        try {
+          const nombres: string[] = [];
+          const original = db.function.bind(db);
+          db.function = ((...args: Parameters<DatabaseSync["function"]>) => {
+            nombres.push(args[0]); return (original as Function)(...args);
+          }) as DatabaseSync["function"];
+          const otro = new RepositorioCatalogoEstablecimientosSql(db, recursos);
+          await repo.leerPagina({limite: 1, desplazamiento: 0});
+          assert.deepEqual(nombres, []);
+          await repo.leerPagina({limite: 1, desplazamiento: 0, [primero]: "a"});
+          await otro.leerPagina({limite: 1, desplazamiento: 0, q: "a", servicio: "a"});
+          await repo.leerPagina({limite: 1, desplazamiento: 0, q: "b", servicio: "b"});
+          assert.equal(nombres.length, 2); assert.equal(new Set(nombres).size, 2);
+        } finally { db.close(); }
+      }
+    });
+  }
+  it("registro fallido permite reintento", async () => {
+    const {db, repo} = preparar();
+    try {
+      const original = db.function;
+      db.function = () => { throw new Error("registro fallido"); };
+      await assert.rejects(repo.leerPagina({limite: 1, desplazamiento: 0, servicio: "a"}));
+      db.function = original;
+      assert.equal((await repo.leerPagina({limite: 1, desplazamiento: 0, servicio: "a"})).hayMas, false);
+    } finally { db.close(); }
+  });
+});

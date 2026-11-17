@@ -13,6 +13,7 @@ export type EntradaConsultaCatalogoEstablecimientos = Readonly<{
   categoria?: string;
   distrito?: string;
   q?: string;
+  servicio?: string;
 }>;
 
 export type ParametrosConsultaCatalogo = Readonly<{
@@ -22,6 +23,7 @@ export type ParametrosConsultaCatalogo = Readonly<{
   distrito?: DistritoDemoHuamanga;
   /** Clave validada por Aplicación; no volver a decodificar. */
   q?: string;
+  servicio?: string;
 }>;
 
 export type PaginaLeidaEstablecimientos = Readonly<{
@@ -62,6 +64,19 @@ export async function consultarCatalogoEstablecimientos(
     }
   }
 
+  let claveServicio: string | undefined;
+  if (entrada.servicio !== undefined) {
+    if (typeof entrada.servicio !== "string" || /[\ud800-\udfff]/u.test(entrada.servicio) ||
+        /[\u0000-\u001f\u007f-\u009f\u2028\u2029]/u.test(entrada.servicio)) {
+      motivos.push("servicio");
+    } else {
+      const texto = entrada.servicio.normalize("NFC").trim();
+      const longitud = [...texto].length;
+      if (longitud < 1 || longitud > 100) motivos.push("servicio");
+      else claveServicio = crearClaveBusquedaCatalogo(texto);
+    }
+  }
+
   if (!Number.isInteger(limite) || limite < 1 || limite > 50) {
     motivos.push("limite");
   }
@@ -96,6 +111,7 @@ export async function consultarCatalogoEstablecimientos(
       limite,
       desplazamiento,
       ...(claveQ !== undefined ? { q: claveQ } : {}),
+      ...(claveServicio !== undefined ? { servicio: claveServicio } : {}),
       ...(categoriaValida !== undefined ? { categoria: categoriaValida } : {}),
       ...(distritoValido !== undefined ? { distrito: distritoValido } : {}),
     };

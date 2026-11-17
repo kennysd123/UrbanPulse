@@ -43,6 +43,29 @@ function registrarBusqueda(db: DatabaseSync): void {
   conexionesConBusqueda.add(db);
 }
 
+const conexionesConBusquedaServicio = new WeakSet<DatabaseSync>();
+
+function parsearArrayStrings(jsonStr: string): readonly string[] {
+  const parsed = JSON.parse(jsonStr);
+  if (!Array.isArray(parsed) || !parsed.every((item) => typeof item === "string")) {
+    throw new Error("Estructura JSON inválida en servicios_json");
+  }
+  return parsed;
+}
+
+function registrarBusquedaServicio(db: DatabaseSync): void {
+  if (conexionesConBusquedaServicio.has(db)) return;
+  db.function("urbanpulse_catalogo_servicio_contiene", { deterministic: true }, (json, clave) => {
+    if (typeof json !== "string" || typeof clave !== "string") {
+      throw new TypeError("Tipos inesperados en búsqueda de servicios");
+    }
+    // Validar el arreglo completo antes de aceptar cualquier coincidencia.
+    const servicios = parsearArrayStrings(json);
+    return servicios.some(servicio => crearClaveBusquedaCatalogo(servicio).includes(clave)) ? 1 : 0;
+  });
+  conexionesConBusquedaServicio.add(db);
+}
+
 export class RepositorioCatalogoEstablecimientosSql
   implements PuertoLecturaCatalogoEstablecimientos
 {
@@ -54,7 +77,7 @@ export class RepositorioCatalogoEstablecimientosSql
   async leerPagina(
     parametros: ParametrosConsultaCatalogo,
   ): Promise<PaginaLeidaEstablecimientos> {
-    const { limite, desplazamiento, categoria, distrito, q } = parametros;
+    const { limite, desplazamiento, categoria, distrito, q, servicio } = parametros;
 
     const condicionesWhere: string[] = ["estado_publicacion = 'publicado'"];
     const valoresParams: (string | number)[] = [];
@@ -73,6 +96,12 @@ export class RepositorioCatalogoEstablecimientosSql
       registrarBusqueda(this.db);
       condicionesWhere.push("urbanpulse_catalogo_contiene(nombre_publico, descripcion_publica, ?) = 1");
       valoresParams.push(q);
+    }
+
+    if (servicio !== undefined) {
+      registrarBusquedaServicio(this.db);
+      condicionesWhere.push("urbanpulse_catalogo_servicio_contiene(servicios_json, ?) = 1");
+      valoresParams.push(servicio);
     }
 
     valoresParams.push(limite + 1);
@@ -96,7 +125,7 @@ export class RepositorioCatalogoEstablecimientosSql
     const mapaRecursos = await this.puertoRecursos.obtenerRecursosPublicosPorEstablecimientos(ids);
 
     const establecimientos: EstablecimientoResumenDto[] = filasPagina.map((fila) => {
-      const servicios = this.parsearArrayStrings(fila.servicios_json);
+      const servicios = parsearArrayStrings(fila.servicios_json);
       const tarifasEstablecimiento = this.parsearTarifas(fila.tarifas_json);
       const recursos = mapaRecursos.get(fila.establecimiento_id) ?? [];
 
@@ -169,14 +198,6 @@ export class RepositorioCatalogoEstablecimientosSql
     });
 
     return conjunto[0];
-  }
-
-  private parsearArrayStrings(jsonStr: string): readonly string[] {
-    const parsed = JSON.parse(jsonStr);
-    if (!Array.isArray(parsed) || !parsed.every((item) => typeof item === "string")) {
-      throw new Error("Estructura JSON inválida en servicios_json");
-    }
-    return parsed;
   }
 
   private parsearTarifas(jsonStr: string): readonly TarifaReferencialDto[] {

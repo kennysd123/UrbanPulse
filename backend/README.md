@@ -82,3 +82,16 @@ Se normaliza NFC, se recortan extremos y se exigen 1–100 puntos de código Uni
 La búsqueda se ejecuta antes de paginar, conserva orden BINARY por ID y obtiene recursos por lotes solo para la página final. Cero coincidencias produce 200 con colección vacía; un fallo de lectura produce 503. Se conservan cabeceras y restricciones HTTP, incluidos HEAD 405 sin cuerpo y la precedencia de 400 para peticiones con cuerpo declarado.
 
 Swagger compartido documenta `q` únicamente en instancias con catálogo. No hay cambios de esquema ni dependencias: la función SQLite `urbanpulse_catalogo_contiene` se registra por conexión desde Node. La comparación síncrona puede recorrer múltiples filas; no acredita rendimiento de producción ni instantánea entre páginas. PC-04, P04-05, PC-05 y PC-11 siguen abiertos; ADR-012 sigue propuesta.
+
+
+## Filtro informativo por servicio G7-F8
+
+El catálogo admite `servicio` opcional, por ejemplo `?servicio=estacionamiento&categoria=cancha&distrito=ayacucho`. Busca una subcadena literal en cada string público de `servicios`, sin concatenar elementos, y combina con `q`, categoría y distrito mediante AND. `q` conserva su búsqueda exclusiva en nombre y descripción. Sin `servicio` se conserva G7-F7.
+
+La validación rechaza controles y sustitutos aislados antes de aplicar NFC y recorte exterior; exige 1–100 puntos de código antes de minúsculas Unicode y NFC nuevamente. Conserva tildes, ñ, emoji, ZWJ y espacios interiores. La expansión posterior a minúsculas no se limita nuevamente. Decodificación única: `+` es espacio, `%2B` es `+`, `%25` es `%`, `%2525` es `%25` y `%26` es `&`. Duplicados, vacío y codificación inválida producen 400, sin reflejar valores del cliente.
+
+`piscina` coincide con `Piscina` y `Sin piscina`; `estacionamiento` con `Estacionamiento privado`; `wifi` no coincide con `Wi-Fi`; `["pis", "cina"]` no coincide con `piscina`. No hay sinónimos ni certificación de servicios, contratación, disponibilidad o inclusión en cotización.
+
+La función SQLite `urbanpulse_catalogo_servicio_contiene` valida todo el arreglo antes de buscar: JSON inválido, raíz distinta de arreglo o elementos no string propagan 503 `lectura_no_acreditada`. Listas vacías, repetidos y strings vacíos son legítimos. La corrupción detectada no se convierte en ausencia de coincidencias; no se auditan filas que la consulta no evalúa. El registro es perezoso e independiente por conexión y admite reintento tras fallo.
+
+El filtro se aplica antes de LIMIT/OFFSET, conserva orden BINARY, límite + 1, navegación y recursos por lotes solo para la página final. No añade esquema ni dependencias. El trabajo síncrono por fila y el parseo no acreditan rendimiento productivo. Node local verificado: 24.14.0; versión declarada: 24.22.3. PC-04, P04-05, PC-05 y PC-11 permanecen abiertos; RF13 pendiente y ADR-012 propuesta.

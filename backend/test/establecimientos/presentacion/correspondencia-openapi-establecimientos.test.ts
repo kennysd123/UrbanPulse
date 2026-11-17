@@ -251,3 +251,59 @@ test("G7-F7 Swagger: búsqueda real, parámetros y errores SQLite", async () => 
     assert.equal(JSON.parse(fallo.texto).error, "lectura_no_acreditada");
   } finally { await servidor.detener(); db.close(); }
 });
+
+
+test("G7-F8 Swagger y HTTP real: servicios y corrupción sin exposición", async () => {
+  const db = new DatabaseSync(":memory:");
+  db.exec(DDL_ESTABLECIMIENTOS);
+  db.prepare(`INSERT INTO demo_establecimientos
+    (establecimiento_id,nombre_publico,categoria,distrito,direccion_civil,estado_publicacion,servicios_json)
+    VALUES ('a','Cancha','cancha','ayacucho','Dirección','publicado',?)`).run('["Estacionamiento","Iluminación nocturna"]');
+  const repo = new RepositorioCatalogoEstablecimientosSql(db, new RepositorioRecursosPublicosSql(db));
+  const servidor = new ServidorDemoSolicitudesHttp({
+    registro: { async guardarNueva() { assert.fail(); } },
+    catalogoEstablecimientos: new ControladorCatalogoEstablecimientos(repo), conEstablecimientos: true,
+  });
+  const {puerto} = await servidor.iniciar();
+  const ruta = "/api/v1/demo/establecimientos";
+  try {
+    const doc = JSON.parse((await get(puerto, "/openapi.json")).texto);
+    assert.equal(doc.openapi, "3.0.3");
+    const op = doc.paths[ruta].get;
+    const servicio = op.parameters.find((p: {name: string}) => p.name === "servicio");
+    assert.equal(servicio.required, false); assert.equal(servicio.schema.type, "string");
+    assert.equal(servicio.schema.maxLength, undefined);
+    for (const texto of ["NFC", "1–100", "AND", "sin concatenarlos", "informativa"]) assert.ok(servicio.description.includes(texto));
+    for (const codigo of ["200", "400", "405", "503", "500"]) assert.ok(op.responses[codigo]);
+    for (const [query, cantidad] of [
+      ["", 1], ["?servicio=estacionamiento", 1],
+      ["?servicio=iluminacio%CC%81n&q=cancha&categoria=cancha&distrito=ayacucho", 1],
+      ["?servicio=piscina", 0], ["?q=estacionamiento", 0],
+      ["?servicio=estacionamiento&categoria=salon", 0],
+    ] as const) {
+      const r = await get(puerto, ruta + query);
+      assert.equal(r.codigo, 200);
+      const cuerpo = JSON.parse(r.texto);
+      assert.equal(cuerpo.establecimientos.length, cantidad);
+      assert.equal(cuerpo.navegacion.hayMas, false);
+      if (cantidad) assert.deepEqual(cuerpo.establecimientos[0].servicios, ["Estacionamiento", "Iluminación nocturna"]);
+    }
+    const invalida = await get(puerto, ruta + "?servicio=");
+    assert.equal(invalida.codigo, 400);
+    assert.deepEqual(JSON.parse(invalida.texto), op.responses["400"].content["application/json"].examples.parametros.value);
+    for (const conLectura of [false, true]) {
+      const sin = crearOpenApiDemo(conLectura, true, false);
+      assert.equal((sin.paths as Record<string, unknown>)[ruta], undefined);
+    }
+    // Corrupción exclusivamente en esta base en memoria; el DDL del producto se conserva.
+    db.exec("PRAGMA ignore_check_constraints = ON");
+    for (const json of ['{secreto', '{}', '["Estacionamiento",7]']) {
+      db.prepare("UPDATE demo_establecimientos SET servicios_json=?").run(json);
+      const r = await get(puerto, ruta + "?servicio=estacionamiento");
+      assert.equal(r.codigo, 503);
+      assert.equal(JSON.parse(r.texto).error, "lectura_no_acreditada");
+      assert.equal(r.texto.includes("secreto"), false);
+      assert.equal(r.texto.includes("servicios_json"), false);
+    }
+  } finally { await servidor.detener(); db.close(); }
+});

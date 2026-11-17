@@ -672,6 +672,18 @@ function operacionCatalogoEstablecimientos() {
       "Demostración local en 127.0.0.1 con datos exclusivamente sintéticos. Solo retorna establecimientos publicados. Orden determinista por establecimiento_id COLLATE BINARY ASC. Tarifas referenciales orientativas; no constituyen reserva ni disponibilidad efectiva. Métodos distintos de GET reciben 405 Method Not Allowed (Allow: GET; HEAD sin cuerpo).",
     parameters: [
       {
+        name: "servicio",
+        in: "query",
+        required: false,
+        allowReserved: false,
+        schema: { type: "string" },
+        description: "Subcadena literal en cada elemento del arreglo público servicios, sin concatenarlos. Basta una coincidencia. NFC, recorte exterior y 1–100 puntos de código antes de minúsculas Unicode y NFC nuevamente. Conserva tildes, ñ, emoji y espacios interiores; sin controles ni sustitutos aislados. %, _, comillas y barra inversa son literales. Decodificación URL una sola vez (+ es espacio, %2B es +); sin repetición. AND con q, categoria y distrito. La longitud efectiva se valida tras normalización y recorte, no sobre el valor bruto. Búsqueda textual informativa: piscina coincide con Sin piscina; wifi no coincide con Wi-Fi. No acredita disponibilidad, contratación ni inclusión en una cotización. Ejemplo: ?servicio=estacionamiento&categoria=cancha&distrito=ayacucho.",
+        examples: {
+          estacionamiento: { value: "Estacionamiento" },
+          iluminacion: { value: "Iluminación nocturna" },
+        },
+      },
+      {
         name: "q",
         in: "query",
         required: false,
@@ -747,7 +759,7 @@ function operacionCatalogoEstablecimientos() {
         },
       },
       "400": {
-        description: "Parámetros o petición inválidos, incluido q vacío, controles, longitud efectiva fuera de rango, duplicados o codificación URL inválida.",
+        description: "Parámetros o petición inválidos, incluido q o servicio vacío, controles, longitud efectiva fuera de rango, duplicados o codificación URL inválida.",
         headers: {
           ...cabeceras,
           Connection: {
@@ -763,7 +775,7 @@ function operacionCatalogoEstablecimientos() {
                 value: {
                   error: "parametros_invalidos",
                   mensaje:
-                    "Solo se admiten limite (1 a 50), desplazamiento (0 a 10000), categoria y distrito válidos, sin repeticiones.",
+                    "Solo se admiten limite (1 a 50), desplazamiento (0 a 10000), categoria, distrito, q y servicio opcionales válidos, sin repeticiones.",
                 },
               },
               peticion: {

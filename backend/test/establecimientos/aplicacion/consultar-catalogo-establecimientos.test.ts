@@ -172,3 +172,54 @@ describe("G7-F7 — validación textual", () => {
     });
   }
 });
+
+describe("G7-F8 — validación de servicio", () => {
+  for (const [nombre, servicio, esperado] of [
+    ["ausente", undefined, undefined], ["un punto", "A", "a"],
+    ["cien suplementarios", "😀".repeat(100), "😀".repeat(100)],
+    ["NFC y recorte", "  SALO\u0301N  ", "salón"],
+    ["ñ y espacios interiores", " PEÑA  CENTRAL ", "peña  central"],
+    ["expansión posterior al límite", "İ".repeat(100), "i\u0307".repeat(100)],
+    ["ZWJ", "👩‍💻", "👩‍💻"],
+  ] as const) {
+    it(nombre, async () => {
+      let parametros: ParametrosConsultaCatalogo | undefined;
+      const r = await consultarCatalogoEstablecimientos({ servicio }, { leerPagina: async p => {
+        parametros = p; return { establecimientos: [], hayMas: false };
+      } });
+      assert.equal(r.estado, "consultada");
+      assert.equal(parametros?.servicio, esperado);
+      if (servicio === undefined) assert.equal(Object.hasOwn(parametros!, "servicio"), false);
+    });
+  }
+  for (const [nombre, servicio] of [
+    ["vacío", ""], ["espacios", "   "], ["101 puntos", "😀".repeat(101)],
+    ["NUL", "a\0"], ["tab exterior", "\ta"], ["C1", "a\u0085"],
+    ["separador línea", "a\u2028"], ["separador párrafo", "a\u2029"],
+    ["sustituto alto", "\ud800"], ["sustituto bajo", "\udfff"],
+    ["null", null], ["número", 12],
+  ] as const) {
+    it(`rechaza ${nombre} sin lectura`, async () => {
+      const r = await consultarCatalogoEstablecimientos({ servicio: servicio as string }, {
+        leerPagina: async () => { assert.fail("no debe leer"); },
+      });
+      assert.equal(r.estado, "parametros-invalidos");
+      if (r.estado === "parametros-invalidos") assert.ok(r.motivos.includes("servicio"));
+    });
+  }
+});
+
+
+it("G7-F8 conserva navegación y transmite filtros independientes", async () => {
+  const resultado = await consultarCatalogoEstablecimientos({
+    q: " CANCHA ", servicio: " PISCINA ", categoria: "cancha", distrito: "ayacucho", limite: 20, desplazamiento: 9990,
+  }, {leerPagina: async p => {
+    assert.deepEqual(p, {q: "cancha", servicio: "piscina", categoria: "cancha", distrito: "ayacucho", limite: 20, desplazamiento: 9990});
+    return {establecimientos: [], hayMas: true};
+  }});
+  assert.equal(resultado.estado, "consultada");
+  if (resultado.estado === "consultada") {
+    assert.equal(resultado.coleccion.navegacion.siguienteDesplazamiento, null);
+    assert.equal(resultado.coleccion.navegacion.limiteNavegacionAlcanzado, true);
+  }
+});

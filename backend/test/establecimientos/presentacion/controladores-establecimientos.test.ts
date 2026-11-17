@@ -242,3 +242,58 @@ test("G7-F7 HTTP: decodificación única, validación y fallos", async () => {
     assert.equal(error.texto.includes("dato privado"), false);
   } finally { await servidor.detener(); }
 });
+
+test("G7-F8 HTTP: decodificación única, validación y fallos", async () => {
+  let llamadas = 0;
+  let clave: string | undefined;
+  let falla = false;
+  const servidor = new ServidorDemoSolicitudesHttp({
+    registro: { async guardarNueva() { assert.fail(); } },
+    catalogoEstablecimientos: new ControladorCatalogoEstablecimientos({
+      leerPagina: async p => {
+        llamadas++; clave = p.servicio;
+        if (falla) throw new Error("dato privado SQL");
+        return { establecimientos: [resumenEjemplo], hayMas: false };
+      },
+    }), conEstablecimientos: true,
+  });
+  const {puerto} = await servidor.iniciar();
+  const ruta = "/api/v1/demo/establecimientos";
+  try {
+    for (const [valor, esperado] of [
+      ["SAL%C3%93N", "salón"], ["salo%CC%81n", "salón"],
+      ["A%20B", "a b"], ["A+B", "a b"], ["A%2BB", "a+b"],
+      ["A%26B", "a&b"], ["%2525", "%25"], ["%25_", "%_"],
+      ["%F0%9F%98%80", "😀"],
+    ]) {
+      const r = await enviar(puerto, ruta + "?servicio=" + valor);
+      assert.equal(r.codigo, 200, valor);
+      assert.equal(clave, esperado);
+      assert.equal(Number(r.headers["content-length"]), Buffer.byteLength(r.texto));
+      assert.equal(r.headers["cache-control"], "no-store");
+    }
+    for (const query of ["servicio=", "servicio=+", "servicio=%ZZ", "servicio=%C3", "servicio=%ED%A0%80", "servicio=%00", "servicio=%09a", "servicio=%E2%80%A8", "servicio=a&servicio=a", "%71=a", "otro=a", "servicio=a&limite=01", "servicio=a&categoria=%63ancha"]) {
+      const antes = llamadas;
+      const r = await enviar(puerto, ruta + "?" + query);
+      assert.equal(r.codigo, 400, query);
+      assert.equal(JSON.parse(r.texto).error, "parametros_invalidos");
+      assert.equal(llamadas, antes);
+    }
+    const sin = await enviar(puerto, ruta);
+    assert.equal(sin.codigo, 200); assert.equal(clave, undefined);
+    const head = await enviar(puerto, ruta + "?servicio=a", "HEAD");
+    assert.equal(head.codigo, 405); assert.equal(head.texto, ""); assert.equal(head.headers.allow, "GET");
+    for (const metodo of ["POST", "HEAD"]) {
+      const sinCuerpo = await enviar(puerto, ruta + "?servicio=%ZZ", metodo);
+      assert.equal(sinCuerpo.codigo, 405);
+      const conCuerpo = await enviar(puerto, ruta + "?servicio=%ZZ", metodo, "x", {"Content-Length": "1"});
+      assert.equal(conCuerpo.codigo, 400);
+      if (metodo === "HEAD") assert.equal(conCuerpo.texto, "");
+    }
+    falla = true;
+    const error = await enviar(puerto, ruta + "?servicio=a");
+    assert.equal(error.codigo, 503);
+    assert.equal(JSON.parse(error.texto).error, "lectura_no_acreditada");
+    assert.equal(error.texto.includes("dato privado"), false);
+  } finally { await servidor.detener(); }
+});
