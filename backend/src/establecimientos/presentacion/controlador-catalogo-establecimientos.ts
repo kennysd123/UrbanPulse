@@ -84,6 +84,14 @@ export class ControladorCatalogoEstablecimientos {
               break;
             }
             (entrada as Record<string, unknown>)[clave] = Number(valor);
+          } else if (clave === "q") {
+            // El parser anterior conserva el valor crudo: decodificar solo aquí.
+            try {
+              (entrada as Record<string, unknown>).q = decodeURIComponent(valor.replace(/\+/g, " "));
+            } catch {
+              parametrosInvalidos = true;
+              break;
+            }
           } else if (clave === "categoria" || clave === "distrito") {
             if (!/^[a-zA-Z0-9_-]+$/.test(valor)) {
               parametrosInvalidos = true;
@@ -102,7 +110,7 @@ export class ControladorCatalogoEstablecimientos {
         responder(400, {
           error: "parametros_invalidos",
           mensaje:
-            "Solo se admiten limite (1 a 50), desplazamiento (0 a 10000), categoria y distrito válidos, sin repeticiones.",
+            "Solo se admiten limite (1 a 50), desplazamiento (0 a 10000), categoria, distrito y q opcional válidos, sin repeticiones.",
         });
         return;
       }
@@ -113,7 +121,7 @@ export class ControladorCatalogoEstablecimientos {
         responder(400, {
           error: "parametros_invalidos",
           mensaje:
-            "Solo se admiten limite (1 a 50), desplazamiento (0 a 10000), categoria y distrito válidos, sin repeticiones.",
+            "Solo se admiten limite (1 a 50), desplazamiento (0 a 10000), categoria, distrito y q opcional válidos, sin repeticiones.",
         });
       } else if (resultado.estado === "lectura-no-acreditada") {
         responder(503, {

@@ -12,6 +12,7 @@ export type EntradaConsultaCatalogoEstablecimientos = Readonly<{
   desplazamiento?: number;
   categoria?: string;
   distrito?: string;
+  q?: string;
 }>;
 
 export type ParametrosConsultaCatalogo = Readonly<{
@@ -19,6 +20,8 @@ export type ParametrosConsultaCatalogo = Readonly<{
   desplazamiento: number;
   categoria?: CategoriaEstablecimiento;
   distrito?: DistritoDemoHuamanga;
+  /** Clave validada por Aplicación; no volver a decodificar. */
+  q?: string;
 }>;
 
 export type PaginaLeidaEstablecimientos = Readonly<{
@@ -35,6 +38,10 @@ export type ResultadoConsultaCatalogo =
   | Readonly<{ estado: "parametros-invalidos"; motivos: readonly string[] }>
   | Readonly<{ estado: "lectura-no-acreditada" }>;
 
+export function crearClaveBusquedaCatalogo(texto: string): string {
+  return texto.normalize("NFC").toLowerCase().normalize("NFC");
+}
+
 export async function consultarCatalogoEstablecimientos(
   entrada: EntradaConsultaCatalogoEstablecimientos,
   lectura: PuertoLecturaCatalogoEstablecimientos,
@@ -42,6 +49,18 @@ export async function consultarCatalogoEstablecimientos(
   const limite = entrada.limite === undefined ? 20 : entrada.limite;
   const desplazamiento = entrada.desplazamiento === undefined ? 0 : entrada.desplazamiento;
   const motivos: string[] = [];
+  let claveQ: string | undefined;
+  if (entrada.q !== undefined) {
+    if (typeof entrada.q !== "string" || /[\ud800-\udfff]/u.test(entrada.q) ||
+        /[\u0000-\u001f\u007f-\u009f\u2028\u2029]/u.test(entrada.q)) {
+      motivos.push("q");
+    } else {
+      const texto = entrada.q.normalize("NFC").trim();
+      const longitud = [...texto].length;
+      if (longitud < 1 || longitud > 100) motivos.push("q");
+      else claveQ = crearClaveBusquedaCatalogo(texto);
+    }
+  }
 
   if (!Number.isInteger(limite) || limite < 1 || limite > 50) {
     motivos.push("limite");
@@ -76,6 +95,7 @@ export async function consultarCatalogoEstablecimientos(
     const parametros: ParametrosConsultaCatalogo = {
       limite,
       desplazamiento,
+      ...(claveQ !== undefined ? { q: claveQ } : {}),
       ...(categoriaValida !== undefined ? { categoria: categoriaValida } : {}),
       ...(distritoValido !== undefined ? { distrito: distritoValido } : {}),
     };

@@ -672,6 +672,19 @@ function operacionCatalogoEstablecimientos() {
       "Demostración local en 127.0.0.1 con datos exclusivamente sintéticos. Solo retorna establecimientos publicados. Orden determinista por establecimiento_id COLLATE BINARY ASC. Tarifas referenciales orientativas; no constituyen reserva ni disponibilidad efectiva. Métodos distintos de GET reciben 405 Method Not Allowed (Allow: GET; HEAD sin cuerpo).",
     parameters: [
       {
+        name: "q",
+        in: "query",
+        required: false,
+        allowReserved: false,
+        schema: { type: "string" },
+        description: "Subcadena literal en nombre o descripción públicos. NFC, recorte exterior y 1–100 puntos de código antes de convertir a minúsculas Unicode; conserva espacios interiores, tildes y ñ. % y _ son literales. Sin controles ni sustitutos aislados; sin repetición; decodificación URL una sola vez (+ es espacio, %2B es +). AND con categoria y distrito. No busca disponibilidad, servicios, precios ni recursos; no ordena por relevancia. Ejemplo combinado: ?q=sal%C3%B3n&categoria=salon&distrito=ayacucho. La longitud efectiva se valida después de normalizar, no sobre el valor bruto.",
+        examples: {
+          acentos: { value: "SALÓN" },
+          enye: { value: "Peña" },
+          literal: { value: "100%_" },
+        },
+      },
+      {
         name: "limite",
         in: "query",
         required: false,
@@ -712,6 +725,10 @@ function operacionCatalogoEstablecimientos() {
           "application/json": {
             schema: ref("ColeccionEstablecimientos"),
             examples: {
+              vacia: { value: { estado: "consultada", establecimientos: [], navegacion: {
+                limite: 20, desplazamiento: 0, hayMas: false,
+                siguienteDesplazamiento: null, limiteNavegacionAlcanzado: false,
+              } } },
               conDatos: {
                 value: {
                   estado: "consultada",
@@ -730,7 +747,7 @@ function operacionCatalogoEstablecimientos() {
         },
       },
       "400": {
-        description: "Parámetros o petición inválidos.",
+        description: "Parámetros o petición inválidos, incluido q vacío, controles, longitud efectiva fuera de rango, duplicados o codificación URL inválida.",
         headers: {
           ...cabeceras,
           Connection: {

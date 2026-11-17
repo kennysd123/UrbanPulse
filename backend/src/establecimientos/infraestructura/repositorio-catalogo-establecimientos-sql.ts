@@ -1,4 +1,5 @@
 import type { DatabaseSync } from "node:sqlite";
+import { crearClaveBusquedaCatalogo } from "../aplicacion/consultar-catalogo-establecimientos.js";
 import type {
   PaginaLeidaEstablecimientos,
   ParametrosConsultaCatalogo,
@@ -27,6 +28,21 @@ type FilaCatalogoSqlite = {
   tarifas_json: string;
 };
 
+const conexionesConBusqueda = new WeakSet<DatabaseSync>();
+
+function registrarBusqueda(db: DatabaseSync): void {
+  if (conexionesConBusqueda.has(db)) return;
+  db.function("urbanpulse_catalogo_contiene", { deterministic: true }, (nombre, descripcion, clave) => {
+    if (typeof nombre !== "string" ||
+        (descripcion !== null && typeof descripcion !== "string") || typeof clave !== "string") {
+      throw new TypeError("Tipos inesperados en búsqueda de catálogo");
+    }
+    return crearClaveBusquedaCatalogo(nombre).includes(clave) ||
+      (descripcion !== null && crearClaveBusquedaCatalogo(descripcion).includes(clave)) ? 1 : 0;
+  });
+  conexionesConBusqueda.add(db);
+}
+
 export class RepositorioCatalogoEstablecimientosSql
   implements PuertoLecturaCatalogoEstablecimientos
 {
@@ -38,7 +54,7 @@ export class RepositorioCatalogoEstablecimientosSql
   async leerPagina(
     parametros: ParametrosConsultaCatalogo,
   ): Promise<PaginaLeidaEstablecimientos> {
-    const { limite, desplazamiento, categoria, distrito } = parametros;
+    const { limite, desplazamiento, categoria, distrito, q } = parametros;
 
     const condicionesWhere: string[] = ["estado_publicacion = 'publicado'"];
     const valoresParams: (string | number)[] = [];
@@ -51,6 +67,12 @@ export class RepositorioCatalogoEstablecimientosSql
     if (distrito !== undefined) {
       condicionesWhere.push("distrito = ?");
       valoresParams.push(distrito);
+    }
+
+    if (q !== undefined) {
+      registrarBusqueda(this.db);
+      condicionesWhere.push("urbanpulse_catalogo_contiene(nombre_publico, descripcion_publica, ?) = 1");
+      valoresParams.push(q);
     }
 
     valoresParams.push(limite + 1);

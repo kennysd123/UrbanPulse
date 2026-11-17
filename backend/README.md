@@ -69,3 +69,16 @@ node --test $pruebas
 ```
 
 Las pruebas documentales usan SQLite en memoria y un puerto local asignado automáticamente. No utilizan su base de demostración. La suite temporal preexistente exige `TZ=UTC` en el proceso de pruebas; esto no cambia la referencia funcional America/Lima del dominio.
+
+## Búsqueda textual G7-F7
+
+El catálogo admite `q` opcional: `/api/v1/demo/establecimientos?q=sal%C3%B3n&categoria=salon&distrito=ayacucho`.
+Busca una subcadena literal en nombre o descripción públicos y combina los filtros con AND. Sin `q` conserva G7-F6. No busca disponibilidad, servicios, precios ni recursos.
+
+Se normaliza NFC, se recortan extremos y se exigen 1–100 puntos de código Unicode antes de convertir a minúsculas y normalizar nuevamente NFC. Conserva espacios interiores, tildes y ñ: `SALÓN` coincide con `salón`, pero `salon` no; `Ñ` coincide con `ñ`, pero no con `n`. No es comparación lingüística universal ni case folding completo. Emoji suplementarios cuentan por puntos de código, no por grafemas.
+
+`%` y `_` son literales. En URL, `%20` y `+` representan espacio; `%2B`, un signo más; `%26`, ampersand. Se decodifica una sola vez: `%2525` busca el texto `%25`. Vacío, controles C0/C1, U+2028/U+2029, sustitutos aislados, duplicados y codificación inválida producen 400. ZWJ y selectores de variación se conservan.
+
+La búsqueda se ejecuta antes de paginar, conserva orden BINARY por ID y obtiene recursos por lotes solo para la página final. Cero coincidencias produce 200 con colección vacía; un fallo de lectura produce 503. Se conservan cabeceras y restricciones HTTP, incluidos HEAD 405 sin cuerpo y la precedencia de 400 para peticiones con cuerpo declarado.
+
+Swagger compartido documenta `q` únicamente en instancias con catálogo. No hay cambios de esquema ni dependencias: la función SQLite `urbanpulse_catalogo_contiene` se registra por conexión desde Node. La comparación síncrona puede recorrer múltiples filas; no acredita rendimiento de producción ni instantánea entre páginas. PC-04, P04-05, PC-05 y PC-11 siguen abiertos; ADR-012 sigue propuesta.

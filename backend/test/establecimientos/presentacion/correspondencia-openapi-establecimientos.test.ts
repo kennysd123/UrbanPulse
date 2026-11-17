@@ -203,3 +203,51 @@ test("Swagger/OpenAPI Establecimientos: validación de correspondencia de cargas
     db.close();
   }
 });
+
+
+test("G7-F7 Swagger: búsqueda real, parámetros y errores SQLite", async () => {
+  const db = new DatabaseSync(":memory:");
+  db.exec(DDL_ESTABLECIMIENTOS);
+  db.prepare(`INSERT INTO demo_establecimientos
+    (establecimiento_id,nombre_publico,categoria,distrito,direccion_civil,estado_publicacion)
+    VALUES ('a','SALÓN PEÑA','salon','ayacucho','Dirección','publicado')`).run();
+  const repo = new RepositorioCatalogoEstablecimientosSql(db, new RepositorioRecursosPublicosSql(db));
+  const servidor = new ServidorDemoSolicitudesHttp({
+    registro: { async guardarNueva() { assert.fail(); } },
+    catalogoEstablecimientos: new ControladorCatalogoEstablecimientos(repo),
+    conEstablecimientos: true,
+  });
+  const {puerto} = await servidor.iniciar();
+  try {
+    const doc = JSON.parse((await get(puerto, "/openapi.json")).texto);
+    const operacion = doc.paths["/api/v1/demo/establecimientos"].get;
+    const q = operacion.parameters.find((p: {name: string}) => p.name === "q");
+    assert.equal(q.required, false); assert.equal(q.schema.type, "string");
+    assert.equal(q.schema.maxLength, undefined);
+    assert.ok(q.description.includes("NFC")); assert.ok(q.description.includes("1–100"));
+    assert.ok(operacion.responses["200"].content["application/json"].examples.vacia);
+    for (const [query, cantidad] of [
+      ["q=sal%C3%B3n&categoria=salon&distrito=ayacucho", 1],
+      ["q=sal%C3%B3n&categoria=cancha", 0], ["q=ausente", 0],
+    ] as const) {
+      const r = await get(puerto, "/api/v1/demo/establecimientos?" + query);
+      assert.equal(r.codigo, 200);
+      const cuerpo = JSON.parse(r.texto);
+      assert.equal(cuerpo.estado, "consultada");
+      assert.equal(cuerpo.establecimientos.length, cantidad);
+      assert.equal(cuerpo.navegacion.hayMas, false);
+      assert.equal(cuerpo.navegacion.siguienteDesplazamiento, null);
+      if (cantidad) assert.equal(cuerpo.establecimientos[0].nombrePublico, "SALÓN PEÑA");
+    }
+    const invalida = await get(puerto, "/api/v1/demo/establecimientos?q=%C3");
+    assert.equal(invalida.codigo, 400);
+    assert.equal(JSON.parse(invalida.texto).error, "parametros_invalidos");
+    const sin = crearOpenApiDemo(true, true, false);
+    assert.equal((sin.paths as Record<string, unknown>)["/api/v1/demo/establecimientos"], undefined);
+    // Error real en SQLite, no un puerto de lectura ficticio.
+    db.exec("DROP TABLE demo_recursos_establecimiento");
+    const fallo = await get(puerto, "/api/v1/demo/establecimientos?q=pe%C3%B1a");
+    assert.equal(fallo.codigo, 503);
+    assert.equal(JSON.parse(fallo.texto).error, "lectura_no_acreditada");
+  } finally { await servidor.detener(); db.close(); }
+});

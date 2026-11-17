@@ -135,3 +135,40 @@ describe("consultarCatalogoEstablecimientos — Aplicación", () => {
     assert.equal(resultado.estado, "lectura-no-acreditada");
   });
 });
+
+
+describe("G7-F7 — validación textual", () => {
+  for (const [nombre, q, esperado] of [
+    ["ausente", undefined, undefined], ["un punto", "A", "a"],
+    ["cien suplementarios", "😀".repeat(100), "😀".repeat(100)],
+    ["NFC y recorte", "  SALO\u0301N  ", "salón"],
+    ["ñ y espacios interiores", " PEÑA  CENTRAL ", "peña  central"],
+    ["expansión posterior al límite", "İ".repeat(100), "i\u0307".repeat(100)],
+    ["ZWJ", "👩‍💻", "👩‍💻"],
+  ] as const) {
+    it(nombre, async () => {
+      let parametros: ParametrosConsultaCatalogo | undefined;
+      const r = await consultarCatalogoEstablecimientos({ q }, { leerPagina: async p => {
+        parametros = p; return { establecimientos: [], hayMas: false };
+      } });
+      assert.equal(r.estado, "consultada");
+      assert.equal(parametros?.q, esperado);
+      if (q === undefined) assert.equal(Object.hasOwn(parametros!, "q"), false);
+    });
+  }
+  for (const [nombre, q] of [
+    ["vacío", ""], ["espacios", "   "], ["101 puntos", "😀".repeat(101)],
+    ["NUL", "a\0"], ["tab exterior", "\ta"], ["C1", "a\u0085"],
+    ["separador línea", "a\u2028"], ["separador párrafo", "a\u2029"],
+    ["sustituto alto", "\ud800"], ["sustituto bajo", "\udfff"],
+    ["null", null], ["número", 12],
+  ] as const) {
+    it(`rechaza ${nombre} sin lectura`, async () => {
+      const r = await consultarCatalogoEstablecimientos({ q: q as string }, {
+        leerPagina: async () => { assert.fail("no debe leer"); },
+      });
+      assert.equal(r.estado, "parametros-invalidos");
+      if (r.estado === "parametros-invalidos") assert.ok(r.motivos.includes("q"));
+    });
+  }
+});

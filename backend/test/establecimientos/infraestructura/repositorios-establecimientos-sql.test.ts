@@ -387,3 +387,90 @@ describe("Repositorios e Integridad SQLite — Infraestructura", () => {
     });
   });
 });
+
+
+describe("G7-F7 — búsqueda SQLite", () => {
+  function preparar() {
+    const db = new DatabaseSync(":memory:");
+    db.exec(DDL_ESTABLECIMIENTOS);
+    const insertar = db.prepare(`INSERT INTO demo_establecimientos
+      (establecimiento_id,nombre_publico,descripcion_publica,categoria,distrito,direccion_civil,estado_publicacion)
+      VALUES (?,?,?,?,?,'Dirección',?)`);
+    const lotes: string[][] = [];
+    const recursos = {
+      obtenerRecursosPublicosPorEstablecimiento: async () => { assert.fail("N+1"); },
+      obtenerRecursosPublicosPorEstablecimientos: async (ids: readonly string[]) => {
+        lotes.push([...ids]); return new Map();
+      },
+    };
+    const repo = new RepositorioCatalogoEstablecimientosSql(db, recursos);
+    return { db, insertar, lotes, recursos, repo };
+  }
+  for (const [q, esperado] of [
+    ["salón", ["A"]], ["peña", ["A"]], ["pena", []], ["salon", []],
+    ["interior", ["A"]], ["100%_", ["B"]], ["%", ["B"]], ["_", ["B"]],
+    ["'", ["B"]], ["\\", ["B"]], ["😀", ["B"]],
+    ["sin descripción", ["C"]], ["' OR 1=1 --", []],
+    ["estacionamiento", []], ["no existe", []],
+  ] as const) {
+    it(`subcadena literal ${q}`, async () => {
+      const {db, insertar, repo} = preparar();
+      try {
+        insertar.run("A", "SALO\u0301N PEÑA", "Patio interior", "salon", "ayacucho", "publicado");
+        insertar.run("B", "Oferta 100%_ ' \\ 😀", null, "cancha", "ayacucho", "publicado");
+        insertar.run("C", "Sin descripción", null, "cancha", "ayacucho", "publicado");
+        insertar.run("D", "SALÓN PEÑA", null, "salon", "ayacucho", "borrador");
+        insertar.run("E", "SALÓN PEÑA", null, "salon", "ayacucho", "retirado");
+        db.exec(`UPDATE demo_establecimientos SET servicios_json='["estacionamiento"]'`);
+        const p = await repo.leerPagina({ limite: 20, desplazamiento: 0, q: q.normalize("NFC").toLowerCase() });
+        assert.deepEqual(p.establecimientos.map(e => e.establecimientoId), esperado);
+      } finally { db.close(); }
+    });
+  }
+  it("filtra antes de OFFSET/LIMIT, orden BINARY, AND y lote final", async () => {
+    const {db, insertar, repo, lotes} = preparar();
+    try {
+      for (let i=0;i<15;i++) insertar.run(`0${i}`, "Otro", null, "salon", "ayacucho", "publicado");
+      for (const id of ["b", "a", "B", "A"]) insertar.run(id, "SALÓN", null, "salon", "ayacucho", "publicado");
+      insertar.run("C", "SALÓN", null, "cancha", "ayacucho", "publicado");
+      insertar.run("D", "SALÓN", null, "salon", "quinua", "publicado");
+      const p = await repo.leerPagina({ limite: 2, desplazamiento: 1, q: "salón", categoria: "salon", distrito: "ayacucho" });
+      assert.deepEqual(p.establecimientos.map(e => e.establecimientoId), ["B", "a"]);
+      assert.equal(p.hayMas, true);
+      assert.deepEqual(lotes, [["B", "a"]]);
+      const fin = await repo.leerPagina({ limite: 2, desplazamiento: 2, q: "salón", categoria: "salon", distrito: "ayacucho" });
+      assert.equal(fin.hayMas, false);
+      assert.deepEqual(fin.establecimientos.map(e => e.establecimientoId), ["a", "b"]);
+    } finally { db.close(); }
+  });
+  it("registro único compartido, independiente por conexión y tipos controlados", async () => {
+    for (let i=0;i<2;i++) {
+      const {db, repo, recursos} = preparar();
+      try {
+        let registros = 0;
+        const registrar = db.function.bind(db);
+        db.function = ((...args: Parameters<DatabaseSync["function"]>) => {
+          registros++; return (registrar as Function)(...args);
+        }) as DatabaseSync["function"];
+        const otro = new RepositorioCatalogoEstablecimientosSql(db, recursos);
+        await repo.leerPagina({ limite: 2, desplazamiento: 0 });
+        assert.equal(registros, 0);
+        await repo.leerPagina({ limite: 2, desplazamiento: 0, q: "a" });
+        await otro.leerPagina({ limite: 2, desplazamiento: 0, q: "b" });
+        assert.equal(registros, 1);
+        assert.throws(() => db.prepare("SELECT urbanpulse_catalogo_contiene(1,NULL,'a')").get());
+        assert.equal(db.prepare("SELECT urbanpulse_catalogo_contiene('Á',NULL,'á') AS resultado").get()?.resultado, 1);
+      } finally { db.close(); }
+    }
+  });
+  it("registro fallido no marca conexión y permite reintentar", async () => {
+    const {db, repo} = preparar();
+    try {
+      const original = db.function;
+      db.function = () => { throw new Error("registro fallido"); };
+      await assert.rejects(repo.leerPagina({limite: 2, desplazamiento: 0, q: "a"}));
+      db.function = original;
+      assert.equal((await repo.leerPagina({limite: 2, desplazamiento: 0, q: "a"})).hayMas, false);
+    } finally { db.close(); }
+  });
+});
