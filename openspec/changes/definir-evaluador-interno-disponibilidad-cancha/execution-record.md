@@ -8,11 +8,13 @@
 | Capability | `evaluacion-interna-disponibilidad-cancha` |
 | Revisión normativa | R4, con las aprobaciones históricas R1–R3 preservadas según sus asientos |
 | Rama | `codex/modelo-reservas-confirmacion-consistente` |
-| HEAD de referencia | `20856bdb6bc493b78eb27e16d6d575359011778b` |
+| HEAD de referencia | `ed60c1988883c794a0d4713a4d0126a5c397bd99` |
 | Naturaleza | Evidencia posterior de implementación y Verify del evaluador interno sintético de cancha |
 | Estado | Pendiente de aprobación humana de cierre |
 
 Este registro se apoya en `G7-F9-R4-TASK-EXECUTION-AUDIT-01`, `G7-F9-R4-POST-COMMIT-CONFORMANCE-REMEDIATION-01` y `G7-F9-R4-POST-COMMIT-CORRECTIVE-COMMIT-01`. Las tareas se transcriben desde [tasks.md](tasks.md) y se cotejan con la [spec R4][spec] y el [diseño aprobado en su alcance][design].
+
+La actualización `G7-F9-R4-EXECUTION-RECORD-UPDATE-02` conserva ese antecedente e incorpora `G7-F9-R4-EXECUTION-RECORD-COMMIT-01`, `G7-F9-R4-README-PRECISION-COMMIT-01`, `G7-F9-R4-TASK-ACCEPTANCE-REMEDIATION-02` y `G7-F9-R4-TASK-ACCEPTANCE-REMEDIATION-02-COMMIT-01`.
 
 ## 2. Integridad normativa
 
@@ -49,12 +51,17 @@ Las tareas 3.1 y 3.2 corresponden a la integración y documentación de la secci
 | `d3fe65bf1c5b30c49eeaedab1e862c840900c38b` | `64b17ecf006ea8ae7cee4c71c8e44de4855e0153` | Versionó las seis altas documentales de la sección 2. |
 | `a5824bd315fc23ee65c0f2bb5015f0308888af6f` | `d3fe65bf1c5b30c49eeaedab1e862c840900c38b` | Incorporó el [contrato de Dominio][contrato], el [evaluador][evaluador], el [puerto compuesto][puerto], el [caso de uso][consulta] y los dos archivos de pruebas de [Dominio][pruebas-dominio] y [Aplicación][pruebas-aplicacion]. Modificó [tsconfig.json][tsconfig] y [README.md][readme]. |
 | `20856bdb6bc493b78eb27e16d6d575359011778b` | `a5824bd315fc23ee65c0f2bb5015f0308888af6f` | Modificó únicamente el [evaluador][evaluador], el [caso de uso][consulta] y sus pruebas de [Dominio][pruebas-dominio] y [Aplicación][pruebas-aplicacion]. Incorporó las correcciones confirmadas por el Verify de remediación. |
+| `483d1d48edd95b8cd7cab703d7e5b6aa72c18fb1` | `20856bdb6bc493b78eb27e16d6d575359011778b` | Versionó únicamente la línea base de [execution-record.md](execution-record.md), con la evidencia del Verify anterior. |
+| `25edf5a481bba6d4e80a2a11cf0783e969014662` | `483d1d48edd95b8cd7cab703d7e5b6aa72c18fb1` | Modificó únicamente [backend/README.md][readme], con una adición y una eliminación. Sustituyó «validación estructural exhaustiva» por una descripción limitada a las guardas y las variantes efectivamente probadas. |
+| `ed60c1988883c794a0d4713a4d0126a5c397bd99` | `25edf5a481bba6d4e80a2a11cf0783e969014662` | Modificó únicamente el [evaluador][evaluador], el [caso de uso][consulta] y sus pruebas de [Dominio][pruebas-dominio] y [Aplicación][pruebas-aplicacion], con 274 inserciones y 10 eliminaciones. Corrigió B1.7, B3.3 y D5 y añadió regresiones positivas, negativas y de invariancia. |
 
 La auditoría estática de `a5824bd` identificó los hallazgos. Las pruebas aisladas de la remediación reprodujeron compatibilidad con un testigo de alcance fuera de corte, impedimento apoyado en un límite con acreditación colgante, rechazo de un hecho de límite bien formado y una excepción al preparar una delimitación truncada. En `20856bd` se acreditan ámbito, procedencia y corte de `alcanceRef`, se verifican los límites y el fundamento derivado de los testigos utilizados, y se rechazan estructuras ilegibles antes de preparar periodos o invocar Dominio. El contrato, el puerto, el núcleo temporal, README y los artefactos normativos quedaron fuera del correctivo.
 
+La revisión de aceptación posterior a la primera remediación identificó tres hallazgos adicionales. Las pruebas negativas los reprodujeron antes del parche. `ed60c19` coteja el hecho acreditado con el `hechoId` de la referencia de incompatibilidad y su `efectoId` con el efecto evaluado (B1.7), comprueba colisiones de `evidenciaId` entre respaldos pertinentes (B3.3) y rechaza discriminantes y variantes de efecto ilegibles antes de preparar períodos (D5). La precisión del README pertenece al commit documental `25edf5a`.
+
 ## 4. Matriz de las diez tareas
 
-Las transcripciones preservan el marcador original como texto literal. La clasificación se aplica a la evidencia disponible. La aceptación formal de cada tarea se mantiene pendiente.
+Las transcripciones preservan el marcador original como texto literal. La matriz conserva las clasificaciones técnicas previas salvo la actualización descriptiva de 3.2 tras la corrección de L3. La clasificación de aceptación anterior a `ed60c19` sigue pendiente de reevaluación por tarea con la evidencia nueva. La aceptación formal corresponde al responsable.
 
 ### 1.1
 
@@ -84,9 +91,9 @@ Las transcripciones preservan el marcador original como texto literal. La clasif
 |---|---|
 | Norma aplicable | D1–D6, B1/B2/B3 y B4.1–B4.4 |
 | Archivo y función o artefacto | [Evaluador][evaluador]. `evaluarDisponibilidadCancha`, `verificarLimiteFaltante`, `examinarFaltantes` y `evaluarEvidenciaEspacial`. |
-| Pruebas y comprobaciones | [Pruebas de Dominio][pruebas-dominio] de selección, bloque repetido, pureza, alcance fuera de corte, límite colgante, fundamentos afectados y contradicción pertinente frente a impedimento. |
+| Pruebas y comprobaciones | [Pruebas de Dominio][pruebas-dominio] de selección, bloque repetido, pureza, alcance fuera de corte, límite colgante, fundamentos afectados y contradicción pertinente frente a impedimento. La segunda remediación comprueba el vínculo exacto de `hechoId` y `efectoId`, las colisiones pertinentes y sus permutaciones, y la precedencia de la contradicción sobre un impedimento válido. |
 | Implementación inicial | `a5824bd` |
-| Evidencia del correctivo | `20856bd` acredita B2 y el testigo de alcance B4 y añade las regresiones. |
+| Evidencia del correctivo | `20856bd` acredita B2 y el testigo de alcance B4 y añade las regresiones. `ed60c19` comprueba el vínculo B1.7 y las colisiones B3.3 mediante `hayColisionDeEvidencia`, con repetición idéntica admitida y sin elegir por orden. |
 | Clasificación técnica | **Implementada y verificada con limitación documentada** |
 | Limitaciones | L5 y L6. Verify favorable para la remediación y las variantes ejecutadas. |
 | Recomendación para cierre formal | Revisar la evidencia y aceptar expresamente el alcance probado antes del cierre. |
@@ -102,9 +109,9 @@ Las transcripciones preservan el marcador original como texto literal. La clasif
 |---|---|
 | Norma aplicable | D1–D6 y diseño §§3.3–3.5 y 7 |
 | Archivo y función o artefacto | [Pruebas de Dominio][pruebas-dominio]. `crearPaqueteBase`, `prepararC2Independiente`, `prepararFaltanteAcreditado` y suite «Remediación R4 — Dominio». |
-| Pruebas y comprobaciones | 152 aprobadas. Aserciones de determinismo con entradas congeladas, privacidad, duplicados, permutaciones de faltantes y efectos, y variantes B4 A–J junto con Aplicación. |
+| Pruebas y comprobaciones | 152 aprobadas. Aserciones de determinismo con entradas congeladas, privacidad, duplicados, permutaciones de faltantes y efectos, y variantes B4 A–J junto con Aplicación. El nuevo Verify obtuvo 161 aprobadas en Dominio, incluidas 9 nuevas de identidad exacta, precedencia, colisiones, repetición idéntica, pertinencia y permutaciones. |
 | Implementación inicial | `a5824bd` |
-| Evidencia del correctivo | `20856bd` completa las regresiones y variantes pendientes de la auditoría dentro del alcance autorizado. |
+| Evidencia del correctivo | `20856bd` completa las regresiones y variantes pendientes de la auditoría dentro del alcance autorizado. `ed60c19` añade las regresiones dirigidas de B1.7 y B3.3 en [Dominio][pruebas-dominio]. |
 | Clasificación técnica | **Implementada y verificada con limitación documentada** |
 | Limitaciones | L5 y L6. Las aserciones corresponden a fixtures sintéticos. |
 | Recomendación para cierre formal | Aceptar la cobertura ejecutada en conjunto con 2.3 tras revisar las variantes y sus límites. |
@@ -138,9 +145,9 @@ Las transcripciones preservan el marcador original como texto literal. La clasif
 |---|---|
 | Norma aplicable | D4–D5, B1/B2, B3 y B4.3 |
 | Archivo y función o artefacto | [Caso de uso][consulta]. `consultarDisponibilidadCancha`, `validarEstructuraPaquete`, `validarLimiteFaltante`, `validarFaltantes` y `prepararPaquete`. |
-| Pruebas y comprobaciones | [Pruebas de Aplicación][pruebas-aplicacion] confirman cero llamadas ante entrada inválida, una adquisición válida, rechazo técnico antes de preparar y distinción semántica de límites legibles. |
+| Pruebas y comprobaciones | [Pruebas de Aplicación][pruebas-aplicacion] confirman cero llamadas ante entrada inválida, una adquisición válida, rechazo técnico antes de preparar y distinción semántica de límites legibles. La segunda remediación confirma el rechazo de discriminantes ilegibles antes de preparar períodos y conserva el resultado semántico de los controles legibles. |
 | Implementación inicial | `a5824bd` |
-| Evidencia del correctivo | `20856bd` alinea la guarda con `datos.limite` y valida delimitaciones parciales antes de preparar. |
+| Evidencia del correctivo | `20856bd` alinea la guarda con `datos.limite` y valida delimitaciones parciales antes de preparar. `ed60c19` rechaza discriminantes de relación ilegibles, estados de efecto inválidos y variantes desconocida o contradictoria mal formadas. |
 | Clasificación técnica | **Implementada y verificada con limitación documentada** |
 | Limitaciones | L5 y L6. La evidencia de guardas se acota a las estructuras y variantes probadas. |
 | Recomendación para cierre formal | Aceptar expresamente la remediación estructural y la evidencia de 2.3 antes del cierre. |
@@ -156,9 +163,9 @@ Las transcripciones preservan el marcador original como texto literal. La clasif
 |---|---|
 | Norma aplicable | D4–D5, R2 H2, B3 B y B4 B/C/F/G |
 | Archivo y función o artefacto | [Pruebas de Aplicación][pruebas-aplicacion]. `desconvertirPeriodos` y suite «Remediación R4 — Aplicación». |
-| Pruebas y comprobaciones | 41 pruebas propias aprobadas. Dobles verifican excepción, cardinalidad y tipo de la pareja, discriminantes, referencia legible colgante, periodo sin acreditar y desacuerdo con el testigo. |
+| Pruebas y comprobaciones | 41 pruebas propias aprobadas. Dobles verifican excepción, cardinalidad y tipo de la pareja, discriminantes, referencia legible colgante, periodo sin acreditar y desacuerdo con el testigo. El nuevo Verify obtuvo 53 propias aprobadas, incluidas 12 nuevas de D5 con discriminantes ilegibles, variantes mal formadas y controles semánticos admitidos. |
 | Implementación inicial | `a5824bd` |
-| Evidencia del correctivo | `20856bd` añade las regresiones estructurales y sus contrapartes semánticas. |
+| Evidencia del correctivo | `20856bd` añade las regresiones estructurales y sus contrapartes semánticas. `ed60c19` añade las regresiones dirigidas de D5 en [Aplicación][pruebas-aplicacion], incluido el rechazo previo a la preparación. |
 | Clasificación técnica | **Implementada y verificada con limitación documentada** |
 | Limitaciones | L5 y L6. La importación del archivo de Dominio suma registros repetidos en las corridas por archivo. |
 | Recomendación para cierre formal | Revisar y aceptar la cobertura conjunta de 1.3 y 2.3 y su conciliación. |
@@ -192,12 +199,12 @@ Las transcripciones preservan el marcador original como texto literal. La clasif
 |---|---|
 | Norma aplicable | Diseño §§6–7 |
 | Archivo y función o artefacto | [README.md][readme]. Sección «Evaluador Interno de Disponibilidad de Cancha G7-F9». |
-| Pruebas y comprobaciones | Revisión estática de la sección sintética y de sus límites. La adquisición única está respaldada por las [pruebas de Aplicación][pruebas-aplicacion]. |
+| Pruebas y comprobaciones | Revisión estática de la sección sintética y de sus límites. La adquisición única está respaldada por las [pruebas de Aplicación][pruebas-aplicacion]. El diferencial de `25edf5a` coteja la sustitución puntual y conserva el alcance sintético. |
 | Implementación inicial | `a5824bd` |
-| Evidencia del correctivo | Ninguno en README. |
-| Clasificación técnica | **Implementada y verificada con limitación documentada** |
-| Limitaciones | L3. La expresión sobre exhaustividad continúa pendiente de revisión. |
-| Recomendación para cierre formal | Mantener el cierre pendiente hasta ajustar la expresión o aceptar la limitación expresamente. |
+| Evidencia del correctivo | `25edf5a` resuelve la observación documental con una adición y una eliminación en [README.md][readme]. |
+| Clasificación técnica | **Implementada y verificada en su alcance documental. Aceptación pendiente de reevaluación** |
+| Limitaciones | L3 fue una observación histórica sobre la expresión de exhaustividad. Quedó corregida documentalmente en `25edf5a`. La redacción vigente limita la afirmación a las guardas y variantes probadas. |
+| Recomendación para cierre formal | Reevaluar la aceptación documental con el texto corregido y someter la decisión al responsable. |
 | Casilla original | `[ ]`, en [tasks.md](tasks.md). |
 
 ### 4.1
@@ -210,12 +217,12 @@ Las transcripciones preservan el marcador original como texto literal. La clasif
 |---|---|
 | Norma aplicable | Diseño §§2 y 7, y regresión A-01–A-05 |
 | Archivo y función o artefacto | [Inventario canónico][tsconfig] y pruebas preexistentes del [núcleo temporal][temporal], [solicitud de evento][registro-evento] y [precondiciones de evento][precondicion-evento]. |
-| Pruebas y comprobaciones | Compilación y corridas UTC según la sección 5. Las pruebas de regresión cubren adyacencia, cruce, ambigüedad, duración, medianoche y condiciones temporales de evento. `346/342/4/0` es la línea base histórica, con el orden total, aprobadas, omitidas y fallidas. |
+| Pruebas y comprobaciones | Compilación y corridas UTC según la sección 5. Las pruebas de regresión cubren adyacencia, cruce, ambigüedad, duración, medianoche y condiciones temporales de evento. `346/342/4/0` es la línea base histórica, con el orden total, aprobadas, omitidas y fallidas. La segunda remediación volvió a compilar TypeScript y usó el inventario explícito de 20 archivos en UTC. Registró 556 aprobadas en conjunto y 717 por archivo, con 0 fallidas y 4 omitidas por modalidad. |
 | Implementación inicial | `a5824bd` incorpora las pruebas iniciales. |
-| Evidencia del correctivo | `20856bd` versiona los archivos tal como se verificaron en la remediación. |
+| Evidencia del correctivo | `20856bd` versiona los archivos tal como se verificaron en la remediación. Los cuatro blobs de `ed60c19` coinciden con los del contenido verificado en la segunda remediación. |
 | Clasificación técnica | **Implementada y verificada con limitación documentada** |
 | Limitaciones | L1 y L2. El núcleo temporal preexistente conserva sus blobs. |
-| Recomendación para cierre formal | Aceptar la ejecución con las omisiones documentadas o solicitar una verificación complementaria. |
+| Recomendación para cierre formal | Decidir expresamente sobre las cuatro omisiones y la diferencia de Node/npm de L1 y L2, o solicitar una verificación complementaria. |
 | Casilla original | `[ ]`, en [tasks.md](tasks.md). |
 
 ### 4.2
@@ -228,15 +235,17 @@ Las transcripciones preservan el marcador original como texto literal. La clasif
 |---|---|
 | Norma aplicable | D1–D6, B4.1–B4.4 y diseño §§4–7 |
 | Archivo y función o artefacto | [Spec][spec], [diseño][design], [evaluador][evaluador], [caso de uso][consulta] y las ocho rutas técnicas de la sección 3. |
-| Pruebas y comprobaciones | Cotejo 69/69, revisión de las dependencias entre capas, revisión Git de los tres commits y aserciones B4 A–J en [Dominio][pruebas-dominio] y [Aplicación][pruebas-aplicacion]. `git diff --check` correcto. |
+| Pruebas y comprobaciones | Cotejo 69/69, revisión de las dependencias entre capas, revisión Git de los tres commits y aserciones B4 A–J en [Dominio][pruebas-dominio] y [Aplicación][pruebas-aplicacion]. `git diff --check` correcto. Antes del segundo parche se reprodujeron el vínculo de incompatibilidad a otro hecho, la colisión pertinente de evidencia y los discriminantes o variantes ilegibles que llegaban a semántica. Las 21 pruebas dirigidas pasaron tras corregirlos. El segundo Verify obtuvo 556 aprobadas, 0 fallidas y 4 omitidas en UTC conjunto y 69/69 correspondencias. Se revisó el diferencial técnico de cuatro rutas. |
 | Implementación inicial | `a5824bd` para la implementación inicial. |
-| Evidencia del correctivo | `20856bd` para los hallazgos funcionales y regresiones de la remediación. |
+| Evidencia del correctivo | `20856bd` para los hallazgos funcionales y regresiones de la remediación. `ed60c19` versiona las correcciones B1.7, B3.3 y D5 y sus regresiones, con huellas coincidentes con el Verify. |
 | Clasificación técnica | **Pendiente de verificación o aceptación adicional** |
-| Limitaciones | Verify favorable para la remediación. L1–L6 permanecen registrados y el cierre integral exige revisar el alcance de variantes de cada tarea. |
-| Recomendación para cierre formal | Mantener pendiente la aceptación transversal hasta la revisión humana del expediente y sus límites. |
+| Limitaciones | Verify favorable en el alcance probado. L1 y L2 requieren decisión. L4, L5 y L6 conservan los límites históricos, sintéticos y de variantes. L3 se conserva como antecedente corregido en `25edf5a`. |
+| Recomendación para cierre formal | Mantener la aceptación transversal pendiente hasta que el responsable revise el segundo Verify, el diferencial, la cobertura y las limitaciones vigentes. |
 | Casilla original | `[ ]`, en [tasks.md](tasks.md). |
 
 ## 5. Resultados de Verify
+
+### Verify anterior al primer commit correctivo
 
 Resultados del Verify de remediación **anterior** al commit `20856bd`. Los cuatro blobs versionados se cotejaron con los SHA-256 del contenido verificado. El commit y la preparación de este registro reutilizaron la evidencia de ejecución.
 
@@ -254,32 +263,58 @@ La ejecución por archivo vuelve a cargar las **152 pruebas de Dominio** al impo
 - **TypeScript:** compilación correcta con el inventario explícito de [tsconfig.json][tsconfig].
 - **OpenSpec:** validación estricta correcta en el Verify. La validación documental al crear este registro se informa por separado de las pruebas funcionales.
 
+### Verify de la segunda remediación — B1.7/B3.3/D5
+
+El Verify se ejecutó antes del commit `ed60c19`. Las cuatro huellas SHA-256 de los blobs versionados coinciden con las del contenido verificado. La actualización de este registro reutiliza esa evidencia histórica.
+
+| Verificación | Aprobadas | Fallidas | Omitidas |
+|---|---:|---:|---:|
+| Regresiones dirigidas | 21 | 0 | 0 |
+| Dominio G7-F9 | 161 | 0 | 0 |
+| Aplicación G7-F9, pruebas propias | 53 | 0 | 0 |
+| Suite canónica UTC conjunta | 556 | 0 | 4 |
+| Suite canónica UTC por archivo | 717 | 0 | 4 |
+
+Antes del parche, fallaron 15 casos negativos y pasaron 6 controles. Tras el parche, pasaron los 21 casos dirigidos. La suite conjunta añadió 21 aprobaciones frente al Verify anterior. La diferencia entre las modalidades equivale a 161 cargas repetidas de Dominio al importar fixtures en Aplicación: `717 − 556 = 161`. Ambas modalidades registraron las mismas 560 identidades únicas, incluidas cuatro omisiones. Las cuatro pruebas SQLite de L1 quedaron sin ejecutar y los casos G7-F9 se ejecutaron sin omisiones.
+
+- **Entorno:** Node `24.14.0` y npm `11.9.0` usados. Node `24.22.3` y npm `11.19.1` declarados por el [backend][package].
+- **TypeScript:** compilación correcta con el inventario explícito de [tsconfig.json][tsconfig].
+- **OpenSpec:** validación estricta correcta en ese Verify.
+- **Correspondencias R4:** 69/69 escenarios enumerados. D1 6/6, D2 14/14, D3 35/35, D4 3/3, D5 6/6 y D6 5/5.
+
 ## 6. Limitaciones
 
 | ID | Limitación |
 |---|---|
-| L1 — Windows | Se omitieron cuatro [pruebas SQLite de Solicitudes][sqlite] por restricciones de creación de enlaces simbólicos. Quedaron sin ejecutar el rechazo de un enlace válido hacia dentro del repositorio, el rechazo de un enlace roto, la aceptación de un enlace válido hacia fuera y el rechazo de un enlace roto usado como ancestro. Son límites de la regresión de rutas de Solicitudes. |
-| L2 — Node.js | Verify usó Node `24.14.0`. El [backend declara `24.22.3`][package]. |
-| L3 — README | Sigue pendiente ajustar «validación estructural exhaustiva» a lo efectivamente verificado. [README.md][readme] conserva el texto anterior. |
-| L4 — Dependencias G5/G6-B | `openspec/specs/confirmacion-consistente/spec.md` y `openspec/changes/precisar-periodos-temporales-pc-04/approval.md` siguen sin seguimiento. Sus dependencias incluyen los expedientes de `precisar-periodos-temporales-pc-04`, `formalizar-contratos-confirmacion-mvp`, `modelo-reservas-confirmacion-consistente` y `decision-workspace/PC-04-decisiones-y-antecedentes.md`. Un checkout limpio carece de esos destinos locales sin seguimiento. Véanse las referencias de [proposal.md](proposal.md). |
-| L5 — Alcance sintético | La evidencia cubre evaluación en memoria y adquisición mediante dobles. No existe integración operativa, persistencia de disponibilidad, confirmación de reservas ni garantía de snapshot concurrente. |
-| L6 — Cobertura de variantes | El 69/69 mide correspondencia con los escenarios enumerados y las aserciones ejecutadas. La evidencia de variantes se limita a los casos comprobados. |
+| L1 — Windows | Se omitieron cuatro [pruebas SQLite de Solicitudes][sqlite] por restricciones de creación de enlaces simbólicos. Quedaron sin ejecutar el rechazo de un enlace válido hacia dentro del repositorio, el rechazo de un enlace roto, la aceptación de un enlace válido hacia fuera y el rechazo de un enlace roto usado como ancestro. Son límites de la regresión de rutas de Solicitudes. **Estado:** pendiente de aceptación humana expresa. |
+| L2 — Node/npm | El Verify anterior usó Node `24.14.0` frente a `24.22.3` declarado. La segunda remediación usó Node `24.14.0` y npm `11.9.0` frente a Node `24.22.3` y npm `11.19.1` declarados por el [backend][package]. **Estado:** pendiente de decisión sobre aceptación o verificación complementaria. |
+| L3 — README | El README anterior afirmaba «validación estructural exhaustiva» y se había solicitado limitarla a lo verificado. **Corregida documentalmente en `25edf5a`.** La [redacción vigente][readme] elimina esa afirmación y se ciñe a las guardas y variantes probadas. La evidencia se limita a los casos comprobados. |
+| L4 — Dependencias G5/G6-B | `openspec/specs/confirmacion-consistente/spec.md` y `openspec/changes/precisar-periodos-temporales-pc-04/approval.md` siguen sin seguimiento. Sus dependencias incluyen los expedientes de `precisar-periodos-temporales-pc-04`, `formalizar-contratos-confirmacion-mvp`, `modelo-reservas-confirmacion-consistente` y `decision-workspace/PC-04-decisiones-y-antecedentes.md`. Un checkout limpio carece de esos destinos locales sin seguimiento. Véanse las referencias de [proposal.md](proposal.md). **Estado:** pendiente. |
+| L5 — Alcance sintético | La evidencia cubre evaluación en memoria y adquisición mediante dobles. No existe integración operativa, persistencia de disponibilidad, confirmación de reservas ni garantía de snapshot concurrente. **Estado:** limitación inherente al alcance aprobado. |
+| L6 — Cobertura de variantes | La segunda remediación amplió las pruebas de B1.7, B3.3 y D5. Las 69/69 correspondencias miden los escenarios enumerados y las aserciones ejecutadas. La evidencia se limita a las variantes comprobadas. **Estado:** límite de evidencia que se debe considerar en la aceptación formal. |
 
 ## 7. Estado OpenSpec
 
-[tasks.md](tasks.md) conserva **0/10 casillas marcadas**. El estado técnico describe lo implementado. Verify identifica pruebas, comprobaciones y sus límites. El estado documental se lee en `tasks.md` y el change permanece abierto. El cierre requiere una decisión humana separada. La creación del registro carece de efecto automático sobre las casillas y el cierre.
+[tasks.md](tasks.md) conserva **0/10 casillas marcadas** y el change permanece abierto.
+
+1. Una tarea **técnicamente implementada** tiene cambios atribuibles a un commit identificado.
+2. Una tarea **con evidencia suficiente para proponer aceptación** requiere cotejar sus criterios con Verify y revisar sus limitaciones.
+3. Una tarea **formalmente aceptada** requiere una decisión expresa del responsable sobre la evidencia revisada.
+
+La clasificación de aceptación anterior a `ed60c19` debe reevaluarse con el nuevo Verify y la precisión documental de `25edf5a`. Este registro conserva los resultados de ejecución. La clasificación, el marcado y el cierre requieren sus propias decisiones.
 
 ## 8. Decisiones pendientes
 
-- Revisar la expresión de exhaustividad del README y autorizar cualquier ajuste por separado.
-- Aceptar formalmente cada tarea con sus límites. Decidir después si corresponde una revisión autorizada de ejecución que actualice las casillas y siga vinculada a los bytes de R4 conservados en `d3fe65b`.
+- Revisar humanamente la segunda remediación y emitir una nueva clasificación de aceptación para las diez tareas, con la precisión de README ya versionada.
+- Decidir si se aceptan L1 y L2 o se requiere una verificación complementaria.
+- Emitir la aceptación formal por tarea. Decidir después si corresponde una actualización autorizada de las casillas de `tasks.md` y vincularla con los bytes R4 de `d3fe65b`.
 - Resolver o aceptar expresamente la limitación de las referencias G5/G6-B y de sus dependencias transitivas.
 - Decidir por separado la publicación mediante push, la revisión de destinos para Sync y el eventual Archive tras el cierre humano.
 - Iniciar G7-F10 únicamente mediante autorización independiente.
 
 ## 9. Conclusión
 
-El evaluador interno sintético de G7-F9 R4 dispone de evidencia de Verify favorable para el alcance probado y de un commit correctivo local cotejado. Las limitaciones anteriores forman parte de la evidencia. El change permanece pendiente de revisión y aceptación de cierre y el resultado tiene alcance sintético.
+El evaluador interno sintético de G7-F9 R4 cuenta con un nuevo Verify favorable para el alcance probado y con las correcciones de B1.7, B3.3 y D5 versionadas en `ed60c19`. La precisión de README está versionada en `25edf5a`. La evidencia conserva las limitaciones de entorno, dependencias históricas, alcance sintético y variantes ejecutadas. G7-F9 permanece abierto y pendiente de reevaluación y aceptación humana.
 
 [spec]: specs/evaluacion-interna-disponibilidad-cancha/spec.md
 [design]: design.md
