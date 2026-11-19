@@ -8,7 +8,11 @@ import type {
 } from "../../../src/disponibilidad/dominio/contrato-evaluacion-cancha.js";
 import type { EntradaPeriodo } from "../../../src/disponibilidad/dominio/periodo-temporal.js";
 import { REFERENCIA_FUNCIONAL } from "../../../src/disponibilidad/dominio/referencia-temporal.js";
-import { crearPaqueteBase } from "../dominio/evaluar-disponibilidad-cancha.test.js";
+import {
+  crearPaqueteBase,
+  prepararC2Independiente,
+  prepararFaltanteAcreditado,
+} from "../dominio/evaluar-disponibilidad-cancha.test.js";
 
 const refLima = { estado: "acreditada", zona: REFERENCIA_FUNCIONAL } as const;
 
@@ -32,6 +36,135 @@ function desconvertirPeriodos(paquete: any): PaqueteEvidencias<EntradaPeriodo> {
   });
   return JSON.parse(json);
 }
+
+
+describe("Remediación R4 — Aplicación", () => {
+
+  const falloEstructural = { tipo: "fallo-tecnico", causa: "contrato-de-evidencia-invalido" };
+  const insuficiente = { tipo: "no-determinable", motivos: ["cobertura-de-ocupaciones-insuficiente"] };
+
+  function consultar(entrada: EntradaEvaluacionCancha, recibido: PaqueteEvidencias<EntradaPeriodo>) {
+    return consultarDisponibilidadCancha(entrada, {
+      async obtener() { return { tipo: "obtenida", paquete: recibido }; },
+    });
+  }
+
+  for (const [caso, danar] of [
+    ["hecho sin limite", (datos: Record<string, unknown>) => Reflect.deleteProperty(datos, "limite")],
+    ["afectados ausente", (_: unknown, limite: Record<string, unknown>) => Reflect.deleteProperty(limite, "afectados")],
+    ["afectados con tipo incorrecto", (_: unknown, limite: Record<string, unknown>) => { limite.afectados = {}; }],
+    ["objetivo con discriminante inválido", (_: unknown, limite: Record<string, unknown>) => {
+      limite.objetivosAfectados = [{ tipo: "evidencia", id: "h-id" }];
+    }],
+    ["objetivo sin identificador", (_: unknown, limite: Record<string, unknown>) => {
+      limite.objetivosAfectados = [{ tipo: "referencia" }];
+    }],
+  ] as const) {
+    it(`R4 B2/D5: ${caso} falla antes de preparar o evaluar`, async () => {
+      const { entrada, paquete } = prepararFaltanteAcreditado();
+      const datos = paquete.baseSintetica.hechos.at(-1).datos;
+      danar(datos, datos.limite);
+      const recibido = desconvertirPeriodos(paquete);
+      let accesosDePreparacion = 0;
+      Object.defineProperty(recibido.referencias[0].ambito.periodo, "inicio", {
+        get() { accesosDePreparacion++; return undefined; },
+      });
+      assert.deepEqual(await consultar(entrada, recibido), falloEstructural);
+      assert.equal(accesosDePreparacion, 0);
+    });
+  }
+
+  for (const [caso, ponerCobertura] of [
+    ["configuración", (paquete: any, faltante: unknown) => {
+      paquete.configuracion.contenido.cobertura = { estado: "parcial", faltantes: [faltante] };
+    }],
+    ["relaciones espaciales", (paquete: any, faltante: unknown) => {
+      paquete.espacial.contenido.coberturaRelaciones = { estado: "parcial", relacionesPendientes: [faltante] };
+    }],
+    ["ocupaciones", (paquete: any, faltante: unknown) => {
+      paquete.ocupaciones.contenido.cobertura["tiempo-operativo"] = { estado: "parcial", faltantes: [faltante] };
+    }],
+  ] as const) {
+    it(`R4 B2/D5: la delimitación de ${caso} exige afectados no vacíos`, async () => {
+      const { entrada, paquete, faltante } = prepararFaltanteAcreditado();
+      ponerCobertura(paquete, {
+        ...faltante,
+        delimitacion: {
+          ...faltante.delimitacion,
+          limite: { ...faltante.delimitacion.limite, afectados: [] },
+        },
+      });
+      assert.deepEqual(await consultar(entrada, desconvertirPeriodos(paquete)), falloEstructural);
+    });
+  }
+
+  it("R4 B2: duración cero es insuficiencia temporal semántica", async () => {
+    const { entrada, paquete, faltante } = prepararFaltanteAcreditado();
+    const ambito = faltante.delimitacion.limite.afectados[0];
+    const limite = {
+      ...faltante.delimitacion.limite,
+      afectados: [{ ...ambito, periodo: { estado: "no-acreditado" } }],
+    };
+    paquete.ocupaciones.contenido.cobertura["tiempo-operativo"].faltantes = [{
+      ...faltante, delimitacion: { ...faltante.delimitacion, limite },
+    }];
+    assert.deepEqual(await consultar(entrada, desconvertirPeriodos(paquete)), insuficiente);
+  });
+
+  it("R4 B2: referencia colgante legible conserva la insuficiencia", async () => {
+    const { entrada, paquete, faltante } = prepararFaltanteAcreditado();
+    Object.assign(faltante.delimitacion.respaldo, { acreditacionRef: "inexistente" });
+    assert.deepEqual(await consultar(entrada, desconvertirPeriodos(paquete)), insuficiente);
+  });
+
+  it("R4 B2: desacuerdo legible entre el límite y su testigo conserva la contradicción", async () => {
+    const { entrada, paquete, faltante } = prepararFaltanteAcreditado();
+    paquete.baseSintetica.hechos.at(-1).datos.limite = {
+      ...faltante.delimitacion.limite, objetivosAfectados: [{ tipo: "seleccion" }],
+    };
+    assert.deepEqual(await consultar(entrada, desconvertirPeriodos(paquete)), {
+      tipo: "no-determinable", motivos: ["evidencia-contradictoria"],
+    });
+  });
+
+  for (const [caso, danar] of [
+    ["respaldo de la relación con tipo incorrecto", (paquete: any) => {
+      paquete.espacial.contenido.relaciones[0].respaldo = false;
+    }],
+    ["discriminante de alcance desconocido", (paquete: any) => {
+      paquete.referencias.find((ref: { clase: string }) => ref.clase === "alcance").clase = "otra";
+    }],
+    ["pareja seleccionada con tipo incorrecto", (paquete: any) => {
+      paquete.referencias.find((ref: { clase: string }) => ref.clase === "alcance").hechosEspaciales = ["h-esp-c1", 2];
+    }],
+    ["pareja seleccionada de cardinalidad incorrecta", (paquete: any) => {
+      paquete.referencias.find((ref: { clase: string }) => ref.clase === "alcance").hechosEspaciales = ["h-esp-c1"];
+    }],
+  ] as const) {
+    it(`R4 B4/D5: ${caso} produce fallo técnico`, async () => {
+      const { entrada, paquete } = prepararC2Independiente();
+      danar(paquete);
+      assert.deepEqual(await consultar(entrada, desconvertirPeriodos(paquete)), falloEstructural);
+    });
+  }
+  it("R4 aislado B2: acepta el hecho de límite anidado y prepara sus periodos", async () => {
+    const { entrada, paquete } = prepararFaltanteAcreditado();
+    const recibido = desconvertirPeriodos(paquete);
+    assert.deepEqual(await consultarDisponibilidadCancha(entrada, {
+      async obtener() { return { tipo: "obtenida", paquete: recibido }; },
+    }), { tipo: "impedido", motivo: "uso-incompatible" });
+  });
+
+  it("R4 aislado B2: delimitar sin límite devuelve fallo técnico", async () => {
+    const { entrada, paquete, faltante } = prepararFaltanteAcreditado();
+    paquete.baseSintetica.hechos.pop();
+    Reflect.deleteProperty(faltante.delimitacion, "limite");
+    const recibido = desconvertirPeriodos(paquete);
+    assert.deepEqual(await consultarDisponibilidadCancha(entrada, {
+      async obtener() { return { tipo: "obtenida", paquete: recibido }; },
+    }), { tipo: "fallo-tecnico", causa: "contrato-de-evidencia-invalido" });
+  });
+});
 
 describe("Consultar Disponibilidad Cancha — Aplicación", () => {
   it("Scenario: Compatibilidad completa (adquisición única y exitosa)", async () => {

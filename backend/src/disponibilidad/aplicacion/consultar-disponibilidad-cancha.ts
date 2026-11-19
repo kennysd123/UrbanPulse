@@ -93,6 +93,29 @@ function validarAmbito(val: unknown): boolean {
   );
 }
 
+function validarPeriodoDeLimite(val: unknown): boolean {
+  if (!esObjeto(val)) return false;
+  for (const extremo of [val.inicio, val.fin]) {
+    if (extremo === undefined) continue;
+    if (!esObjeto(extremo)) return false;
+    if (extremo.fecha !== undefined && !esFechaCivilValida(extremo.fecha)) return false;
+    if (
+      extremo.hora !== undefined &&
+      (!esObjeto(extremo.hora) ||
+        typeof extremo.hora.hora !== "number" ||
+        typeof extremo.hora.minuto !== "number")
+    ) return false;
+  }
+  const referencia = val.referencia;
+  if (referencia === undefined) return true;
+  if (!esObjeto(referencia)) return false;
+  return referencia.estado === "acreditada"
+    ? esStringNoVacio(referencia.zona)
+    : referencia.estado === "ambigua" ||
+        referencia.estado === "contradictoria" ||
+        referencia.estado === "sin-acreditar";
+}
+
 const CLASES_HECHO_VALIDAS = new Set<ClaseHecho>([
   "identidad",
   "configuracion",
@@ -115,6 +138,55 @@ const CONSULTAS_VALIDAS = new Set<unknown>([
   "relaciones",
   ...CLASES_EFECTO_VALIDAS,
 ]);
+
+const CLASES_FALTANTE_VALIDAS = new Set<unknown>([
+  "configuracion", "espacial", ...CLASES_EFECTO_VALIDAS,
+]);
+
+function validarLimiteFaltante(val: unknown): boolean {
+  if (
+    !esObjeto(val) ||
+    !esStringNoVacio(val.faltanteId) ||
+    !CLASES_FALTANTE_VALIDAS.has(val.clase) ||
+    !Array.isArray(val.afectados) ||
+    val.afectados.length === 0 ||
+    !Array.isArray(val.objetivosAfectados)
+  ) return false;
+  for (const ambito of val.afectados) {
+    if (!esObjeto(ambito) || !validarAmbito(ambito) || !validarPeriodoDeLimite(ambito.periodo)) {
+      return false;
+    }
+  }
+  for (const objetivo of val.objetivosAfectados) {
+    if (!esObjeto(objetivo)) return false;
+    if (objetivo.tipo === "seleccion") continue;
+    if (
+      (objetivo.tipo !== "hecho" && objetivo.tipo !== "referencia" && objetivo.tipo !== "fuente") ||
+      !esStringNoVacio(objetivo.id)
+    ) return false;
+  }
+  return true;
+}
+
+function validarFaltantes(val: unknown): boolean {
+  if (!Array.isArray(val) || val.length === 0) return false;
+  for (const faltante of val) {
+    if (
+      !esObjeto(faltante) ||
+      !esStringNoVacio(faltante.faltanteId) ||
+      !CLASES_FALTANTE_VALIDAS.has(faltante.clase) ||
+      !esObjeto(faltante.delimitacion)
+    ) return false;
+    const { estado, limite, respaldo } = faltante.delimitacion;
+    if (estado === "desconocida") continue;
+    if (
+      estado !== "acotada" ||
+      !validarLimiteFaltante(limite) ||
+      !esRespaldoEstructuralmenteValido(respaldo)
+    ) return false;
+  }
+  return true;
+}
 
 const REGLAS_CRITERIO_VALIDAS = new Set([
   "igualdad-con-testigo",
@@ -291,10 +363,10 @@ function validarEstructuraPaquete(
       }
     } else if (d.clase === "limite-faltante") {
       if (
-        !esStringNoVacio(d.faltanteId) ||
-        typeof d.clase !== "string" ||
-        !Array.isArray(d.afectados) ||
-        !Array.isArray(d.objetivosAfectados)
+        !validarLimiteFaltante(d.limite) ||
+        !validarPeriodoDeLimite(h.vigencia.periodo) ||
+        !esObjeto(h.ambito) ||
+        !validarPeriodoDeLimite(h.ambito.periodo)
       ) {
         return false;
       }
@@ -365,6 +437,10 @@ function validarEstructuraPaquete(
       !esFechaCivilValida(cfgCont.fecha) ||
       !esStringNoVacio(cfgCont.revisionConfiguracion) ||
       !esObjeto(cfgCont.cobertura) ||
+      !(cfgCont.cobertura.estado === "completa"
+        ? esStringNoVacio(cfgCont.cobertura.fundamentoRef)
+        : cfgCont.cobertura.estado === "parcial" &&
+          validarFaltantes(cfgCont.cobertura.faltantes)) ||
       !Array.isArray(cfgCont.bloques)
     ) {
       return false;
@@ -399,6 +475,10 @@ function validarEstructuraPaquete(
       !validarAmbito(espCont.ambito) ||
       !esStringNoVacio(espCont.espacioEvaluadoRef) ||
       !esObjeto(espCont.coberturaRelaciones) ||
+      !(espCont.coberturaRelaciones.estado === "completa"
+        ? esStringNoVacio(espCont.coberturaRelaciones.delimitacionRef)
+        : espCont.coberturaRelaciones.estado === "parcial" &&
+          validarFaltantes(espCont.coberturaRelaciones.relacionesPendientes)) ||
       !Array.isArray(espCont.relaciones)
     ) {
       return false;
@@ -442,17 +522,9 @@ function validarEstructuraPaquete(
           return false;
         }
       } else if (cob.estado === "parcial") {
-        if (!Array.isArray(cob.faltantes)) return false;
-        for (const f of cob.faltantes) {
-          if (
-            !esObjeto(f) ||
-            !esStringNoVacio(f.faltanteId) ||
-            typeof f.clase !== "string" ||
-            !esObjeto(f.delimitacion)
-          ) {
-            return false;
-          }
-        }
+        if (!validarFaltantes(cob.faltantes)) return false;
+      } else if (cob.estado !== "desconocida" && cob.estado !== "no-inicializada") {
+        return false;
       }
     }
     for (const ef of ocuCont.efectos) {

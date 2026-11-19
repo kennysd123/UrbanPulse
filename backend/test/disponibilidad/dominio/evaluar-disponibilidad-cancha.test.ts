@@ -732,7 +732,7 @@ export function crearPaqueteBase(): {
   return { entrada, paquete };
 }
 
-function prepararC2Independiente(unidadesC2: string[] = ["u2"]) {
+export function prepararC2Independiente(unidadesC2: string[] = ["u2"]) {
   const { entrada, paquete } = crearPaqueteBase();
   const proc = {
     naturaleza: "sintetica" as const,
@@ -769,6 +769,13 @@ function prepararC2Independiente(unidadesC2: string[] = ["u2"]) {
 
   paquete.referencias.push(
     {
+      ref: "ref-c-igualdad-c2",
+      ambito: ambitoC2,
+      procedencia: proc,
+      clase: "criterio",
+      regla: "igualdad-con-testigo",
+    },
+    {
       ref: "ref-a-esp-c2",
       ambito: ambitoC2,
       procedencia: proc,
@@ -804,7 +811,7 @@ function prepararC2Independiente(unidadesC2: string[] = ["u2"]) {
       respaldo: respaldo(
         "ev-esp-c2",
         "h-esp-c2",
-        "ref-c-igualdad",
+        "ref-c-igualdad-c2",
         "ref-a-esp-c2",
         "ref-v-esp-c2",
       ),
@@ -887,6 +894,334 @@ function prepararC2Independiente(unidadesC2: string[] = ["u2"]) {
 
   return { entrada, paquete };
 }
+
+
+// Regresiones del cotejo posterior al commit R4.
+function agregarEfectoSeleccionado(paquete: ReturnType<typeof crearPaqueteBase>["paquete"]) {
+  const ambito = paquete.baseSintetica.hechos[0].ambito;
+  const procedencia = paquete.baseSintetica.hechos[0].procedencia;
+  const hechoId = "h-ef-remediacion";
+  const efectoId = "ef-remediacion";
+  paquete.baseSintetica.hechos.push({
+    hechoId, ambito, procedencia, emisorId: "emisor-1",
+    vigencia: { estado: "vigente", periodo: pDiaCompleto },
+    datos: {
+      clase: "efecto", efectoId, claseEfecto: "compromiso-confirmado",
+      recursoAfectadoId: "C1", periodo: pSeleccion,
+    },
+  });
+  paquete.referencias.push(
+    { ref: "ref-a-remediacion", ambito, procedencia, clase: "acreditacion", hechoId, concesionId: "conc-ef" },
+    { ref: "ref-v-remediacion", ambito, procedencia, clase: "vigencia", hechoId },
+    { ref: "ref-i-remediacion", ambito, procedencia, clase: "incompatibilidad", hechoId, efectoId },
+  );
+  paquete.ocupaciones.contenido.efectos.push({
+    estado: "conocida",
+    respaldo: respaldo("ev-remediacion", hechoId, "ref-c-cruce", "ref-a-remediacion", "ref-v-remediacion"),
+    contenido: {
+      efectoId, clase: "compromiso-confirmado", recursoAfectadoId: "C1",
+      periodo: pSeleccion, fundamentoIncompatibilidadRef: "ref-i-remediacion",
+    },
+  });
+}
+
+export function acreditarLimite(
+  paquete: ReturnType<typeof crearPaqueteBase>["paquete"],
+  limite: import("../../../src/disponibilidad/dominio/contrato-evaluacion-cancha.js").LimiteFaltante<PeriodoPreparado>,
+) {
+  const ambito = limite.afectados[0];
+  const procedencia = paquete.baseSintetica.hechos[0].procedencia;
+  const hechoId = `h-limite-${limite.faltanteId}`;
+  const concesionId = `conc-${hechoId}`;
+  const acreditacionRef = `ref-a-${hechoId}`;
+  const vigenciaRef = `ref-v-${hechoId}`;
+  const criterioRef = `ref-c-${hechoId}`;
+  paquete.baseSintetica.hechos.push({
+    hechoId, ambito, procedencia, emisorId: "emisor-1",
+    vigencia: { estado: "vigente", periodo: ambito.periodo },
+    datos: { clase: "limite-faltante", limite: { ...limite } },
+  });
+  paquete.baseSintetica.concesiones.push({
+    concesionId, ambito, emisorId: "emisor-1", fuenteId: procedencia.fuenteId,
+    revision: procedencia.revision, clases: ["limite-faltante"], estado: "habilitada",
+  });
+  paquete.referencias.push(
+    { ref: acreditacionRef, ambito, procedencia, clase: "acreditacion", hechoId, concesionId },
+    { ref: vigenciaRef, ambito, procedencia, clase: "vigencia", hechoId },
+    { ref: criterioRef, ambito, procedencia, clase: "criterio", regla: "igualdad-con-testigo" },
+  );
+  return respaldo(`ev-${hechoId}`, hechoId, criterioRef, acreditacionRef, vigenciaRef);
+}
+
+export function prepararFaltanteAcreditado() {
+  const { entrada, paquete } = prepararC2Independiente();
+  agregarEfectoSeleccionado(paquete);
+  const limite = {
+    faltanteId: "f-remediacion",
+    clase: "tiempo-operativo" as const,
+    afectados: [{
+      recursoId: "C2", uso: "cancha", fecha: entrada.fecha, periodo: pSeleccion,
+    }] as const,
+    objetivosAfectados: [],
+  };
+  const faltante = crearFaltanteAcotado(paquete, limite);
+  paquete.ocupaciones.contenido.cobertura["tiempo-operativo"] = {
+    estado: "parcial", faltantes: [faltante],
+  };
+  return { entrada, paquete, faltante };
+}
+
+function crearFaltanteAcotado(
+  paquete: ReturnType<typeof crearPaqueteBase>["paquete"],
+  limite: import("../../../src/disponibilidad/dominio/contrato-evaluacion-cancha.js").LimiteFaltante<PeriodoPreparado>,
+) {
+  return {
+    faltanteId: limite.faltanteId,
+    clase: limite.clase,
+    delimitacion: {
+      estado: "acotada" as const,
+      limite,
+      respaldo: acreditarLimite(paquete, limite),
+    },
+  };
+}
+
+describe("Remediación R4 — Dominio", () => {
+
+  const compatible = { tipo: "compatible-segun-evidencia", recursoId: "C1", bloqueId: "B1" };
+  const noDetermina = (motivo: string) => ({ tipo: "no-determinable", motivos: [motivo] });
+
+  for (const invertir of [false, true]) {
+    it(`R4 B4: pareja acreditada en orden ${invertir ? "inverso" : "directo"}`, () => {
+      const { entrada, paquete } = prepararC2Independiente();
+      const alcance = paquete.referencias.find((ref: { clase: string }) => ref.clase === "alcance");
+      if (invertir) alcance.hechosEspaciales.reverse();
+      assert.deepEqual(evaluarDisponibilidadCancha(entrada, paquete), compatible);
+    });
+  }
+
+  const variantesAlcance = [
+    ["visión distinta del corte", { visionId: "otra-vision" }, {}, "vision-no-coherente"],
+    ["fuente ajena al corte", { fuenteId: "otra-fuente" }, {}, "vision-no-coherente"],
+    ["otro recurso en el ámbito", {}, { recursoId: "C3" }, "evidencia-contradictoria"],
+    ["fecha incompatible", {}, { fecha: extremo(9, 0, 19).fecha }, "evidencia-contradictoria"],
+    ["periodo insuficiente", {}, { periodo: prep(extremo(9, 0), extremo(9, 30)) }, "evidencia-espacial-insuficiente"],
+    ["periodo no acreditado", {}, { periodo: prepNoAcred() }, "evidencia-espacial-insuficiente"],
+  ] as const;
+
+  for (const [caso, procedencia, ambito, motivo] of variantesAlcance) {
+    it(`R4 B4 alcance: ${caso}`, () => {
+      const { entrada, paquete } = prepararC2Independiente();
+      const alcance = paquete.referencias.find((ref: { clase: string }) => ref.clase === "alcance");
+      alcance.procedencia = { ...alcance.procedencia, ...procedencia };
+      alcance.ambito = { ...alcance.ambito, ...ambito };
+      assert.deepEqual(evaluarDisponibilidadCancha(entrada, paquete), noDetermina(motivo));
+    });
+  }
+
+  it("R4 B4 E: otro hecho espacial no sustituye un miembro acreditado", () => {
+    const { entrada, paquete } = prepararC2Independiente();
+    const hecho = paquete.baseSintetica.hechos.find((h: { hechoId: string }) => h.hechoId === "h-esp-c2");
+    paquete.baseSintetica.hechos.push({ ...hecho, hechoId: "h-esp-c3", ambito: { ...hecho.ambito, recursoId: "C3" } });
+    const alcance = paquete.referencias.find((ref: { clase: string }) => ref.clase === "alcance");
+    alcance.hechosEspaciales = ["h-esp-c1", "h-esp-c3"];
+    assert.deepEqual(evaluarDisponibilidadCancha(entrada, paquete), noDetermina("evidencia-contradictoria"));
+    alcance.hechosEspaciales = ["h-esp-c1", "h-esp-c2"];
+    paquete.espacial.contenido.relaciones[0].respaldo.hechoId = "h-esp-c3";
+    assert.deepEqual(evaluarDisponibilidadCancha(entrada, paquete), noDetermina("evidencia-contradictoria"));
+  });
+
+  for (const [caso, campo, valor] of [
+    ["B acreditación exterior colgante", "acreditacionRef", "inexistente"],
+    ["F criterio exterior incompatible", "criterioRef", "ref-c-huellas"],
+  ] as const) {
+    it(`R4 B4 ${caso}`, () => {
+      const { entrada, paquete } = prepararC2Independiente();
+      paquete.espacial.respaldo[campo] = valor;
+      assert.deepEqual(evaluarDisponibilidadCancha(entrada, paquete), noDetermina("evidencia-espacial-insuficiente"));
+    });
+  }
+
+  it("R4 B4 C: concesión retirada de C2", () => {
+    const { entrada, paquete } = prepararC2Independiente();
+    const concesion = paquete.baseSintetica.concesiones.find(
+      (c: { concesionId: string }) => c.concesionId === "conc-esp-c2",
+    );
+    concesion.estado = "retirada";
+    assert.deepEqual(evaluarDisponibilidadCancha(entrada, paquete), noDetermina("evidencia-espacial-insuficiente"));
+  });
+
+  it("R4 B4 G: criterio de igualdad no sustituye el testigo de alcance", () => {
+    const { entrada, paquete } = prepararC2Independiente();
+    paquete.espacial.contenido.relaciones[0].alcanceRef = "ref-c-igualdad";
+    assert.deepEqual(evaluarDisponibilidadCancha(entrada, paquete), noDetermina("evidencia-contradictoria"));
+  });
+
+  it("R4 B4: referencia de alcance colgante produce insuficiencia", () => {
+    const { entrada, paquete } = prepararC2Independiente();
+    paquete.espacial.contenido.relaciones[0].alcanceRef = "inexistente";
+    assert.deepEqual(evaluarDisponibilidadCancha(entrada, paquete), noDetermina("evidencia-espacial-insuficiente"));
+  });
+
+  for (const periodo of [prep(extremo(9, 0), extremo(9, 30)), prepNoAcred()]) {
+    it(`R4 B4 I: ámbito de la asignación C2 ${periodo.estado === "valido" ? "demasiado corto" : "no acreditado"}`, () => {
+      const { entrada, paquete } = prepararC2Independiente();
+      const hecho = paquete.baseSintetica.hechos.find((h: { hechoId: string }) => h.hechoId === "h-esp-c2");
+      hecho.ambito = { ...hecho.ambito, periodo };
+      assert.deepEqual(evaluarDisponibilidadCancha(entrada, paquete), noDetermina("evidencia-espacial-insuficiente"));
+    });
+  }
+
+  it("R4 B4 J: la proyección de relaciones omite un miembro del universo", () => {
+    const { entrada, paquete } = prepararC2Independiente();
+    const proyeccion = paquete.referencias.find((ref: { ref: string }) => ref.ref === "ref-del-rel");
+    proyeccion.elementosIds = [];
+    assert.deepEqual(evaluarDisponibilidadCancha(entrada, paquete), noDetermina("evidencia-contradictoria"));
+  });
+
+  for (const objetivo of [
+    { tipo: "seleccion" },
+    { tipo: "hecho", id: "h-id" },
+    { tipo: "hecho", id: "h-esp-c2" },
+    { tipo: "referencia", id: "ref-alcance-c1-c2" },
+    { tipo: "hecho", id: "h-inv-rel" },
+    { tipo: "referencia", id: "ref-del-rel" },
+    { tipo: "hecho", id: "h-no-resuelto" },
+  ] as const) {
+    it(`R4 B2: impide concluir si el objetivo es ${"id" in objetivo ? objetivo.id : objetivo.tipo}`, () => {
+      const { entrada, paquete, faltante } = prepararFaltanteAcreditado();
+      const limite = { ...faltante.delimitacion.limite, objetivosAfectados: [objetivo] };
+      const testigo = paquete.baseSintetica.hechos.at(-1);
+      testigo.datos = { clase: "limite-faltante", limite };
+      const delimitacion = { ...faltante.delimitacion, limite };
+      paquete.ocupaciones.contenido.cobertura["tiempo-operativo"].faltantes = [{ ...faltante, delimitacion }];
+      assert.deepEqual(evaluarDisponibilidadCancha(entrada, paquete), noDetermina("cobertura-de-ocupaciones-insuficiente"));
+    });
+  }
+
+  it("R4 B2: un límite sin concesión habilitada no sirve para separar", () => {
+    const { entrada, paquete } = prepararFaltanteAcreditado();
+    paquete.baseSintetica.concesiones.at(-1).estado = "retirada";
+    assert.deepEqual(evaluarDisponibilidadCancha(entrada, paquete), noDetermina("cobertura-de-ocupaciones-insuficiente"));
+  });
+
+  it("R4 B2: la concesión del límite debe cubrir todos los recursos afectados", () => {
+    const { entrada, paquete, faltante } = prepararFaltanteAcreditado();
+    const ambitoC2 = faltante.delimitacion.limite.afectados[0];
+    // Los testigos cubren ambas horas. Solo falta ámbito para el recurso C3.
+    const ambitoDiaC2 = { ...ambitoC2, periodo: pDiaCompleto };
+    const hecho = paquete.baseSintetica.hechos.at(-1);
+    hecho.ambito = ambitoDiaC2;
+    hecho.vigencia.periodo = pDiaCompleto;
+    paquete.baseSintetica.concesiones.at(-1).ambito = ambitoDiaC2;
+    for (const referencia of paquete.referencias.slice(-3)) referencia.ambito = ambitoDiaC2;
+    const limite = {
+      ...faltante.delimitacion.limite,
+      afectados: [ambitoC2, {
+        ...ambitoC2, recursoId: "C3", periodo: prep(extremo(11, 0), extremo(12, 0)),
+      }],
+    };
+    paquete.baseSintetica.hechos.at(-1).datos.limite = limite;
+    paquete.ocupaciones.contenido.cobertura["tiempo-operativo"].faltantes = [{
+      ...faltante, delimitacion: { ...faltante.delimitacion, limite },
+    }];
+    assert.deepEqual(evaluarDisponibilidadCancha(entrada, paquete), noDetermina("cobertura-de-ocupaciones-insuficiente"));
+  });
+
+  it("R4 B2: un recurso distinto con cruce exige separación espacial acreditada", () => {
+    const { entrada, paquete } = prepararFaltanteAcreditado();
+    paquete.ocupaciones.contenido.efectos.shift();
+    paquete.espacial = { estado: "desconocida", causa: "sin-acreditacion" };
+    assert.deepEqual(evaluarDisponibilidadCancha(entrada, paquete), noDetermina("cobertura-de-ocupaciones-insuficiente"));
+  });
+
+  it("R4 B2: un respaldo fuera del corte impide acreditar la visión", () => {
+    const { entrada, paquete, faltante } = prepararFaltanteAcreditado();
+    Object.assign(faltante.delimitacion.respaldo, { revision: "fuera-del-corte" });
+    assert.deepEqual(evaluarDisponibilidadCancha(entrada, paquete), noDetermina("vision-no-coherente"));
+  });
+
+  it("R4 B2/B3: el bloque ausente usa la separación acreditada y protege su inventario", () => {
+    const { entrada, paquete, faltante } = prepararFaltanteAcreditado();
+    const seleccionAusente = { ...entrada, bloque: { ...entrada.bloque, bloqueId: "inexistente" } };
+    assert.deepEqual(evaluarDisponibilidadCancha(seleccionAusente, paquete), {
+      tipo: "impedido", motivo: "bloque-no-configurado",
+    });
+    const limite = {
+      ...faltante.delimitacion.limite,
+      objetivosAfectados: [{ tipo: "referencia", id: "ref-fund-bloques" }],
+    };
+    paquete.baseSintetica.hechos.at(-1).datos.limite = limite;
+    paquete.ocupaciones.contenido.cobertura["tiempo-operativo"].faltantes = [{
+      ...faltante, delimitacion: { ...faltante.delimitacion, limite },
+    }];
+    assert.deepEqual(evaluarDisponibilidadCancha(seleccionAusente, paquete), noDetermina("configuracion-desconocida"));
+  });
+
+  it("R4 B2/B4: una separación fuera de corte bloquea el candidato que la necesita", () => {
+    const { entrada, paquete } = prepararFaltanteAcreditado();
+    paquete.ocupaciones.contenido.efectos.shift();
+    const alcance = paquete.referencias.find((ref: { clase: string }) => ref.clase === "alcance");
+    alcance.procedencia = { ...alcance.procedencia, revision: "fuera-del-corte" };
+    assert.deepEqual(evaluarDisponibilidadCancha(entrada, paquete), noDetermina("vision-no-coherente"));
+  });
+
+  it("R4 B2: un límite no puede afectar el testigo utilizado por otro", () => {
+    const { entrada, paquete, faltante } = prepararFaltanteAcreditado();
+    const otro = crearFaltanteAcotado(paquete, {
+      ...faltante.delimitacion.limite, faltanteId: "f-segundo",
+      objetivosAfectados: [{ tipo: "hecho", id: faltante.delimitacion.respaldo.hechoId }],
+    });
+    const cobertura = paquete.ocupaciones.contenido.cobertura["tiempo-operativo"];
+    cobertura.faltantes.push(otro);
+    const esperado = noDetermina("cobertura-de-ocupaciones-insuficiente");
+    assert.deepEqual(evaluarDisponibilidadCancha(entrada, paquete), esperado);
+    cobertura.faltantes.reverse();
+    paquete.ocupaciones.contenido.efectos.reverse();
+    assert.deepEqual(evaluarDisponibilidadCancha(entrada, paquete), esperado);
+  });
+
+  it("R4 B2/D5: una contradicción pertinente prevalece aunque otro faltante sea insuficiente", () => {
+    const { entrada, paquete, faltante } = prepararFaltanteAcreditado();
+    const otro = crearFaltanteAcotado(paquete, {
+      ...faltante.delimitacion.limite, faltanteId: "f-contradictorio",
+    });
+    paquete.baseSintetica.hechos.at(-1).datos.limite = {
+      ...otro.delimitacion.limite, objetivosAfectados: [{ tipo: "seleccion" }],
+    };
+    Object.assign(faltante.delimitacion.respaldo, { acreditacionRef: "inexistente" });
+    const cobertura = paquete.ocupaciones.contenido.cobertura["tiempo-operativo"];
+    cobertura.faltantes.push(otro);
+    const esperado = noDetermina("evidencia-contradictoria");
+    assert.deepEqual(evaluarDisponibilidadCancha(entrada, paquete), esperado);
+    cobertura.faltantes.reverse();
+    paquete.ocupaciones.contenido.efectos.reverse();
+    assert.deepEqual(evaluarDisponibilidadCancha(entrada, paquete), esperado);
+  });
+  it("R4 aislado B4: alcance con revisión fuera del corte", () => {
+    const { entrada, paquete } = prepararC2Independiente();
+    const alcance = paquete.referencias.find((ref: { clase: string }) => ref.clase === "alcance");
+    alcance.procedencia = { ...alcance.procedencia, revision: "fuera-del-corte" };
+    assert.deepEqual(evaluarDisponibilidadCancha(entrada, paquete), {
+      tipo: "no-determinable", motivos: ["vision-no-coherente"],
+    });
+  });
+
+  it("R4 aislado B2: no se usa un límite con respaldo colgante", () => {
+    const { entrada, paquete, faltante } = prepararFaltanteAcreditado();
+    Object.assign(faltante.delimitacion.respaldo, { acreditacionRef: "inexistente" });
+    assert.deepEqual(evaluarDisponibilidadCancha(entrada, paquete), {
+      tipo: "no-determinable", motivos: ["cobertura-de-ocupaciones-insuficiente"],
+    });
+  });
+
+  it("R4 aislado B2: un límite acreditado ajeno conserva el impedimento", () => {
+    const { entrada, paquete } = prepararFaltanteAcreditado();
+    assert.deepEqual(evaluarDisponibilidadCancha(entrada, paquete), {
+      tipo: "impedido", motivo: "uso-incompatible",
+    });
+  });
+});
 
 describe("Evaluador Interno de Disponibilidad de Cancha — Dominio", () => {
   describe("D1 — Selección exacta de cancha", () => {
@@ -1221,6 +1556,9 @@ describe("Evaluador Interno de Disponibilidad de Cancha — Dominio", () => {
 
     it("Scenario: Impedimento con faltante ajeno", () => {
       const { entrada, paquete } = crearPaqueteBase();
+      const versionAjena = { fuenteId: "fuente-ajena", revision: "r1" };
+      paquete.baseSintetica.corte.versiones.push(versionAjena);
+      paquete.coherencia.revisiones = [...paquete.coherencia.revisiones, versionAjena];
       // Efecto coincidente en C1
       const proc = paquete.baseSintetica.hechos[0].procedencia;
       paquete.baseSintetica.hechos.push({
@@ -1284,35 +1622,19 @@ describe("Evaluador Interno de Disponibilidad de Cancha — Dominio", () => {
       // Faltante delimitado en otra clase con objetivos que no tocan C1
       (paquete.ocupaciones.contenido.cobertura as any)["tiempo-operativo"] = {
         estado: "parcial",
-        faltantes: [
+        faltantes: [crearFaltanteAcotado(paquete, {
+        faltanteId: "f-ajeno",
+        clase: "tiempo-operativo",
+        afectados: [
           {
-            faltanteId: "f-ajeno",
-            clase: "tiempo-operativo",
-            delimitacion: {
-              estado: "acotada",
-              limite: {
-                faltanteId: "f-ajeno",
-                clase: "tiempo-operativo",
-                afectados: [
-                  {
-                    recursoId: "C9",
-                    uso: "cancha",
-                    fecha: { anio: 2026, mes: 11, dia: 18 },
-                    periodo: prep(extremo(11, 0), extremo(12, 0)),
-                  },
-                ],
-                objetivosAfectados: [{ tipo: "hecho", id: "h-otro-ajeno" }],
-              },
-              respaldo: respaldo(
-                "ev-f",
-                "h-cfg",
-                "ref-c-igualdad",
-                "ref-a-cfg",
-                "ref-v-cfg",
-              ),
-            },
+            recursoId: "C9",
+            uso: "cancha",
+            fecha: { anio: 2026, mes: 11, dia: 18 },
+            periodo: prep(extremo(11, 0), extremo(12, 0)),
           },
         ],
+        objetivosAfectados: [{ tipo: "fuente", id: "fuente-ajena" }],
+      })],
       };
       const res = evaluarDisponibilidadCancha(entrada, paquete);
       assert.deepEqual(res, {
@@ -1603,35 +1925,19 @@ describe("Evaluador Interno de Disponibilidad de Cancha — Dominio", () => {
       // Faltante en C2 con testigo espacial disjunto
       (paquete.ocupaciones.contenido.cobertura as any)["compromiso-externo"] = {
         estado: "parcial",
-        faltantes: [
+        faltantes: [crearFaltanteAcotado(paquete, {
+        faltanteId: "f-c2",
+        clase: "compromiso-externo",
+        afectados: [
           {
-            faltanteId: "f-c2",
-            clase: "compromiso-externo",
-            delimitacion: {
-              estado: "acotada",
-              limite: {
-                faltanteId: "f-c2",
-                clase: "compromiso-externo",
-                afectados: [
-                  {
-                    recursoId: "C2",
-                    uso: "cancha",
-                    fecha: { anio: 2026, mes: 11, dia: 18 },
-                    periodo: pDiaCompleto,
-                  },
-                ],
-                objetivosAfectados: [{ tipo: "hecho", id: "h-ext-otro" }],
-              },
-              respaldo: respaldo(
-                "ev-fc2",
-                "h-cfg",
-                "ref-c-igualdad",
-                "ref-a-cfg",
-                "ref-v-cfg",
-              ),
-            },
+            recursoId: "C2",
+            uso: "cancha",
+            fecha: { anio: 2026, mes: 11, dia: 18 },
+            periodo: pDiaCompleto,
           },
         ],
+        objetivosAfectados: [{ tipo: "hecho", id: "h-ef-c2" }],
+      })],
       };
       const res = evaluarDisponibilidadCancha(entrada, paquete);
       assert.deepEqual(res, {
@@ -1704,35 +2010,19 @@ describe("Evaluador Interno de Disponibilidad de Cancha — Dominio", () => {
       // Faltante en C1 mismo horario
       (paquete.ocupaciones.contenido.cobertura as any)["compromiso-externo"] = {
         estado: "parcial",
-        faltantes: [
+        faltantes: [crearFaltanteAcotado(paquete, {
+        faltanteId: "f-c1",
+        clase: "compromiso-externo",
+        afectados: [
           {
-            faltanteId: "f-c1",
-            clase: "compromiso-externo",
-            delimitacion: {
-              estado: "acotada",
-              limite: {
-                faltanteId: "f-c1",
-                clase: "compromiso-externo",
-                afectados: [
-                  {
-                    recursoId: "C1",
-                    uso: "cancha",
-                    fecha: { anio: 2026, mes: 11, dia: 18 },
-                    periodo: pSeleccion,
-                  },
-                ],
-                objetivosAfectados: [{ tipo: "seleccion" }],
-              },
-              respaldo: respaldo(
-                "ev-fc1",
-                "h-cfg",
-                "ref-c-igualdad",
-                "ref-a-cfg",
-                "ref-v-cfg",
-              ),
-            },
+            recursoId: "C1",
+            uso: "cancha",
+            fecha: { anio: 2026, mes: 11, dia: 18 },
+            periodo: pSeleccion,
           },
         ],
+        objetivosAfectados: [{ tipo: "seleccion" }],
+      })],
       };
       const res = evaluarDisponibilidadCancha(entrada, paquete);
       assert.deepEqual(res, {
@@ -1744,6 +2034,9 @@ describe("Evaluador Interno de Disponibilidad de Cancha — Dominio", () => {
     it("Scenario: R2 D1 — Faltante demostrado ajeno", () => {
       // Mismo comportamiento probado en R2 C1
       const { entrada, paquete } = prepararC2Independiente(["u2"]);
+      const versionAjena = { fuenteId: "fuente-ajena", revision: "r1" };
+      paquete.baseSintetica.corte.versiones.push(versionAjena);
+      paquete.coherencia.revisiones = [...paquete.coherencia.revisiones, versionAjena];
       const proc = paquete.baseSintetica.hechos[0].procedencia;
       paquete.baseSintetica.hechos.push({
         hechoId: "h-ef-c1",
@@ -1803,35 +2096,19 @@ describe("Evaluador Interno de Disponibilidad de Cancha — Dominio", () => {
       });
       (paquete.ocupaciones.contenido.cobertura as any)["tiempo-operativo"] = {
         estado: "parcial",
-        faltantes: [
+        faltantes: [crearFaltanteAcotado(paquete, {
+        faltanteId: "f-aj",
+        clase: "tiempo-operativo",
+        afectados: [
           {
-            faltanteId: "f-aj",
-            clase: "tiempo-operativo",
-            delimitacion: {
-              estado: "acotada",
-              limite: {
-                faltanteId: "f-aj",
-                clase: "tiempo-operativo",
-                afectados: [
-                  {
-                    recursoId: "C2",
-                    uso: "cancha",
-                    fecha: { anio: 2026, mes: 11, dia: 18 },
-                    periodo: pDiaCompleto,
-                  },
-                ],
-                objetivosAfectados: [{ tipo: "hecho", id: "h-ext" }],
-              },
-              respaldo: respaldo(
-                "ev-f",
-                "h-cfg",
-                "ref-c-igualdad",
-                "ref-a-cfg",
-                "ref-v-cfg",
-              ),
-            },
+            recursoId: "C2",
+            uso: "cancha",
+            fecha: { anio: 2026, mes: 11, dia: 18 },
+            periodo: pDiaCompleto,
           },
         ],
+        objetivosAfectados: [{ tipo: "fuente", id: "fuente-ajena" }],
+      })],
       };
       const res = evaluarDisponibilidadCancha(entrada, paquete);
       assert.deepEqual(res, {
@@ -1904,35 +2181,19 @@ describe("Evaluador Interno de Disponibilidad de Cancha — Dominio", () => {
       // Faltante cuyos objetivos afectan a la fuente o hecho del impedimento
       (paquete.ocupaciones.contenido.cobertura as any)["tiempo-operativo"] = {
         estado: "parcial",
-        faltantes: [
+        faltantes: [crearFaltanteAcotado(paquete, {
+        faltanteId: "f-toca-fund",
+        clase: "tiempo-operativo",
+        afectados: [
           {
-            faltanteId: "f-toca-fund",
-            clase: "tiempo-operativo",
-            delimitacion: {
-              estado: "acotada",
-              limite: {
-                faltanteId: "f-toca-fund",
-                clase: "tiempo-operativo",
-                afectados: [
-                  {
-                    recursoId: "C99",
-                    uso: "cancha",
-                    fecha: { anio: 2026, mes: 11, dia: 18 },
-                    periodo: pDiaCompleto,
-                  },
-                ],
-                objetivosAfectados: [{ tipo: "hecho", id: "h-ef-c1" }],
-              },
-              respaldo: respaldo(
-                "ev-f",
-                "h-cfg",
-                "ref-c-igualdad",
-                "ref-a-cfg",
-                "ref-v-cfg",
-              ),
-            },
+            recursoId: "C99",
+            uso: "cancha",
+            fecha: { anio: 2026, mes: 11, dia: 18 },
+            periodo: pDiaCompleto,
           },
         ],
+        objetivosAfectados: [{ tipo: "hecho", id: "h-ef-c1" }],
+      })],
       };
       const res = evaluarDisponibilidadCancha(entrada, paquete);
       assert.deepEqual(res, {
@@ -3269,35 +3530,19 @@ describe("Evaluador Interno de Disponibilidad de Cancha — Dominio", () => {
         // Faltante en C2 con independencia acreditada
         (paquete.ocupaciones.contenido.cobertura as any)["tiempo-operativo"] = {
           estado: "parcial",
-          faltantes: [
+          faltantes: [crearFaltanteAcotado(paquete, {
+          faltanteId: "f-c2-indep",
+          clase: "tiempo-operativo",
+          afectados: [
             {
-              faltanteId: "f-c2-indep",
-              clase: "tiempo-operativo",
-              delimitacion: {
-                estado: "acotada",
-                limite: {
-                  faltanteId: "f-c2-indep",
-                  clase: "tiempo-operativo",
-                  afectados: [
-                    {
-                      recursoId: "C2",
-                      uso: "cancha",
-                      fecha: { anio: 2026, mes: 11, dia: 18 },
-                      periodo: pDiaCompleto,
-                    },
-                  ],
-                  objetivosAfectados: [{ tipo: "hecho", id: "h-ef-c2" }],
-                },
-                respaldo: respaldo(
-                  "ev-fc2-indep",
-                  "h-cfg",
-                  "ref-c-igualdad",
-                  "ref-a-cfg",
-                  "ref-v-cfg",
-                ),
-              },
+              recursoId: "C2",
+              uso: "cancha",
+              fecha: { anio: 2026, mes: 11, dia: 18 },
+              periodo: pDiaCompleto,
             },
           ],
+          objetivosAfectados: [{ tipo: "hecho", id: "h-ef-c2" }],
+        })],
         };
         const res = evaluarDisponibilidadCancha(entrada, paquete);
         assert.deepEqual(res, {
