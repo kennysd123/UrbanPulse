@@ -108,7 +108,7 @@ Ubicado bajo `backend/src/disponibilidad/`:
   - `evaluar-disponibilidad-cancha.ts`: Función pura y determinista `evaluarDisponibilidadCancha` sin I/O, sin estado mutable y sin dependencias externas, implementando la precedencia de evaluación D5 (pasos 1 a 13).
 - **Aplicación** (`aplicacion/`):
   - `puerto-evidencias-disponibilidad-cancha.ts`: Puerto compuesto `PuertoEvidenciasDisponibilidadCancha` mediante el que el caso de uso adquiere una sola vez el paquete de evidencias. El evaluador comprueba la coherencia con las evidencias y el manifiesto de corte suministrados. Este alcance sintético carece de integración operativa y no acredita una transacción atómica de base de datos ni garantiza un snapshot concurrente.
-  - `consultar-disponibilidad-cancha.ts`: Caso de uso `consultarDisponibilidadCancha` que ejecuta validación de entrada, una sola adquisición mediante el puerto, validación estructural exhaustiva de la respuesta runtime, preparación temporal y delegación al evaluador de Dominio, traduciendo fallos a `FalloTecnico` tipado.
+  - `consultar-disponibilidad-cancha.ts`: El caso de uso `consultarDisponibilidadCancha` valida la entrada y realiza una sola adquisición mediante el puerto. Aplica guardas estructurales a la respuesta antes de preparar los períodos y delegar en Dominio. Las pruebas verifican `FalloTecnico` para las variantes de estructura inválida cubiertas y distinguen esos fallos de la evidencia legible insuficiente o contradictoria.
 
 ### Pruebas
 
