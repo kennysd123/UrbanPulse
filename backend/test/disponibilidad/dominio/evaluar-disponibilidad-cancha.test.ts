@@ -1031,6 +1031,101 @@ describe("Aceptación R4 — B1.7", () => {
   });
 });
 
+describe("B1.4 — criterio de incompatibilidad del efecto", () => {
+  const impedido = { tipo: "impedido", motivo: "uso-incompatible" };
+  const insuficiente = { tipo: "no-determinable", motivos: ["cobertura-de-ocupaciones-insuficiente"] };
+
+  for (const [caso, usarIgualdad, segundoValido, invertir, esperado] of [
+    ["criterio correcto", false, false, false, impedido],
+    ["criterio de igualdad aislado", true, false, false, insuficiente],
+    ["segundo efecto acreditado, orden directo", true, true, false, impedido],
+    ["segundo efecto acreditado, orden inverso", true, true, true, impedido],
+  ] as const) {
+    it("B1.4 REM03: " + caso, () => {
+      const { entrada, paquete } = crearPaqueteBase();
+      agregarEfectoSeleccionado(paquete);
+      const respaldo = paquete.ocupaciones.contenido.efectos.at(-1).respaldo;
+      assert.equal(respaldo.criterioRef, "ref-c-cruce");
+      if (usarIgualdad) {
+        const criterio = paquete.referencias.find((r: { ref: string }) => r.ref === "ref-c-igualdad");
+        assert.equal(criterio.clase, "criterio");
+        assert.equal(criterio.regla, "igualdad-con-testigo");
+        respaldo.criterioRef = criterio.ref;
+      }
+      if (segundoValido) agregarEfectoSeleccionado(paquete, "alternativo");
+      if (invertir) paquete.ocupaciones.contenido.efectos.reverse();
+      assert.deepEqual(evaluarDisponibilidadCancha(entrada, paquete), esperado);
+    });
+  }
+});
+
+describe("Remediación 03 H1 — concordancia del efecto y su fundamento", () => {
+  function preparar() {
+    const { entrada, paquete } = crearPaqueteBase();
+    agregarEfectoSeleccionado(paquete);
+    return {
+      entrada,
+      paquete,
+      hecho: paquete.baseSintetica.hechos.at(-1),
+      referencia: paquete.referencias.at(-1),
+    };
+  }
+
+  const casos = [
+    ["recurso del hecho discordante", ({ hecho }) => {
+      hecho.datos.recursoAfectadoId = "C2";
+    }, "evidencia-contradictoria"],
+    ["período del hecho discordante", ({ hecho }) => {
+      hecho.datos.periodo = prep(extremo(9, 15), extremo(10, 30));
+    }, "evidencia-contradictoria"],
+    ["recurso del fundamento discordante", ({ referencia }) => {
+      referencia.ambito = { ...referencia.ambito, recursoId: "C2" };
+    }, "evidencia-contradictoria"],
+    ["período insuficiente del fundamento", ({ referencia }) => {
+      referencia.ambito = {
+        ...referencia.ambito, periodo: prep(extremo(9, 15), extremo(10, 30)),
+      };
+    }, "cobertura-de-ocupaciones-insuficiente"],
+    ["revisión del fundamento fuera de corte", ({ referencia }) => {
+      referencia.procedencia = { ...referencia.procedencia, revision: "r-fuera" };
+    }, "vision-no-coherente"],
+    ["fuente del fundamento fuera de corte", ({ referencia }) => {
+      referencia.procedencia = { ...referencia.procedencia, fuenteId: "fuera-de-corte" };
+    }, "vision-no-coherente"],
+  ] satisfies readonly (readonly [
+    string, (fixture: ReturnType<typeof preparar>) => void, string,
+  ])[];
+
+  for (const [caso, mutar, motivo] of casos) {
+    it("Remediación 03 H1: " + caso, () => {
+      const fixture = preparar();
+      mutar(fixture);
+      assert.deepEqual(evaluarDisponibilidadCancha(fixture.entrada, fixture.paquete), {
+        tipo: "no-determinable", motivos: [motivo],
+      });
+    });
+  }
+
+  it("Remediación 03 H1: efecto y fundamento concordantes", () => {
+    const { entrada, paquete } = preparar();
+    assert.deepEqual(evaluarDisponibilidadCancha(entrada, paquete), {
+      tipo: "impedido", motivo: "uso-incompatible",
+    });
+  });
+
+  for (const [orden, invertir] of [["directo", false], ["inverso", true]] as const) {
+    it("Remediación 03 H1: contradicción antes de impedimento válido, orden " + orden, () => {
+      const { entrada, paquete, hecho } = preparar();
+      hecho.datos.recursoAfectadoId = "C2";
+      agregarEfectoSeleccionado(paquete, "alternativo");
+      if (invertir) paquete.ocupaciones.contenido.efectos.reverse();
+      assert.deepEqual(evaluarDisponibilidadCancha(entrada, paquete), {
+        tipo: "no-determinable", motivos: ["evidencia-contradictoria"],
+      });
+    });
+  }
+});
+
 describe("Remediación R4 — Dominio", () => {
 
   const compatible = { tipo: "compatible-segun-evidencia", recursoId: "C1", bloqueId: "B1" };

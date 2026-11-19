@@ -117,6 +117,106 @@ describe("Aceptación R4 — D5", () => {
   }
 });
 
+describe("Remediación 03 H2 — frontera estructural del paquete", () => {
+  type Campo = "recurso" | "configuracion" | "espacial" | "ocupaciones" | "coherencia";
+  const invalido = { tipo: "fallo-tecnico", causa: "contrato-de-evidencia-invalido" };
+
+  function preparar() {
+    const { entrada, paquete } = prepararFaltanteAcreditado();
+    const recibido = desconvertirPeriodos(paquete);
+    const consultar = () => consultarDisponibilidadCancha(entrada, {
+      async obtener() { return { tipo: "obtenida", paquete: recibido }; },
+    });
+    return { recibido, consultar };
+  }
+
+  function observarPreparacion(recibido: PaqueteEvidencias<EntradaPeriodo>) {
+    const periodo = recibido.referencias[0].ambito.periodo;
+    const inicio = periodo.inicio;
+    let accesos = 0;
+    Object.defineProperty(periodo, "inicio", {
+      get() { accesos++; return inicio; },
+    });
+    return () => accesos;
+  }
+
+  function reemplazar(
+    recibido: PaqueteEvidencias<EntradaPeriodo>, campo: Campo, variante: unknown,
+  ) {
+    Object.assign(recibido, { [campo]: variante });
+  }
+
+  const negativos: readonly (readonly [string, Campo, unknown])[] = [
+    ["recurso desconocido sin causa", "recurso", { estado: "desconocida" }],
+    ["configuración desconocida sin causa", "configuracion", { estado: "desconocida" }],
+    ["espacial desconocida sin causa", "espacial", { estado: "desconocida" }],
+    ["ocupaciones desconocidas sin causa", "ocupaciones", { estado: "desconocida" }],
+    ["recurso contradictorio sin referencias", "recurso", { estado: "contradictoria" }],
+    ["configuración contradictoria con referencias vacías", "configuracion", {
+      estado: "contradictoria", referencias: [],
+    }],
+    ["espacial contradictoria con referencia de tipo inválido", "espacial", {
+      estado: "contradictoria", referencias: [3],
+    }],
+    ["coherencia acreditada con revisiones vacías", "coherencia", {
+      estado: "acreditada", visionId: "vis-1", mecanismoRef: "ref-mec",
+      respaldoRef: "ref-coh", revisiones: [],
+    }],
+    ["coherencia no acreditada sin causa", "coherencia", { estado: "no-acreditada" }],
+  ];
+
+  for (const [caso, campo, variante] of negativos) {
+    it("Remediación 03 H2: " + caso, async () => {
+      const { recibido, consultar } = preparar();
+      reemplazar(recibido, campo, variante);
+      const preparaciones = observarPreparacion(recibido);
+      assert.deepEqual({ resultado: await consultar(), preparaciones: preparaciones() }, {
+        resultado: invalido, preparaciones: 0,
+      });
+    });
+  }
+
+  for (const campo of ["ocupaciones", "recurso"] as const) {
+    it("Remediación 03 H2: " + campo + " conocida sin respaldo", async () => {
+      const { recibido, consultar } = preparar();
+      Reflect.deleteProperty(recibido[campo], "respaldo");
+      const preparaciones = observarPreparacion(recibido);
+      assert.deepEqual({ resultado: await consultar(), preparaciones: preparaciones() }, {
+        resultado: invalido, preparaciones: 0,
+      });
+    });
+  }
+
+  it("Remediación 03 H2: una clave adicional no participa en la preparación", async () => {
+    const { recibido, consultar } = preparar();
+    assert.equal(recibido.ocupaciones.estado, "conocida");
+    Object.assign(recibido.ocupaciones.contenido.cobertura, { auxiliar: null });
+    assert.deepEqual(await consultar(), { tipo: "impedido", motivo: "uso-incompatible" });
+  });
+
+  const legibles: readonly (readonly [Campo, unknown, string])[] = [
+    ["recurso", { estado: "desconocida", causa: "ausente" }, "recurso-sin-acreditar"],
+    ["configuracion", { estado: "desconocida", causa: "ausente" }, "configuracion-desconocida"],
+    ["espacial", { estado: "desconocida", causa: "sin-acreditacion" }, "evidencia-espacial-insuficiente"],
+    ["ocupaciones", { estado: "desconocida", causa: "no-inicializada" }, "cobertura-de-ocupaciones-insuficiente"],
+    ["ocupaciones", { estado: "contradictoria", referencias: ["ref-i-remediacion"] }, "evidencia-contradictoria"],
+    ["coherencia", { estado: "no-acreditada", causa: "cambio-detectado" }, "vision-no-coherente"],
+  ];
+
+  for (const [campo, variante, motivo] of legibles) {
+    it("Remediación 03 H2: variante legible de " + campo + " conserva " + motivo, async () => {
+      const { recibido, consultar } = preparar();
+      reemplazar(recibido, campo, variante);
+      assert.deepEqual(await consultar(), { tipo: "no-determinable", motivos: [motivo] });
+    });
+  }
+
+  it("Remediación 03 H2: paquete conocido y coherencia acreditada conservan el impedimento", async () => {
+    const { consultar } = preparar();
+    assert.deepEqual(await consultar(), { tipo: "impedido", motivo: "uso-incompatible" });
+  });
+});
+
 describe("Remediación R4 — Aplicación", () => {
 
   const falloEstructural = { tipo: "fallo-tecnico", causa: "contrato-de-evidencia-invalido" };

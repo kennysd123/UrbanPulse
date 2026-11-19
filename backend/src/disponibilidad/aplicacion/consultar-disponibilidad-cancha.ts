@@ -72,6 +72,25 @@ function esRespaldoEstructuralmenteValido(val: unknown): val is Respaldo {
   );
 }
 
+function validarVarianteEvidencia(val: unknown): val is Record<string, unknown> {
+  if (!esObjeto(val)) return false;
+  switch (val.estado) {
+    case "conocida":
+      return esRespaldoEstructuralmenteValido(val.respaldo);
+    case "desconocida":
+      return val.causa === "ausente" ||
+        val.causa === "no-inicializada" ||
+        val.causa === "sin-acreditacion" ||
+        val.causa === "vigencia-no-acreditada";
+    case "contradictoria":
+      return esArregloDeStrings(val.referencias) &&
+        val.referencias.length > 0 &&
+        val.referencias.every(esStringNoVacio);
+    default:
+      return false;
+  }
+}
+
 function validarProcedencia(val: unknown): boolean {
   if (!esObjeto(val)) return false;
   return (
@@ -394,18 +413,8 @@ function validarEstructuraPaquete(
   }
 
   // recurso
-  if (!esObjeto(paquete.recurso)) return false;
-  if (
-    paquete.recurso.estado !== "conocida" &&
-    paquete.recurso.estado !== "desconocida" &&
-    paquete.recurso.estado !== "contradictoria"
-  ) {
-    return false;
-  }
+  if (!validarVarianteEvidencia(paquete.recurso)) return false;
   if (paquete.recurso.estado === "conocida") {
-    if (!esRespaldoEstructuralmenteValido(paquete.recurso.respaldo)) {
-      return false;
-    }
     const rCont = paquete.recurso.contenido;
     if (
       !esObjeto(rCont) ||
@@ -418,18 +427,8 @@ function validarEstructuraPaquete(
   }
 
   // configuracion
-  if (!esObjeto(paquete.configuracion)) return false;
-  if (
-    paquete.configuracion.estado !== "conocida" &&
-    paquete.configuracion.estado !== "desconocida" &&
-    paquete.configuracion.estado !== "contradictoria"
-  ) {
-    return false;
-  }
+  if (!validarVarianteEvidencia(paquete.configuracion)) return false;
   if (paquete.configuracion.estado === "conocida") {
-    if (!esRespaldoEstructuralmenteValido(paquete.configuracion.respaldo)) {
-      return false;
-    }
     const cfgCont = paquete.configuracion.contenido;
     if (
       !esObjeto(cfgCont) ||
@@ -457,18 +456,8 @@ function validarEstructuraPaquete(
   }
 
   // espacial
-  if (!esObjeto(paquete.espacial)) return false;
-  if (
-    paquete.espacial.estado !== "conocida" &&
-    paquete.espacial.estado !== "desconocida" &&
-    paquete.espacial.estado !== "contradictoria"
-  ) {
-    return false;
-  }
+  if (!validarVarianteEvidencia(paquete.espacial)) return false;
   if (paquete.espacial.estado === "conocida") {
-    if (!esRespaldoEstructuralmenteValido(paquete.espacial.respaldo)) {
-      return false;
-    }
     const espCont = paquete.espacial.contenido;
     if (
       !esObjeto(espCont) ||
@@ -498,14 +487,7 @@ function validarEstructuraPaquete(
   }
 
   // ocupaciones
-  if (!esObjeto(paquete.ocupaciones)) return false;
-  if (
-    paquete.ocupaciones.estado !== "conocida" &&
-    paquete.ocupaciones.estado !== "desconocida" &&
-    paquete.ocupaciones.estado !== "contradictoria"
-  ) {
-    return false;
-  }
+  if (!validarVarianteEvidencia(paquete.ocupaciones)) return false;
   if (paquete.ocupaciones.estado === "conocida") {
     const ocuCont = paquete.ocupaciones.contenido;
     if (
@@ -530,9 +512,8 @@ function validarEstructuraPaquete(
       }
     }
     for (const ef of ocuCont.efectos) {
-      if (!esObjeto(ef)) return false;
+      if (!validarVarianteEvidencia(ef)) return false;
       if (ef.estado === "conocida") {
-        if (!esRespaldoEstructuralmenteValido(ef.respaldo)) return false;
         const c = ef.contenido;
         if (
           !esObjeto(c) ||
@@ -544,21 +525,6 @@ function validarEstructuraPaquete(
         ) {
           return false;
         }
-      } else if (ef.estado === "desconocida") {
-        if (
-          ef.causa !== "ausente" &&
-          ef.causa !== "no-inicializada" &&
-          ef.causa !== "sin-acreditacion" &&
-          ef.causa !== "vigencia-no-acreditada"
-        ) return false;
-      } else if (ef.estado === "contradictoria") {
-        if (
-          !esArregloDeStrings(ef.referencias) ||
-          ef.referencias.length === 0 ||
-          !ef.referencias.every(esStringNoVacio)
-        ) return false;
-      } else {
-        return false;
       }
     }
   }
@@ -576,7 +542,8 @@ function validarEstructuraPaquete(
       !esStringNoVacio(paquete.coherencia.visionId) ||
       !esStringNoVacio(paquete.coherencia.mecanismoRef) ||
       !esStringNoVacio(paquete.coherencia.respaldoRef) ||
-      !Array.isArray(paquete.coherencia.revisiones)
+      !Array.isArray(paquete.coherencia.revisiones) ||
+      paquete.coherencia.revisiones.length === 0
     ) {
       return false;
     }
@@ -589,6 +556,12 @@ function validarEstructuraPaquete(
         return false;
       }
     }
+  } else if (
+    paquete.coherencia.causa !== "cambio-detectado" &&
+    paquete.coherencia.causa !== "revisiones-incompatibles" &&
+    paquete.coherencia.causa !== "cobertura-de-revisiones-insuficiente"
+  ) {
+    return false;
   }
 
   return true;
@@ -763,7 +736,8 @@ function prepararPaquete(
   if (paquete.ocupaciones.estado === "conocida") {
     const ocuCont = paquete.ocupaciones.contenido;
     const cobPreparada: Record<string, unknown> = {};
-    for (const [k, v] of Object.entries(ocuCont.cobertura)) {
+    for (const k of CLASES_EFECTO_VALIDAS) {
+      const v = ocuCont.cobertura[k];
       if (v.estado === "parcial") {
         cobPreparada[k] = {
           ...v,

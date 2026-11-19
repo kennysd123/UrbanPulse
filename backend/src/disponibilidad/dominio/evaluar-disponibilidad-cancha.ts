@@ -1413,6 +1413,7 @@ export function evaluarDisponibilidadCancha(
         efectoEvidencia.respaldo,
         "efecto",
         ef.periodo.periodo,
+        "cruce-mismo-uso",
       );
       if (!vEf.valido) {
         if (vEf.motivo === "contradictorio") hayContradiccionPertinente = true;
@@ -1428,9 +1429,45 @@ export function evaluarDisponibilidadCancha(
         fundIncomp.efectoId !== ef.efectoId ||
         fundIncomp.hechoId !== vEf.hecho.hechoId ||
         vEf.hecho.datos.clase !== "efecto" ||
-        vEf.hecho.datos.efectoId !== ef.efectoId
+        vEf.hecho.datos.efectoId !== ef.efectoId ||
+        vEf.hecho.datos.claseEfecto !== ef.clase ||
+        vEf.hecho.datos.recursoAfectadoId !== ef.recursoAfectadoId ||
+        vEf.hecho.ambito.recursoId !== ef.recursoAfectadoId ||
+        vEf.hecho.ambito.uso !== "cancha" ||
+        !mismoRecursoUso(fundIncomp.ambito, vEf.hecho.ambito)
       ) {
         hayContradiccionPertinente = true;
+        continue;
+      }
+
+      const periodoEfecto = ef.periodo.periodo;
+      const periodoTestigo = vEf.hecho.datos.periodo;
+      if (!esPeriodoValido(periodoTestigo)) {
+        hayInsuficienciaOcupaciones = true;
+        continue;
+      }
+      if (
+        !extremoIgual(periodoEfecto.inicio, periodoTestigo.periodo.inicio) ||
+        !extremoIgual(periodoEfecto.fin, periodoTestigo.periodo.fin)
+      ) {
+        hayContradiccionPertinente = true;
+        continue;
+      }
+
+      const motivoProcedencia = verificarProcedencia(fundIncomp.procedencia);
+      if (motivoProcedencia === "vision-no-coherente") {
+        hayVisionIncoherente = true;
+        continue;
+      }
+      if (
+        motivoProcedencia === "contradictorio" ||
+        fundIncomp.procedencia.fuenteId !== vEf.hecho.procedencia.fuenteId
+      ) {
+        hayContradiccionPertinente = true;
+        continue;
+      }
+      if (!ambitoCubre(fundIncomp.ambito, periodoEfecto)) {
+        hayInsuficienciaOcupaciones = true;
         continue;
       }
 
