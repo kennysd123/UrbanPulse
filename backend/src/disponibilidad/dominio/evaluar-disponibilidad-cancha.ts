@@ -651,6 +651,75 @@ export function evaluarDisponibilidadCancha(
     return primerMotivo(motivos);
   }
 
+  function* respaldosTipados(): Iterable<Respaldo> {
+    const { recurso, configuracion, espacial, ocupaciones } = paquete;
+    for (const evidencia of [recurso, configuracion, espacial, ocupaciones]) {
+      if (evidencia.estado === "conocida") yield evidencia.respaldo;
+    }
+
+    const faltantes: Faltante<PeriodoPreparado>[] = [];
+    if (configuracion.estado === "conocida" && configuracion.contenido.cobertura.estado === "parcial") {
+      faltantes.push(...configuracion.contenido.cobertura.faltantes);
+    }
+    if (espacial.estado === "conocida") {
+      for (const relacion of espacial.contenido.relaciones) yield relacion.respaldo;
+      const cobertura = espacial.contenido.coberturaRelaciones;
+      if (cobertura.estado === "parcial") faltantes.push(...cobertura.relacionesPendientes);
+    }
+    if (ocupaciones.estado === "conocida") {
+      for (const efecto of ocupaciones.contenido.efectos) {
+        if (efecto.estado === "conocida") yield efecto.respaldo;
+      }
+      for (const cobertura of Object.values(ocupaciones.contenido.cobertura)) {
+        if (cobertura.estado === "completa" || cobertura.estado === "no-aplicable") {
+          yield cobertura.respaldo;
+        } else if (cobertura.estado === "parcial") {
+          faltantes.push(...cobertura.faltantes);
+        }
+      }
+    }
+    for (const faltante of faltantes) {
+      if (faltante.delimitacion.estado === "acotada") yield faltante.delimitacion.respaldo;
+    }
+  }
+
+  function hayColisionDeEvidencia(inventarioId: string, seleccionado: Respaldo): boolean {
+    const pertinentes = [seleccionado];
+    for (const respaldo of respaldosTipados()) {
+      if (respaldo.hechoId === inventarioId) pertinentes.push(respaldo);
+    }
+    for (const referencia of paquete.referencias) {
+      if (
+        referencia.clase === "cobertura" &&
+        referencia.respaldoInventario &&
+        (referencia.inventarioId === inventarioId ||
+          referencia.respaldoInventario.hechoId === inventarioId)
+      ) {
+        pertinentes.push(referencia.respaldoInventario);
+      }
+    }
+
+    // El primer valor sirve solo para comparar. Un conflicto invalida el
+    // conjunto y la selección del respaldo explícito permanece intacta.
+    const porIdentidad = new Map<string, Respaldo>();
+    for (const respaldo of pertinentes) {
+      const anterior = porIdentidad.get(respaldo.evidenciaId);
+      if (!anterior) {
+        porIdentidad.set(respaldo.evidenciaId, respaldo);
+        continue;
+      }
+      if (
+        anterior.hechoId !== respaldo.hechoId ||
+        anterior.fuenteId !== respaldo.fuenteId ||
+        anterior.revision !== respaldo.revision ||
+        anterior.criterioRef !== respaldo.criterioRef ||
+        anterior.acreditacionRef !== respaldo.acreditacionRef ||
+        anterior.vigenciaRef !== respaldo.vigenciaRef
+      ) return true;
+    }
+    return false;
+  }
+
   // Función B3 para verificar inventario y cobertura
   function verificarInventarioCobertura(
     consultaEsperada: ClaseConsulta,
@@ -665,7 +734,10 @@ export function evaluarDisponibilidadCancha(
       return { valido: false, motivo: "insuficiente" };
     }
 
-    if (respaldoInventario.hechoId !== inventarioId) {
+    if (
+      respaldoInventario.hechoId !== inventarioId ||
+      hayColisionDeEvidencia(inventarioId, respaldoInventario)
+    ) {
       return { valido: false, motivo: "contradictorio" };
     }
 
@@ -1353,7 +1425,10 @@ export function evaluarDisponibilidadCancha(
       if (
         !fundIncomp ||
         fundIncomp.clase !== "incompatibilidad" ||
-        fundIncomp.efectoId !== ef.efectoId
+        fundIncomp.efectoId !== ef.efectoId ||
+        fundIncomp.hechoId !== vEf.hecho.hechoId ||
+        vEf.hecho.datos.clase !== "efecto" ||
+        vEf.hecho.datos.efectoId !== ef.efectoId
       ) {
         hayContradiccionPertinente = true;
         continue;

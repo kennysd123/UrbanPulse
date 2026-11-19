@@ -38,6 +38,85 @@ function desconvertirPeriodos(paquete: any): PaqueteEvidencias<EntradaPeriodo> {
 }
 
 
+
+describe("Aceptación R4 — D5", () => {
+  function consultar(entrada: EntradaEvaluacionCancha, recibido: PaqueteEvidencias<EntradaPeriodo>) {
+    return consultarDisponibilidadCancha(entrada, {
+      async obtener() { return { tipo: "obtenida", paquete: recibido }; },
+    });
+  }
+
+  it("Aceptación D5: con ambos discriminantes válidos el impedimento es concluyente", async () => {
+    const { entrada, paquete } = prepararFaltanteAcreditado();
+    assert.deepEqual(await consultar(entrada, desconvertirPeriodos(paquete)), {
+      tipo: "impedido", motivo: "uso-incompatible",
+    });
+  });
+
+  for (const [campo, valor] of [
+    ["relacion", "independencia-no-prevista"],
+    ["relacion", false],
+    ["estado", "estado-no-previsto"],
+    ["estado", 42],
+  ] as const) {
+    it(`Aceptación D5: ${campo} ilegible (${typeof valor}) falla antes de preparar`, async () => {
+      const { entrada, paquete } = prepararFaltanteAcreditado();
+      const efectoSeleccionado = paquete.ocupaciones.contenido.efectos.at(-1);
+      if (campo === "relacion") {
+        paquete.espacial.contenido.relaciones[0].relacion = valor;
+      } else {
+        efectoSeleccionado.estado = valor;
+      }
+      const recibido = desconvertirPeriodos(paquete);
+      const periodo = recibido.referencias[0].ambito.periodo;
+      const inicio = periodo.inicio;
+      let preparaciones = 0;
+      Object.defineProperty(periodo, "inicio", {
+        get() { preparaciones++; return inicio; },
+      });
+      const resultado = await consultar(entrada, recibido);
+      assert.deepEqual({ resultado, preparaciones }, {
+        resultado: { tipo: "fallo-tecnico", causa: "contrato-de-evidencia-invalido" },
+        preparaciones: 0,
+      });
+    });
+  }
+
+  it("Aceptación D5: un efecto desconocido según el contrato conserva la insuficiencia", async () => {
+    const { entrada, paquete } = prepararFaltanteAcreditado();
+    paquete.ocupaciones.contenido.efectos.splice(-1, 1, { estado: "desconocida", causa: "ausente" });
+    assert.deepEqual(await consultar(entrada, desconvertirPeriodos(paquete)), {
+      tipo: "no-determinable", motivos: ["cobertura-de-ocupaciones-insuficiente"],
+    });
+  });
+
+  it("Aceptación D5: un efecto contradictorio legible llega a Dominio", async () => {
+    const { entrada, paquete } = prepararFaltanteAcreditado();
+    paquete.ocupaciones.contenido.efectos.splice(-1, 1, {
+      estado: "contradictoria", referencias: ["ref-i-remediacion"],
+    });
+    assert.deepEqual(await consultar(entrada, desconvertirPeriodos(paquete)), {
+      tipo: "no-determinable", motivos: ["evidencia-contradictoria"],
+    });
+  });
+
+  for (const [caso, efecto] of [
+    ["desconocido sin causa", { estado: "desconocida" }],
+    ["desconocido con causa ajena al contrato", { estado: "desconocida", causa: "otra" }],
+    ["contradictorio sin referencias", { estado: "contradictoria" }],
+    ["contradictorio con referencias vacías", { estado: "contradictoria", referencias: [] }],
+    ["contradictorio con referencia ilegible", { estado: "contradictoria", referencias: [3] }],
+  ] as const) {
+    it(`Aceptación D5: el efecto ${caso} no satisface su variante`, async () => {
+      const { entrada, paquete } = prepararFaltanteAcreditado();
+      paquete.ocupaciones.contenido.efectos.splice(-1, 1, efecto);
+      assert.deepEqual(await consultar(entrada, desconvertirPeriodos(paquete)), {
+        tipo: "fallo-tecnico", causa: "contrato-de-evidencia-invalido",
+      });
+    });
+  }
+});
+
 describe("Remediación R4 — Aplicación", () => {
 
   const falloEstructural = { tipo: "fallo-tecnico", causa: "contrato-de-evidencia-invalido" };

@@ -488,6 +488,8 @@ function validarEstructuraPaquete(
       if (
         !esStringNoVacio(rel.otroRecursoId) ||
         !esStringNoVacio(rel.alcanceRef) ||
+        (rel.relacion !== "independencia-acreditada" &&
+          rel.relacion !== "interferencia-acreditada") ||
         !esRespaldoEstructuralmenteValido(rel.respaldo)
       ) {
         return false;
@@ -542,6 +544,21 @@ function validarEstructuraPaquete(
         ) {
           return false;
         }
+      } else if (ef.estado === "desconocida") {
+        if (
+          ef.causa !== "ausente" &&
+          ef.causa !== "no-inicializada" &&
+          ef.causa !== "sin-acreditacion" &&
+          ef.causa !== "vigencia-no-acreditada"
+        ) return false;
+      } else if (ef.estado === "contradictoria") {
+        if (
+          !esArregloDeStrings(ef.referencias) ||
+          ef.referencias.length === 0 ||
+          !ef.referencias.every(esStringNoVacio)
+        ) return false;
+      } else {
+        return false;
       }
     }
   }

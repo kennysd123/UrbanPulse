@@ -897,11 +897,14 @@ export function prepararC2Independiente(unidadesC2: string[] = ["u2"]) {
 
 
 // Regresiones del cotejo posterior al commit R4.
-function agregarEfectoSeleccionado(paquete: ReturnType<typeof crearPaqueteBase>["paquete"]) {
+function agregarEfectoSeleccionado(
+  paquete: ReturnType<typeof crearPaqueteBase>["paquete"],
+  sufijo = "remediacion",
+) {
   const ambito = paquete.baseSintetica.hechos[0].ambito;
   const procedencia = paquete.baseSintetica.hechos[0].procedencia;
-  const hechoId = "h-ef-remediacion";
-  const efectoId = "ef-remediacion";
+  const hechoId = `h-ef-${sufijo}`;
+  const efectoId = `ef-${sufijo}`;
   paquete.baseSintetica.hechos.push({
     hechoId, ambito, procedencia, emisorId: "emisor-1",
     vigencia: { estado: "vigente", periodo: pDiaCompleto },
@@ -911,16 +914,16 @@ function agregarEfectoSeleccionado(paquete: ReturnType<typeof crearPaqueteBase>[
     },
   });
   paquete.referencias.push(
-    { ref: "ref-a-remediacion", ambito, procedencia, clase: "acreditacion", hechoId, concesionId: "conc-ef" },
-    { ref: "ref-v-remediacion", ambito, procedencia, clase: "vigencia", hechoId },
-    { ref: "ref-i-remediacion", ambito, procedencia, clase: "incompatibilidad", hechoId, efectoId },
+    { ref: `ref-a-${sufijo}`, ambito, procedencia, clase: "acreditacion", hechoId, concesionId: "conc-ef" },
+    { ref: `ref-v-${sufijo}`, ambito, procedencia, clase: "vigencia", hechoId },
+    { ref: `ref-i-${sufijo}`, ambito, procedencia, clase: "incompatibilidad", hechoId, efectoId },
   );
   paquete.ocupaciones.contenido.efectos.push({
     estado: "conocida",
-    respaldo: respaldo("ev-remediacion", hechoId, "ref-c-cruce", "ref-a-remediacion", "ref-v-remediacion"),
+    respaldo: respaldo(`ev-${sufijo}`, hechoId, "ref-c-cruce", `ref-a-${sufijo}`, `ref-v-${sufijo}`),
     contenido: {
       efectoId, clase: "compromiso-confirmado", recursoAfectadoId: "C1",
-      periodo: pSeleccion, fundamentoIncompatibilidadRef: "ref-i-remediacion",
+      periodo: pSeleccion, fundamentoIncompatibilidadRef: `ref-i-${sufijo}`,
     },
   });
 }
@@ -985,6 +988,48 @@ function crearFaltanteAcotado(
     },
   };
 }
+
+
+describe("Aceptación R4 — B1.7", () => {
+  const impedido = { tipo: "impedido", motivo: "uso-incompatible" };
+  const contradiccion = { tipo: "no-determinable", motivos: ["evidencia-contradictoria"] };
+
+  it("Aceptación B1.7: la referencia identifica el efecto y su hecho", () => {
+    const { entrada, paquete } = crearPaqueteBase();
+    agregarEfectoSeleccionado(paquete);
+    assert.deepEqual(evaluarDisponibilidadCancha(entrada, paquete), impedido);
+  });
+
+  it("Aceptación B1.7: mismo efectoId con hechoId de otro hecho existente", () => {
+    const { entrada, paquete } = crearPaqueteBase();
+    agregarEfectoSeleccionado(paquete);
+    const referencia = paquete.referencias.find((ref: { ref: string }) =>
+      ref.ref === "ref-i-remediacion"
+    );
+    referencia.hechoId = "h-id";
+    assert.deepEqual(evaluarDisponibilidadCancha(entrada, paquete), contradiccion);
+  });
+
+  it("Aceptación B1.7: el hecho correcto debe identificar el mismo efecto", () => {
+    const { entrada, paquete } = crearPaqueteBase();
+    agregarEfectoSeleccionado(paquete);
+    paquete.baseSintetica.hechos.at(-1).datos.efectoId = "ef-distinto";
+    assert.deepEqual(evaluarDisponibilidadCancha(entrada, paquete), contradiccion);
+  });
+
+  it("Aceptación B1.7: el impedimento de otro efecto no oculta la contradicción", () => {
+    const { entrada, paquete } = crearPaqueteBase();
+    agregarEfectoSeleccionado(paquete);
+    agregarEfectoSeleccionado(paquete, "alternativo");
+    const referencia = paquete.referencias.find((ref: { ref: string }) =>
+      ref.ref === "ref-i-remediacion"
+    );
+    referencia.hechoId = "h-ef-alternativo";
+    assert.deepEqual(evaluarDisponibilidadCancha(entrada, paquete), contradiccion);
+    paquete.ocupaciones.contenido.efectos.reverse();
+    assert.deepEqual(evaluarDisponibilidadCancha(entrada, paquete), contradiccion);
+  });
+});
 
 describe("Remediación R4 — Dominio", () => {
 
@@ -2925,6 +2970,54 @@ describe("Evaluador Interno de Disponibilidad de Cancha — Dominio", () => {
 
       it("Conflicto de cobertura B — dos respaldos compatibles acreditan la ausencia", () => {
         const { seleccion, paquete } = prepararDosAfirmaciones();
+        assert.deepEqual(evaluarDisponibilidadCancha(seleccion, paquete), ausencia);
+      });
+
+
+      it("Aceptación B3.3: el respaldo idéntico puede repetirse en afirmaciones de ref distinto", () => {
+        const { seleccion, paquete, principal, adicional } = prepararDosAfirmaciones();
+        adicional.respaldoInventario = { ...principal.respaldoInventario };
+        assert.deepEqual(evaluarDisponibilidadCancha(seleccion, paquete), ausencia);
+      });
+
+      for (const invertir of [false, true]) {
+        it(`Aceptación B3.3: colisión de evidenciaId en orden ${invertir ? "inverso" : "directo"}`, () => {
+          const { seleccion, paquete, principal, adicional } = prepararDosAfirmaciones();
+          const criterio = paquete.referencias.find((ref: { ref: string }) =>
+            ref.ref === principal.respaldoInventario.criterioRef
+          );
+          const criterioRef = "ref-c-proy-alternativo";
+          paquete.referencias.push({ ...criterio, ref: criterioRef });
+          adicional.respaldoInventario = { ...principal.respaldoInventario, criterioRef };
+          if (invertir) paquete.referencias.reverse();
+          assert.deepEqual(evaluarDisponibilidadCancha(seleccion, paquete), contradiccion);
+        });
+      }
+
+      it("Aceptación B3.3: un respaldo tipado directo pertinente participa en la colisión", () => {
+        const { entrada, paquete } = crearPaqueteBase();
+        const principal = paquete.ocupaciones.contenido.cobertura["compromiso-confirmado"].respaldo;
+        const criterio = paquete.referencias.find((ref: { ref: string }) =>
+          ref.ref === principal.criterioRef
+        );
+        const criterioRef = "ref-c-proy-directo";
+        paquete.referencias.push({ ...criterio, ref: criterioRef });
+        paquete.ocupaciones.respaldo = { ...principal, criterioRef };
+        assert.deepEqual(evaluarDisponibilidadCancha(entrada, paquete), contradiccion);
+      });
+
+      it("Aceptación B3.3: un respaldo ajeno al inventario no entra en la comparación", () => {
+        const { seleccion, paquete, principal, adicional } = prepararDosAfirmaciones();
+        const otraCobertura = paquete.referencias.find((ref: { ref: string }) =>
+          ref.ref === "ref-del-rel"
+        );
+        Object.assign(adicional, otraCobertura, {
+          ref: "ref-cobertura-ajena",
+          respaldoInventario: {
+            ...otraCobertura.respaldoInventario,
+            evidenciaId: principal.respaldoInventario.evidenciaId,
+          },
+        });
         assert.deepEqual(evaluarDisponibilidadCancha(seleccion, paquete), ausencia);
       });
 
