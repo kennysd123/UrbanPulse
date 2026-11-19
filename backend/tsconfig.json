@@ -59,6 +59,12 @@
     "test/establecimientos/infraestructura/repositorios-establecimientos-sql.test.ts",
     "test/establecimientos/infraestructura/sembrador-datos-sinteticos.test.ts",
     "test/establecimientos/presentacion/controladores-establecimientos.test.ts",
-    "test/establecimientos/presentacion/correspondencia-openapi-establecimientos.test.ts"
+    "test/establecimientos/presentacion/correspondencia-openapi-establecimientos.test.ts",
+    "src/disponibilidad/dominio/contrato-evaluacion-cancha.ts",
+    "src/disponibilidad/dominio/evaluar-disponibilidad-cancha.ts",
+    "src/disponibilidad/aplicacion/puerto-evidencias-disponibilidad-cancha.ts",
+    "src/disponibilidad/aplicacion/consultar-disponibilidad-cancha.ts",
+    "test/disponibilidad/dominio/evaluar-disponibilidad-cancha.test.ts",
+    "test/disponibilidad/aplicacion/consultar-disponibilidad-cancha.test.ts"
   ]
 }

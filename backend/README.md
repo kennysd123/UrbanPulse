@@ -95,3 +95,29 @@ La validación rechaza controles y sustitutos aislados antes de aplicar NFC y re
 La función SQLite `urbanpulse_catalogo_servicio_contiene` valida todo el arreglo antes de buscar: JSON inválido, raíz distinta de arreglo o elementos no string propagan 503 `lectura_no_acreditada`. Listas vacías, repetidos y strings vacíos son legítimos. La corrupción detectada no se convierte en ausencia de coincidencias; no se auditan filas que la consulta no evalúa. El registro es perezoso e independiente por conexión y admite reintento tras fallo.
 
 El filtro se aplica antes de LIMIT/OFFSET, conserva orden BINARY, límite + 1, navegación y recursos por lotes solo para la página final. No añade esquema ni dependencias. El trabajo síncrono por fila y el parseo no acreditan rendimiento productivo. Node local verificado: 24.14.0; versión declarada: 24.22.3. PC-04, P04-05, PC-05 y PC-11 permanecen abiertos; RF13 pendiente y ADR-012 propuesta.
+
+## Evaluador Interno de Disponibilidad de Cancha G7-F9
+
+Implementación del evaluador interno sintético de disponibilidad de recursos deportivos (modalidad cancha) según las revisiones R1, R2, R3 y R4 del change `definir-evaluador-interno-disponibilidad-cancha`.
+
+### Arquitectura y módulos
+
+Ubicado bajo `backend/src/disponibilidad/`:
+- **Dominio** (`dominio/`):
+  - `contrato-evaluacion-cancha.ts`: Contratos de Dominio para entrada, paquete de evidencias sintéticas (concesiones, universos, hechos tipados, afirmaciones referenciadas, coberturas de inventario con respaldo explícito, evidencia espacial con `alcanceRef` y huellas disjuntas B4, visión coherente D4) y resultado puro según precedencia D5.
+  - `evaluar-disponibilidad-cancha.ts`: Función pura y determinista `evaluarDisponibilidadCancha` sin I/O, sin estado mutable y sin dependencias externas, implementando la precedencia de evaluación D5 (pasos 1 a 13).
+- **Aplicación** (`aplicacion/`):
+  - `puerto-evidencias-disponibilidad-cancha.ts`: Puerto compuesto `PuertoEvidenciasDisponibilidadCancha` mediante el que el caso de uso adquiere una sola vez el paquete de evidencias. El evaluador comprueba la coherencia con las evidencias y el manifiesto de corte suministrados. Este alcance sintético carece de integración operativa y no acredita una transacción atómica de base de datos ni garantiza un snapshot concurrente.
+  - `consultar-disponibilidad-cancha.ts`: Caso de uso `consultarDisponibilidadCancha` que ejecuta validación de entrada, una sola adquisición mediante el puerto, validación estructural exhaustiva de la respuesta runtime, preparación temporal y delegación al evaluador de Dominio, traduciendo fallos a `FalloTecnico` tipado.
+
+### Pruebas
+
+Pruebas unitarias de Dominio y Aplicación en `backend/test/disponibilidad/`:
+- `test/disponibilidad/dominio/evaluar-disponibilidad-cancha.test.ts`: Cubre los requisitos D1 a D6 y las precisiones normativas B1 (acreditaciones y corte), B2 (pertinencia de faltantes), B3 (respaldo explícito de inventarios) y B4 (independencia espacial mediante asignaciones y `alcanceRef`).
+- `test/disponibilidad/aplicacion/consultar-disponibilidad-cancha.test.ts`: Valida adquisición única, tratamiento de excepciones y fallos del puerto, y rechazo estructural runtime.
+
+### Límites y restricciones
+
+- Evaluación exclusivamente sintética en memoria; no expone endpoints HTTP, controladores ni rutas web.
+- No almacena datos ni interactúa con la base SQLite o caché Redis.
+- No genera reservas ni confirma transacciones; las decisiones operativas PC-05, PC-11, RF13 y ADR-012 permanecen abiertas y pendientes.
