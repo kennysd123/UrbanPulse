@@ -176,7 +176,7 @@ export function crearPaqueteBase(): {
       ambito: ambitoC1,
       consulta: "relaciones",
       aplicabilidad: "aplica",
-      miembros: [],
+      miembros: ["h-esp-c1"],
     },
     {
       universoId: "u-conf",
@@ -278,7 +278,7 @@ export function crearPaqueteBase(): {
         clase: "inventario",
         consulta: "relaciones",
         estado: "enumerado",
-        miembros: [],
+        miembros: ["h-esp-c1"],
         universoRef: "u-rel",
       },
     },
@@ -577,7 +577,7 @@ export function crearPaqueteBase(): {
       clase: "cobertura",
       inventarioId: "h-inv-rel",
       consulta: "relaciones",
-      elementosIds: [],
+      elementosIds: ["h-esp-c1"],
       respaldoInventario: respaldo(
         "ev-inv-rel",
         "h-inv-rel",
@@ -822,15 +822,15 @@ export function prepararC2Independiente(unidadesC2: string[] = ["u2"]) {
   const univRel = paquete.baseSintetica.universos.find(
     (u: any) => u.universoId === "u-rel",
   )!;
-  (univRel as any).miembros = ["C2"];
+  (univRel as any).miembros = ["h-esp-c1", "h-esp-c2"];
   const hechoInvRel = paquete.baseSintetica.hechos.find(
     (h: any) => h.hechoId === "h-inv-rel",
   )!;
-  (hechoInvRel.datos as any).miembros = ["C2"];
+  (hechoInvRel.datos as any).miembros = ["h-esp-c1", "h-esp-c2"];
   const refDelRel = paquete.referencias.find(
     (r: any) => r.ref === "ref-del-rel",
   )!;
-  (refDelRel as any).elementosIds = ["C2"];
+  (refDelRel as any).elementosIds = ["h-esp-c1", "h-esp-c2"];
 
   paquete.baseSintetica.hechos.push({
     hechoId: "h-ef-c2",
@@ -846,14 +846,21 @@ export function prepararC2Independiente(unidadesC2: string[] = ["u2"]) {
       periodo: pSeleccion,
     },
   });
+  paquete.baseSintetica.universos.find((u: UniversoSintetico<PeriodoPreparado>) => u.universoId === "u-conf").miembros = ["h-ef-c2"];
+  paquete.baseSintetica.hechos.find((h: HechoSintetico<PeriodoPreparado>) => h.hechoId === "h-inv-conf").datos.miembros = ["h-ef-c2"];
+  paquete.baseSintetica.concesiones.push({
+    concesionId: "conc-ocupacion-c2", emisorId: "emisor-1", fuenteId: "fuente-1",
+    revision: "r1", clases: ["efecto"], ambito: ambitoC2, estado: "habilitada",
+  });
   paquete.referencias.push(
+    { ref: "ref-criterio-ocupacion-c2", ambito: ambitoC2, procedencia: proc, clase: "criterio", regla: "cruce-mismo-uso" },
     {
       ref: "ref-a-ef-c2",
       ambito: ambitoC2,
       procedencia: proc,
       clase: "acreditacion",
       hechoId: "h-ef-c2",
-      concesionId: "conc-ef",
+      concesionId: "conc-ocupacion-c2",
     },
     {
       ref: "ref-v-ef-c2",
@@ -878,7 +885,7 @@ export function prepararC2Independiente(unidadesC2: string[] = ["u2"]) {
       respaldo: respaldo(
         "ev-ef-c2",
         "h-ef-c2",
-        "ref-c-cruce",
+        "ref-criterio-ocupacion-c2",
         "ref-a-ef-c2",
         "ref-v-ef-c2",
       ),
@@ -1464,6 +1471,7 @@ describe("Evaluador Interno de Disponibilidad de Cancha — Dominio", () => {
         (h: any) => h.hechoId === "h-id",
       )!;
       (hechoId.datos as any).modalidad = "karaoke";
+      paquete.recurso.contenido.modalidad = "karaoke";
       const res = evaluarDisponibilidadCancha(entrada, paquete);
       assert.deepEqual(res, {
         tipo: "fuera-de-alcance",
@@ -1489,15 +1497,15 @@ describe("Evaluador Interno de Disponibilidad de Cancha — Dominio", () => {
       const uRel = paquete.baseSintetica.universos.find(
         (u: any) => u.universoId === "u-rel",
       )!;
-      (uRel as any).miembros = [];
+      (uRel as any).miembros = ["h-esp-c1"];
       const hechoInvRel = paquete.baseSintetica.hechos.find(
         (h: any) => h.hechoId === "h-inv-rel",
       )!;
-      (hechoInvRel.datos as any).miembros = [];
+      (hechoInvRel.datos as any).miembros = ["h-esp-c1"];
       const refDelRel = paquete.referencias.find(
         (r: any) => r.ref === "ref-del-rel",
       )!;
-      (refDelRel as any).elementosIds = [];
+      (refDelRel as any).elementosIds = ["h-esp-c1"];
       const res = evaluarDisponibilidadCancha(entrada, paquete);
       assert.deepEqual(res, {
         tipo: "no-determinable",
@@ -2638,11 +2646,12 @@ describe("Evaluador Interno de Disponibilidad de Cancha — Dominio", () => {
 
     it("Scenario: R2 I2 — Fuente fuera de revisión", () => {
       const { entrada, paquete } = crearPaqueteBase();
-      paquete.baseSintetica.hechos[0].procedencia.revision = "r2"; // Hecho en r2 pero corte en r1
+      const hecho = paquete.baseSintetica.hechos[0];
+      hecho.procedencia = { ...hecho.procedencia, revision: "r2" };
       const res = evaluarDisponibilidadCancha(entrada, paquete);
       assert.deepEqual(res, {
         tipo: "no-determinable",
-        motivos: ["evidencia-contradictoria"],
+        motivos: ["vision-no-coherente"],
       });
     });
 
@@ -2692,11 +2701,11 @@ describe("Evaluador Interno de Disponibilidad de Cancha — Dominio", () => {
       const uConf = paquete.baseSintetica.universos.find(
         (u: any) => u.universoId === "u-conf",
       )!;
-      (uConf as any).miembros = ["ef-adj"];
+      (uConf as any).miembros = ["h-ef-adj"];
       const hInvConf = paquete.baseSintetica.hechos.find(
         (h: any) => h.hechoId === "h-inv-conf",
       )!;
-      (hInvConf.datos as any).miembros = ["ef-adj"];
+      (hInvConf.datos as any).miembros = ["h-ef-adj"];
 
       (paquete.ocupaciones as any).contenido.efectos = [
         {
@@ -2986,7 +2995,7 @@ describe("Evaluador Interno de Disponibilidad de Cancha — Dominio", () => {
         const { entrada, paquete } = prepararC2Independiente();
         paquete.baseSintetica.hechos.find(
           (h: HechoSintetico<PeriodoPreparado>) => h.hechoId === "h-inv-rel",
-        ).datos.miembros = ["C2", "C2"];
+        ).datos.miembros = ["h-esp-c1", "h-esp-c2", "h-esp-c2"];
         assert.deepEqual(evaluarDisponibilidadCancha(entrada, paquete), contradictorio);
       });
 
@@ -2994,13 +3003,13 @@ describe("Evaluador Interno de Disponibilidad de Cancha — Dominio", () => {
         const { entrada, paquete } = prepararC2Independiente();
         paquete.referencias.find(
           (ref: ReferenciaResuelta<PeriodoPreparado>) => ref.ref === "ref-del-rel",
-        ).elementosIds = ["C2", "C2"];
+        ).elementosIds = ["h-esp-c1", "h-esp-c2", "h-esp-c2"];
         assert.deepEqual(evaluarDisponibilidadCancha(entrada, paquete), contradictorio);
       });
 
       it("Inventario H — cobertura de ocupaciones con miembros repetidos", () => {
         const { entrada, paquete } = crearPaqueteBase();
-        const duplicados = ["ef-adj", "ef-adj"];
+        const duplicados = ["h-ef-adj", "h-ef-adj"];
         paquete.baseSintetica.universos.find(
           (u: UniversoSintetico<PeriodoPreparado>) => u.universoId === "u-conf",
         ).miembros = duplicados;
@@ -4123,4 +4132,257 @@ describe("Evaluador Interno de Disponibilidad de Cancha — Dominio", () => {
       });
     });
   });
+});
+
+describe("REM04 — Reproducción H3.1–H3.4 Dominio", () => {
+  const contradiccion = { tipo: "no-determinable", motivos: ["evidencia-contradictoria"] };
+  const vision = { tipo: "no-determinable", motivos: ["vision-no-coherente"] };
+  const compatible = { tipo: "compatible-segun-evidencia", recursoId: "C1", bloqueId: "B1" };
+  const ausente = { tipo: "impedido", motivo: "bloque-no-configurado" };
+  const ocupado = { tipo: "impedido", motivo: "uso-incompatible" };
+  const excluida = { tipo: "fuera-de-alcance", motivo: "modalidad-no-incluida" };
+  type Paquete = ReturnType<typeof crearPaqueteBase>["paquete"];
+
+  function inventario(paquete: Paquete, id: string, miembros: readonly string[]) {
+    const hechos: HechoSintetico<PeriodoPreparado>[] = paquete.baseSintetica.hechos;
+    const hecho = hechos.find(h => h.hechoId === id);
+    assert.ok(hecho && hecho.datos.clase === "inventario");
+    const universoId = hecho.datos.universoRef;
+    const universos: UniversoSintetico<PeriodoPreparado>[] = paquete.baseSintetica.universos;
+    const universo = universos.find(u => u.universoId === universoId);
+    assert.ok(universo);
+    Object.assign(universo, { miembros: [...miembros] });
+    Object.assign(hecho.datos, { miembros: [...miembros] });
+    for (const ref of paquete.referencias) {
+      if (ref.clase === "cobertura" && ref.inventarioId === id) ref.elementosIds = [...miembros];
+    }
+  }
+
+  // La ausencia acreditada del bloque aísla identidad y corte de la ruta de compatibilidad.
+  function seleccionAusente() {
+    const { entrada, paquete } = crearPaqueteBase();
+    inventario(paquete, "h-inv-rel", ["h-esp-c1"]);
+    return { entrada: { ...entrada, bloque: { ...entrada.bloque, bloqueId: "sin-bloque" } }, paquete };
+  }
+
+  for (const [caso, cambio, modalidadHecho, esperado] of [
+    ["identidad concordante", {}, "cancha", ausente],
+    ["recursoId exterior", { recursoId: "C2" }, "cancha", contradiccion],
+    ["establecimientoId exterior", { establecimientoId: "E2" }, "cancha", contradiccion],
+    ["modalidad exterior", { modalidad: "karaoke" }, "cancha", contradiccion],
+    ["karaoke concordante", { modalidad: "karaoke" }, "karaoke", excluida],
+    ["solo hecho karaoke", {}, "karaoke", contradiccion],
+  ] as const) {
+    it("H3.1 " + caso, () => {
+      const { entrada, paquete } = seleccionAusente();
+      const hecho = paquete.baseSintetica.hechos.find((h: { hechoId: string }) => h.hechoId === "h-id");
+      Object.assign(paquete.recurso.contenido, cambio);
+      hecho.datos.modalidad = modalidadHecho;
+      assert.deepEqual(evaluarDisponibilidadCancha(entrada, paquete), esperado);
+    });
+  }
+
+  for (const [caso, lado, esperado] of [
+    ["igualdad", "ambos", ausente], ["solo corte", "corte", vision],
+    ["solo manifiesto", "manifiesto", vision],
+  ] as const) {
+    it("H3.2 " + caso, () => {
+      const { entrada, paquete } = seleccionAusente();
+      const version = { fuenteId: "fuente-2", revision: "r2" };
+      if (lado !== "manifiesto") paquete.baseSintetica.corte.versiones.push(version);
+      if (lado !== "corte") paquete.coherencia.revisiones.unshift({ ...version });
+      assert.deepEqual(evaluarDisponibilidadCancha(entrada, paquete), esperado);
+    });
+  }
+
+  for (const lado of ["corte", "manifiesto"] as const) {
+    it("H3.2 duplicado en " + lado, () => {
+      const { entrada, paquete } = seleccionAusente();
+      const versiones = lado === "corte" ? paquete.baseSintetica.corte.versiones : paquete.coherencia.revisiones;
+      versiones.push({ ...versiones[0] });
+      assert.deepEqual(evaluarDisponibilidadCancha(entrada, paquete), contradiccion);
+    });
+  }
+
+  for (const id of ["ref-mec", "ref-coh"]) {
+    for (const campo of ["revision", "fuenteId", "visionId"]) {
+      it("H3.2 " + id + " " + campo, () => {
+        const { entrada, paquete } = seleccionAusente();
+        const ref = paquete.referencias.find((r: { ref: string }) => r.ref === id);
+        ref.procedencia = { ...ref.procedencia, [campo]: "fuera-del-corte" };
+        assert.deepEqual(evaluarDisponibilidadCancha(entrada, paquete), vision);
+      });
+    }
+  }
+
+  for (const [caso, recurso, segundo] of [
+    ["concesión C1", "C1", false], ["concesión C2", "C2", false],
+    ["C2 y candidato independiente C1", "C2", true],
+  ] as const) {
+    it("H3.3 " + caso, () => {
+      const { entrada, paquete } = crearPaqueteBase();
+      agregarEfectoSeleccionado(paquete);
+      const concesion = paquete.baseSintetica.concesiones.find((c: { concesionId: string }) => c.concesionId === "conc-ef");
+      const miembros = ["h-ef-remediacion"];
+      if (segundo) {
+        agregarEfectoSeleccionado(paquete, "segundo");
+        paquete.baseSintetica.concesiones.push({ ...concesion, concesionId: "conc-segunda" });
+        const referencia = paquete.referencias.find((r: { ref: string }) => r.ref === "ref-a-segundo");
+        referencia.concesionId = "conc-segunda";
+        miembros.push("h-ef-segundo");
+      }
+      inventario(paquete, "h-inv-rel", ["h-esp-c1"]);
+      inventario(paquete, "h-inv-conf", miembros);
+      concesion.ambito = { ...concesion.ambito, recursoId: recurso };
+      const esperado = recurso === "C1" || segundo ? ocupado :
+        { tipo: "no-determinable", motivos: ["cobertura-de-ocupaciones-insuficiente"] };
+      assert.deepEqual(evaluarDisponibilidadCancha(entrada, paquete), esperado);
+    });
+  }
+
+  for (const [caso, miembros, esperado] of [
+    ["dos hechos", ["h-esp-c1", "h-esp-c2"], compatible],
+    ["orden inverso", ["h-esp-c2", "h-esp-c1"], compatible],
+    ["solo C2", ["C2"], contradiccion],
+    ["omite seleccionado", ["h-esp-c2"], contradiccion],
+    ["omite relacionado", ["h-esp-c1"], contradiccion],
+    ["mezcla", ["h-esp-c1", "C2"], contradiccion],
+  ] as const) {
+    it("H3.4 espacial " + caso, () => {
+      const { entrada, paquete } = prepararC2Independiente();
+      // Conservar ambas asignaciones y su alcance, independizar la prueba del inventario de efectos.
+      inventario(paquete, "h-inv-conf", []);
+      paquete.ocupaciones.contenido.efectos = [];
+      paquete.baseSintetica.hechos = paquete.baseSintetica.hechos.filter((h: { hechoId: string }) => h.hechoId !== "h-ef-c2");
+      paquete.referencias = paquete.referencias.filter((r: { ref: string }) =>
+        !["ref-a-ef-c2", "ref-v-ef-c2", "ref-incomp-c2"].includes(r.ref));
+      inventario(paquete, "h-inv-rel", miembros);
+      assert.deepEqual(evaluarDisponibilidadCancha(entrada, paquete), esperado);
+    });
+  }
+
+  for (const [caso, relaciones, efectos, esperado] of [
+    ["C2 declarado por hecho", ["h-esp-c1", "h-esp-c2"], ["h-ef-c2"], compatible],
+    ["C2 omitido con inventario espacial histórico", ["C2"], [], contradiccion],
+  ] as const) {
+    it("H3.4 efecto " + caso, () => {
+      const { entrada, paquete } = prepararC2Independiente();
+      const { ambito, procedencia } = paquete.baseSintetica.hechos.at(-1);
+      const concesion = paquete.baseSintetica.concesiones.find((c: { concesionId: string }) => c.concesionId === "conc-ef");
+      paquete.baseSintetica.concesiones.push({ ...concesion, concesionId: "conc-ef-c2", ambito });
+      const acreditacion = paquete.referencias.find((r: { ref: string }) => r.ref === "ref-a-ef-c2");
+      acreditacion.concesionId = "conc-ef-c2";
+      paquete.referencias.push({ ref: "cruce-c2", clase: "criterio", regla: "cruce-mismo-uso", ambito, procedencia });
+      paquete.ocupaciones.contenido.efectos[0].respaldo.criterioRef = "cruce-c2";
+      inventario(paquete, "h-inv-rel", relaciones);
+      inventario(paquete, "h-inv-conf", efectos);
+      assert.deepEqual(evaluarDisponibilidadCancha(entrada, paquete), esperado);
+    });
+  }
+
+  // Cruzar ambos inventarios permite detectar el enmascaramiento de la consulta de efectos por B4.
+  for (const espacial of ["normativo", "vacío"] as const) {
+    for (const [caso, miembros] of [
+      ["hecho", ["h-ef-disjunto"]], ["efecto", ["ef-disjunto"]],
+      ["omitido", []], ["adicional", ["h-ef-disjunto", "extra"]],
+      ["clase ajena", ["h-esp-c1"]],
+    ] as const) {
+      it("H3.4 efecto " + caso + " / espacial " + espacial, () => {
+        const { entrada, paquete } = crearPaqueteBase();
+        agregarEfectoSeleccionado(paquete, "disjunto");
+        const periodo = prep(extremo(11, 0), extremo(12, 0));
+        paquete.baseSintetica.hechos.at(-1).datos.periodo = periodo;
+        paquete.ocupaciones.contenido.efectos[0].contenido.periodo = periodo;
+        inventario(paquete, "h-inv-conf", miembros);
+        inventario(paquete, "h-inv-rel", espacial === "normativo" ? ["h-esp-c1"] : []);
+        const esperado = espacial === "normativo" && caso === "hecho" ? compatible : contradiccion;
+        assert.deepEqual(evaluarDisponibilidadCancha(entrada, paquete), esperado);
+      });
+    }
+  }
+});
+
+describe("REM04 — Concordancia de aplicabilidad B1.5/D3", () => {
+  const compatible = { tipo: "compatible-segun-evidencia", recursoId: "C1", bloqueId: "B1" };
+  const contradictorio = { tipo: "no-determinable", motivos: ["evidencia-contradictoria"] };
+
+  function seleccionar(paquete: ReturnType<typeof crearPaqueteBase>["paquete"], clase: ClaseEfecto) {
+    const cobertura = paquete.ocupaciones.contenido.cobertura[clase];
+    const inventario = paquete.baseSintetica.hechos.find(
+      (h: HechoSintetico<PeriodoPreparado>) => h.hechoId === cobertura.respaldo.hechoId,
+    ).datos;
+    const universo = paquete.baseSintetica.universos.find(
+      (u: UniversoSintetico<PeriodoPreparado>) => u.universoId === inventario.universoRef,
+    );
+    return { cobertura, inventario, universo };
+  }
+
+  for (const clase of [
+    "compromiso-confirmado", "compromiso-externo", "restriccion-operativa",
+    "efecto-de-recurso-relacionado", "tiempo-operativo",
+  ] as const) {
+    it("solo la cobertura declara no-aplicable: " + clase, () => {
+      const { entrada, paquete } = crearPaqueteBase();
+      paquete.ocupaciones.contenido.cobertura[clase].estado = "no-aplicable";
+      assert.deepEqual(evaluarDisponibilidadCancha(entrada, paquete), contradictorio);
+    });
+  }
+
+  for (const [estado, aplicabilidad, enumeracion, esperado] of [
+    ["completa", "aplica", "enumerado", compatible],
+    ["completa", "aplica", "no-aplicable", contradictorio],
+    ["completa", "no-aplica", "enumerado", contradictorio],
+    ["completa", "no-aplica", "no-aplicable", contradictorio],
+    ["no-aplicable", "no-aplica", "no-aplicable", compatible],
+    ["no-aplicable", "no-aplica", "enumerado", contradictorio],
+    ["no-aplicable", "aplica", "no-aplicable", contradictorio],
+  ] as const) {
+    it([estado, aplicabilidad, enumeracion, "vacío"].join(" / "), () => {
+      const { entrada, paquete } = crearPaqueteBase();
+      const { cobertura, inventario, universo } = seleccionar(paquete, "compromiso-confirmado");
+      cobertura.estado = estado;
+      universo.aplicabilidad = aplicabilidad;
+      inventario.estado = enumeracion;
+      assert.deepEqual(evaluarDisponibilidadCancha(entrada, paquete), esperado);
+    });
+  }
+
+  for (const noAplicable of [false, true]) {
+    it("proyección no vacía " + (noAplicable ? "no aplicable" : "enumerada"), () => {
+      const { entrada, paquete } = crearPaqueteBase();
+      agregarEfectoSeleccionado(paquete, "disjunto");
+      const periodo = prep(extremo(11, 0), extremo(12, 0));
+      paquete.baseSintetica.hechos.at(-1).datos.periodo = periodo;
+      paquete.ocupaciones.contenido.efectos[0].contenido.periodo = periodo;
+      const { cobertura, inventario, universo } = seleccionar(paquete, "compromiso-confirmado");
+      universo.miembros = ["h-ef-disjunto"];
+      inventario.miembros = ["h-ef-disjunto"];
+      if (noAplicable) {
+        cobertura.estado = "no-aplicable";
+        universo.aplicabilidad = "no-aplica";
+        inventario.estado = "no-aplicable";
+      }
+      assert.deepEqual(evaluarDisponibilidadCancha(entrada, paquete), noAplicable ? contradictorio : compatible);
+    });
+  }
+
+  for (const inverso of [false, true]) {
+    it("no aplicabilidad acreditada con dos afirmaciones en orden " + (inverso ? "inverso" : "directo"), () => {
+      const { entrada, paquete } = crearPaqueteBase();
+      const { cobertura, inventario, universo } = seleccionar(paquete, "compromiso-confirmado");
+      cobertura.estado = "no-aplicable";
+      inventario.estado = "no-aplicable";
+      universo.aplicabilidad = "no-aplica";
+      const hecho = paquete.baseSintetica.hechos.find(
+        (h: HechoSintetico<PeriodoPreparado>) => h.hechoId === cobertura.respaldo.hechoId,
+      );
+      const afirmaciones = ["cobertura-A", "cobertura-B"].map(ref => ({
+        ref, clase: "cobertura", procedencia: hecho.procedencia, ambito: hecho.ambito,
+        inventarioId: hecho.hechoId, consulta: inventario.consulta, elementosIds: [],
+        respaldoInventario: cobertura.respaldo,
+      }));
+      paquete.referencias.push(...(inverso ? afirmaciones.reverse() : afirmaciones));
+      assert.deepEqual(evaluarDisponibilidadCancha(entrada, paquete), compatible);
+    });
+  }
 });

@@ -108,11 +108,11 @@ function validarAmbito(val: unknown): boolean {
     esStringNoVacio(val.recursoId) &&
     esStringNoVacio(val.uso) &&
     esFechaCivilValida(val.fecha) &&
-    esObjeto(val.periodo)
+    validarPeriodoRecibido(val.periodo)
   );
 }
 
-function validarPeriodoDeLimite(val: unknown): boolean {
+function validarPeriodoRecibido(val: unknown): boolean {
   if (!esObjeto(val)) return false;
   for (const extremo of [val.inicio, val.fin]) {
     if (extremo === undefined) continue;
@@ -172,7 +172,7 @@ function validarLimiteFaltante(val: unknown): boolean {
     !Array.isArray(val.objetivosAfectados)
   ) return false;
   for (const ambito of val.afectados) {
-    if (!esObjeto(ambito) || !validarAmbito(ambito) || !validarPeriodoDeLimite(ambito.periodo)) {
+    if (!validarAmbito(ambito)) {
       return false;
     }
   }
@@ -279,7 +279,8 @@ function validarEstructuraPaquete(
   if (
     !esStringNoVacio(base.corte.corteId) ||
     !esStringNoVacio(base.corte.visionId) ||
-    !Array.isArray(base.corte.versiones)
+    !Array.isArray(base.corte.versiones) ||
+    base.corte.versiones.length === 0
   ) {
     return false;
   }
@@ -303,6 +304,7 @@ function validarEstructuraPaquete(
       !esStringNoVacio(c.fuenteId) ||
       !esStringNoVacio(c.revision) ||
       !esArregloDeStrings(c.clases) ||
+      c.clases.length === 0 ||
       !c.clases.every((clase) => CLASES_HECHO_VALIDAS.has(clase as ClaseHecho)) ||
       !validarAmbito(c.ambito) ||
       (c.estado !== "habilitada" && c.estado !== "retirada")
@@ -338,7 +340,7 @@ function validarEstructuraPaquete(
       !esStringNoVacio(h.emisorId) ||
       !esObjeto(h.vigencia) ||
       (h.vigencia.estado !== "vigente" && h.vigencia.estado !== "retirado") ||
-      !esObjeto(h.vigencia.periodo) ||
+      !validarPeriodoRecibido(h.vigencia.periodo) ||
       !esObjeto(h.datos) ||
       !CLASES_HECHO_VALIDAS.has(h.datos.clase as any)
     ) {
@@ -364,7 +366,7 @@ function validarEstructuraPaquete(
         if (
           !esObjeto(b) ||
           !esStringNoVacio(b.bloqueId) ||
-          !esObjeto(b.periodo)
+          !validarPeriodoRecibido(b.periodo)
         ) {
           return false;
         }
@@ -376,17 +378,12 @@ function validarEstructuraPaquete(
         !esStringNoVacio(d.efectoId) ||
         !CLASES_EFECTO_VALIDAS.has(d.claseEfecto as any) ||
         !esStringNoVacio(d.recursoAfectadoId) ||
-        !esObjeto(d.periodo)
+        !validarPeriodoRecibido(d.periodo)
       ) {
         return false;
       }
     } else if (d.clase === "limite-faltante") {
-      if (
-        !validarLimiteFaltante(d.limite) ||
-        !validarPeriodoDeLimite(h.vigencia.periodo) ||
-        !esObjeto(h.ambito) ||
-        !validarPeriodoDeLimite(h.ambito.periodo)
-      ) {
+      if (!validarLimiteFaltante(d.limite)) {
         return false;
       }
     } else if (d.clase === "inventario") {
@@ -448,7 +445,7 @@ function validarEstructuraPaquete(
       if (
         !esObjeto(b) ||
         !esStringNoVacio(b.bloqueId) ||
-        !esObjeto(b.periodo)
+        !validarPeriodoRecibido(b.periodo)
       ) {
         return false;
       }
@@ -520,7 +517,7 @@ function validarEstructuraPaquete(
           !esStringNoVacio(c.efectoId) ||
           !CLASES_EFECTO_VALIDAS.has(c.clase as any) ||
           !esStringNoVacio(c.recursoAfectadoId) ||
-          !esObjeto(c.periodo) ||
+          !validarPeriodoRecibido(c.periodo) ||
           !esStringNoVacio(c.fundamentoIncompatibilidadRef)
         ) {
           return false;

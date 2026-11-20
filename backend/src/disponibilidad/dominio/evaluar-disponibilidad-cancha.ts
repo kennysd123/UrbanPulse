@@ -254,6 +254,10 @@ export function evaluarDisponibilidadCancha(
     fuentesCoherencia.add(rev.fuenteId);
   }
 
+  if (fuentesCorte.size !== fuentesCoherencia.size) {
+    return { tipo: "no-determinable", motivos: ["vision-no-coherente"] };
+  }
+
   // Construir índices y detectar duplicidades prohibidas
   const referenciasMap = new Map<string, ReferenciaResuelta<PeriodoPreparado>>();
   for (const ref of paquete.referencias) {
@@ -280,6 +284,11 @@ export function evaluarDisponibilidadCancha(
       tipo: "no-determinable",
       motivos: ["vision-no-coherente"],
     };
+  }
+
+  for (const ref of [mecanismoRef, coherenciaRef]) {
+    const motivo = verificarProcedencia(ref.procedencia);
+    if (motivo) return { tipo: "no-determinable", motivos: [motivoDeEvidencia(motivo, "vision-no-coherente")] };
   }
 
   const hechosMap = new Map<string, HechoSintetico<PeriodoPreparado>>();
@@ -412,15 +421,9 @@ export function evaluarDisponibilidadCancha(
       return { valido: false, motivo: "vision-no-coherente" };
     }
 
-    if (
-      hecho.procedencia.fuenteId !== respaldo.fuenteId ||
-      hecho.procedencia.revision !== respaldo.revision ||
-      hecho.procedencia.visionId !== corte.visionId ||
-      !esVersionValidaEnCorte(
-        hecho.procedencia.fuenteId,
-        hecho.procedencia.revision,
-      )
-    ) {
+    const procedencia = verificarProcedencia(hecho.procedencia);
+    if (procedencia) return { valido: false, motivo: procedencia };
+    if (hecho.procedencia.fuenteId !== respaldo.fuenteId || hecho.procedencia.revision !== respaldo.revision) {
       return { valido: false, motivo: "contradictorio" };
     }
 
@@ -727,6 +730,7 @@ export function evaluarDisponibilidadCancha(
     respaldoInventario: Respaldo | undefined,
     elementosEsperados: readonly string[],
     periodoAcreditado: PeriodoValidado,
+    estadoCobertura?: "completa" | "no-aplicable",
   ):
     | { valido: true; referenciasPertinentes: ReadonlySet<string> }
     | { valido: false; motivo: MotivoRespaldo } {
@@ -831,11 +835,15 @@ export function evaluarDisponibilidadCancha(
       return { valido: false, motivo: "contradictorio" };
     }
 
-    if (
-      hechoInv.datos.estado === "no-aplicable" &&
-      (universo.aplicabilidad !== "no-aplica" ||
-        hechoInv.datos.miembros.length > 0)
-    ) {
+    const inventarioNoAplicable = hechoInv.datos.estado === "no-aplicable";
+    const universoNoAplicable = universo.aplicabilidad === "no-aplica";
+    if (estadoCobertura !== undefined) {
+      const coberturaNoAplicable = estadoCobertura === "no-aplicable";
+      if (coberturaNoAplicable !== inventarioNoAplicable || coberturaNoAplicable !== universoNoAplicable) {
+        return { valido: false, motivo: "contradictorio" };
+      }
+    }
+    if (inventarioNoAplicable && (!universoNoAplicable || hechoInv.datos.miembros.length > 0)) {
       return { valido: false, motivo: "contradictorio" };
     }
 
@@ -962,7 +970,13 @@ export function evaluarDisponibilidadCancha(
   }
 
   const datosRecurso = vRecurso.hecho.datos;
-  if (datosRecurso.clase !== "identidad") {
+  const identidad = paquete.recurso.contenido;
+  if (
+    datosRecurso.clase !== "identidad" ||
+    datosRecurso.recursoId !== identidad.recursoId ||
+    datosRecurso.establecimientoId !== identidad.establecimientoId ||
+    datosRecurso.modalidad !== identidad.modalidad
+  ) {
     return {
       tipo: "no-determinable",
       motivos: ["evidencia-contradictoria"],
@@ -1158,9 +1172,11 @@ export function evaluarDisponibilidadCancha(
     if (cobertura.clase !== "cobertura" || cobertura.consulta !== "relaciones") {
       return falta("evidencia-contradictoria");
     }
-    const miembros = evidencia.relaciones.map((relacion) => relacion.otroRecursoId);
-    if (new Set(miembros).size !== miembros.length) return falta("evidencia-contradictoria");
+    const recursos = evidencia.relaciones.map(relacion => relacion.otroRecursoId);
+    const miembros = [seleccionado.hechoId, ...evidencia.relaciones.map(relacion => relacion.respaldo.hechoId)];
+    if (new Set(recursos).size !== recursos.length || new Set(miembros).size !== miembros.length) return falta("evidencia-contradictoria");
 
+    if (miembros.some(id => !hechosMap.has(id))) return falta();
     const inventario = verificarInventarioCobertura(
       "relaciones", cobertura.inventarioId, cobertura.respaldoInventario, miembros, seleccion,
     );
@@ -1397,6 +1413,77 @@ export function evaluarDisponibilidadCancha(
       continue;
     }
 
+    const vEf = verificarRespaldo(
+      efectoEvidencia.respaldo,
+      "efecto",
+      ef.periodo.periodo,
+      "cruce-mismo-uso",
+    );
+    if (!vEf.valido) {
+      if (vEf.motivo === "contradictorio") hayContradiccionPertinente = true;
+      else if (vEf.motivo === "vision-no-coherente") hayVisionIncoherente = true;
+      else hayInsuficienciaOcupaciones = true;
+      continue;
+    }
+
+    const motivoAmbito = verificarAmbitosDelRespaldo(efectoEvidencia.respaldo, vEf.hecho, [ef.periodo.periodo]);
+    if (motivoAmbito) {
+      if (motivoAmbito === "contradictorio") hayContradiccionPertinente = true;
+      else if (motivoAmbito === "vision-no-coherente") hayVisionIncoherente = true;
+      else hayInsuficienciaOcupaciones = true;
+      continue;
+    }
+
+    const fundIncomp = referenciasMap.get(ef.fundamentoIncompatibilidadRef);
+    if (
+      !fundIncomp ||
+      fundIncomp.clase !== "incompatibilidad" ||
+      fundIncomp.efectoId !== ef.efectoId ||
+      fundIncomp.hechoId !== vEf.hecho.hechoId ||
+      vEf.hecho.datos.clase !== "efecto" ||
+      vEf.hecho.datos.efectoId !== ef.efectoId ||
+      vEf.hecho.datos.claseEfecto !== ef.clase ||
+      vEf.hecho.datos.recursoAfectadoId !== ef.recursoAfectadoId ||
+      vEf.hecho.ambito.recursoId !== ef.recursoAfectadoId ||
+      vEf.hecho.ambito.uso !== "cancha" ||
+      !mismoRecursoUso(fundIncomp.ambito, vEf.hecho.ambito)
+    ) {
+      hayContradiccionPertinente = true;
+      continue;
+    }
+
+    const periodoEfecto = ef.periodo.periodo;
+    const periodoTestigo = vEf.hecho.datos.periodo;
+    if (!esPeriodoValido(periodoTestigo)) {
+      hayInsuficienciaOcupaciones = true;
+      continue;
+    }
+    if (
+      !extremoIgual(periodoEfecto.inicio, periodoTestigo.periodo.inicio) ||
+      !extremoIgual(periodoEfecto.fin, periodoTestigo.periodo.fin)
+    ) {
+      hayContradiccionPertinente = true;
+      continue;
+    }
+
+    const motivoProcedencia = verificarProcedencia(fundIncomp.procedencia);
+    if (motivoProcedencia === "vision-no-coherente") {
+      hayVisionIncoherente = true;
+      continue;
+    }
+    if (
+      motivoProcedencia === "contradictorio" ||
+      fundIncomp.procedencia.fuenteId !== vEf.hecho.procedencia.fuenteId
+    ) {
+      hayContradiccionPertinente = true;
+      continue;
+    }
+    if (!ambitoCubre(fundIncomp.ambito, periodoEfecto)) {
+      hayInsuficienciaOcupaciones = true;
+      continue;
+    }
+
+
     const cruce = interseccionTemporal(
       periodoSeleccionado,
       ef.periodo.periodo,
@@ -1408,69 +1495,6 @@ export function evaluarDisponibilidadCancha(
 
     // Cruce temporal con la selección
     if (ef.recursoAfectadoId === entrada.recursoId) {
-      // Candidato sobre la misma cancha
-      const vEf = verificarRespaldo(
-        efectoEvidencia.respaldo,
-        "efecto",
-        ef.periodo.periodo,
-        "cruce-mismo-uso",
-      );
-      if (!vEf.valido) {
-        if (vEf.motivo === "contradictorio") hayContradiccionPertinente = true;
-        else if (vEf.motivo === "vision-no-coherente") hayVisionIncoherente = true;
-        else hayInsuficienciaOcupaciones = true;
-        continue;
-      }
-
-      const fundIncomp = referenciasMap.get(ef.fundamentoIncompatibilidadRef);
-      if (
-        !fundIncomp ||
-        fundIncomp.clase !== "incompatibilidad" ||
-        fundIncomp.efectoId !== ef.efectoId ||
-        fundIncomp.hechoId !== vEf.hecho.hechoId ||
-        vEf.hecho.datos.clase !== "efecto" ||
-        vEf.hecho.datos.efectoId !== ef.efectoId ||
-        vEf.hecho.datos.claseEfecto !== ef.clase ||
-        vEf.hecho.datos.recursoAfectadoId !== ef.recursoAfectadoId ||
-        vEf.hecho.ambito.recursoId !== ef.recursoAfectadoId ||
-        vEf.hecho.ambito.uso !== "cancha" ||
-        !mismoRecursoUso(fundIncomp.ambito, vEf.hecho.ambito)
-      ) {
-        hayContradiccionPertinente = true;
-        continue;
-      }
-
-      const periodoEfecto = ef.periodo.periodo;
-      const periodoTestigo = vEf.hecho.datos.periodo;
-      if (!esPeriodoValido(periodoTestigo)) {
-        hayInsuficienciaOcupaciones = true;
-        continue;
-      }
-      if (
-        !extremoIgual(periodoEfecto.inicio, periodoTestigo.periodo.inicio) ||
-        !extremoIgual(periodoEfecto.fin, periodoTestigo.periodo.fin)
-      ) {
-        hayContradiccionPertinente = true;
-        continue;
-      }
-
-      const motivoProcedencia = verificarProcedencia(fundIncomp.procedencia);
-      if (motivoProcedencia === "vision-no-coherente") {
-        hayVisionIncoherente = true;
-        continue;
-      }
-      if (
-        motivoProcedencia === "contradictorio" ||
-        fundIncomp.procedencia.fuenteId !== vEf.hecho.procedencia.fuenteId
-      ) {
-        hayContradiccionPertinente = true;
-        continue;
-      }
-      if (!ambitoCubre(fundIncomp.ambito, periodoEfecto)) {
-        hayInsuficienciaOcupaciones = true;
-        continue;
-      }
-
       const fundamento: Fundamento = { hechos: new Set(), referencias: new Set(), fuentes: new Set() };
       agregarRespaldo(fundamento, paquete.recurso.respaldo);
       agregarRespaldo(fundamento, paquete.configuracion.respaldo);
@@ -1577,14 +1601,9 @@ export function evaluarDisponibilidadCancha(
       };
     }
 
-    const efectosDeEstaClase = ocupaciones.efectos
-      .filter(
-        (e) =>
-          e.estado === "conocida" &&
-          e.contenido.clase === clase &&
-          e.contenido.recursoAfectadoId === entrada.recursoId,
-      )
-      .map((e) => (e.estado === "conocida" ? e.contenido.efectoId : ""));
+    const efectosDeEstaClase = ocupaciones.efectos.flatMap(efecto =>
+      efecto.estado === "conocida" && efecto.contenido.clase === clase ? [efecto.respaldo.hechoId] : [],
+    );
 
     const vCob = verificarInventarioCobertura(
       clase,
@@ -1592,6 +1611,7 @@ export function evaluarDisponibilidadCancha(
       cob.respaldo,
       efectosDeEstaClase,
       periodoSeleccionado,
+      cob.estado,
     );
     if (!vCob.valido) {
       return {

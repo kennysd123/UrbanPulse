@@ -39,6 +39,19 @@ function desconvertirPeriodos(paquete: any): PaqueteEvidencias<EntradaPeriodo> {
 
 
 
+// La validación también lee los extremos. El primer map de concesiones pertenece a prepararPaquete.
+function observarPreparacion(recibido: PaqueteEvidencias<EntradaPeriodo>) {
+  let accesos = 0;
+  const concesiones = new Proxy(recibido.baseSintetica.concesiones, {
+    get(lista, propiedad, receptor) {
+      if (propiedad === "map") accesos++;
+      return Reflect.get(lista, propiedad, receptor);
+    },
+  });
+  Object.assign(recibido.baseSintetica, { concesiones });
+  return () => accesos;
+}
+
 describe("Aceptación R4 — D5", () => {
   function consultar(entrada: EntradaEvaluacionCancha, recibido: PaqueteEvidencias<EntradaPeriodo>) {
     return consultarDisponibilidadCancha(entrada, {
@@ -68,14 +81,9 @@ describe("Aceptación R4 — D5", () => {
         efectoSeleccionado.estado = valor;
       }
       const recibido = desconvertirPeriodos(paquete);
-      const periodo = recibido.referencias[0].ambito.periodo;
-      const inicio = periodo.inicio;
-      let preparaciones = 0;
-      Object.defineProperty(periodo, "inicio", {
-        get() { preparaciones++; return inicio; },
-      });
+      const preparaciones = observarPreparacion(recibido);
       const resultado = await consultar(entrada, recibido);
-      assert.deepEqual({ resultado, preparaciones }, {
+      assert.deepEqual({ resultado, preparaciones: preparaciones() }, {
         resultado: { tipo: "fallo-tecnico", causa: "contrato-de-evidencia-invalido" },
         preparaciones: 0,
       });
@@ -128,16 +136,6 @@ describe("Remediación 03 H2 — frontera estructural del paquete", () => {
       async obtener() { return { tipo: "obtenida", paquete: recibido }; },
     });
     return { recibido, consultar };
-  }
-
-  function observarPreparacion(recibido: PaqueteEvidencias<EntradaPeriodo>) {
-    const periodo = recibido.referencias[0].ambito.periodo;
-    const inicio = periodo.inicio;
-    let accesos = 0;
-    Object.defineProperty(periodo, "inicio", {
-      get() { accesos++; return inicio; },
-    });
-    return () => accesos;
   }
 
   function reemplazar(
@@ -244,12 +242,9 @@ describe("Remediación R4 — Aplicación", () => {
       const datos = paquete.baseSintetica.hechos.at(-1).datos;
       danar(datos, datos.limite);
       const recibido = desconvertirPeriodos(paquete);
-      let accesosDePreparacion = 0;
-      Object.defineProperty(recibido.referencias[0].ambito.periodo, "inicio", {
-        get() { accesosDePreparacion++; return undefined; },
-      });
+      const accesosDePreparacion = observarPreparacion(recibido);
       assert.deepEqual(await consultar(entrada, recibido), falloEstructural);
-      assert.equal(accesosDePreparacion, 0);
+      assert.equal(accesosDePreparacion(), 0);
     });
   }
 
@@ -645,20 +640,14 @@ describe("Consultar Disponibilidad Cancha — Aplicación", () => {
       it("Cobertura J — el rechazo estructural precede a la preparación y a Dominio", async () => {
         const { seleccion, recibido, afirmacion } = prepararCobertura();
         Object.assign(afirmacion, { elementosIds: [7] });
-        let preparaciones = 0;
-        Object.defineProperty(afirmacion.ambito.periodo, "inicio", {
-          get() {
-            preparaciones++;
-            return undefined;
-          },
-        });
+        const preparaciones = observarPreparacion(recibido);
         const resultado = await consultarDisponibilidadCancha(seleccion, {
           async obtener() {
             return { tipo: "obtenida", paquete: recibido };
           },
         });
         assert.deepEqual(resultado, falloEstructural);
-        assert.equal(preparaciones, 0);
+        assert.equal(preparaciones(), 0);
       });
     });
 
@@ -721,4 +710,50 @@ describe("Consultar Disponibilidad Cancha — Aplicación", () => {
       });
     });
   });
+});
+
+describe("REM04 — Reproducción H3.5 Aplicación", () => {
+  const invalido = { tipo: "fallo-tecnico", causa: "contrato-de-evidencia-invalido" };
+  const insuficiente = { tipo: "no-determinable", motivos: ["configuracion-desconocida"] };
+  const ausente = { tipo: "impedido", motivo: "bloque-no-configurado" };
+  for (const [caso, cambio, esperado, preparaciones] of [
+    ["hora cadena", { inicio: { fecha: { anio: 2026, mes: 11, dia: 18 }, hora: "09:00" } }, invalido, 0],
+    ["dia cadena", { inicio: { ...extremoCompleto(), fecha: { anio: 2026, mes: 11, dia: "18" } } }, invalido, 0],
+    ["fecha interna incompleta", { inicio: { ...extremoCompleto(), fecha: { anio: 2026, mes: 11 } } }, invalido, 0],
+    ["versiones vacías", {}, invalido, 0],
+    ["clases vacías", {}, invalido, 0],
+    ["período válido", {}, ausente, 1],
+    ["duración cero", { fin: extremoCompleto() }, insuficiente, 1],
+    ["referencia ambigua", { referencia: { estado: "ambigua" } }, insuficiente, 1],
+    ["extremo parcial legible", { inicio: { fecha: extremoCompleto().fecha } }, insuficiente, 1],
+  ] as const) {
+    it("H3.5 " + caso, async () => {
+      const { entrada, paquete } = crearPaqueteBase();
+      const recibido = desconvertirPeriodos(paquete);
+      const referencia = recibido.referencias.find(r => r.ref === "ref-fund-bloques");
+      assert.ok(referencia);
+      Object.assign(referencia.ambito.periodo, cambio);
+      if (caso === "versiones vacías") Object.assign(recibido.baseSintetica.corte, { versiones: [] });
+      if (caso === "clases vacías") Object.assign(recibido.baseSintetica.concesiones[0], { clases: [] });
+
+      // prepararPaquete inicia el mapeo de concesiones después de validar el paquete completo.
+      let inicios = 0;
+      const concesiones = new Proxy(recibido.baseSintetica.concesiones, {
+        get(lista, propiedad, receptor) {
+          if (propiedad === "map") inicios++;
+          return Reflect.get(lista, propiedad, receptor);
+        },
+      });
+      Object.assign(recibido.baseSintetica, { concesiones });
+      const resultado = await consultarDisponibilidadCancha(
+        { ...entrada, bloque: { ...entrada.bloque, bloqueId: "sin-bloque" } },
+        { async obtener() { return { tipo: "obtenida", paquete: recibido }; } },
+      );
+      assert.deepEqual({ resultado, inicios }, { resultado: esperado, inicios: preparaciones });
+    });
+  }
+
+  function extremoCompleto() {
+    return { fecha: { anio: 2026, mes: 11, dia: 18 }, hora: { hora: 0, minuto: 0 } };
+  }
 });
