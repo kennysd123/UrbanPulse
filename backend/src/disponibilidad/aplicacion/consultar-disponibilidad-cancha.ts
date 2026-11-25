@@ -327,7 +327,8 @@ function validarEstructuraPaquete(
       !validarAmbito(u.ambito) ||
       !CONSULTAS_VALIDAS.has(u.consulta) ||
       (u.aplicabilidad !== "aplica" && u.aplicabilidad !== "no-aplica") ||
-      !esArregloDeStrings(u.miembros)
+      !esArregloDeStrings(u.miembros) ||
+      !u.miembros.every(miembro => miembro.trim().length > 0)
     ) {
       return false;
     }
@@ -806,6 +807,14 @@ export async function consultarDisponibilidadCancha(
   puerto: PuertoEvidenciasDisponibilidadCancha,
 ): Promise<ResultadoConsultaDisponibilidadCancha> {
   // Pre-validación de entrada (sin llamar al puerto si es intrínsecamente inválida)
+  if (
+    !esObjeto(entrada) ||
+    !esFechaCivilValida(entrada.fecha) ||
+    !validarPeriodoRecibido(entrada.periodoSeleccionado)
+  ) {
+    return { tipo: "entrada-invalida", causas: ["estructura"] };
+  }
+
   if (
     typeof entrada.recursoId !== "string" ||
     entrada.recursoId.trim() === "" ||

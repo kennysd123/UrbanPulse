@@ -4550,3 +4550,103 @@ describe("REM05 B1.2 — cobertura temporal del hecho de identidad", () => {
     });
   });
 });
+
+describe("REM06 — Reproducción en Dominio", () => {
+  const compatible = { tipo: "compatible-segun-evidencia", recursoId: "C1", bloqueId: "B1" };
+
+  function prepararIdentidadKaraoke() {
+    const { entrada, paquete } = structuredClone(crearPaqueteBase());
+    const hechos: readonly HechoSintetico<PeriodoPreparado>[] = paquete.baseSintetica.hechos;
+    const identidad = hechos.find(hecho => hecho.hechoId === "h-id");
+    assert.ok(identidad?.datos.clase === "identidad");
+    Object.assign(identidad.datos, { modalidad: "karaoke" });
+    Object.assign(paquete.recurso.contenido, { modalidad: "karaoke" });
+    return { entrada, paquete, identidad };
+  }
+
+  it("H5.1/H5.2 control: identidad concordante y acreditada de karaoke", () => {
+    const { entrada, paquete } = prepararIdentidadKaraoke();
+    assert.deepEqual(evaluarDisponibilidadCancha(entrada, paquete), {
+      tipo: "fuera-de-alcance", motivo: "modalidad-no-incluida",
+    });
+  });
+
+  it("H5.1: el ámbito C2 del hecho y la concesión no acredita la identidad C1", t => {
+    const { entrada, paquete, identidad } = prepararIdentidadKaraoke();
+    const concesiones: readonly ConcesionSintetica<PeriodoPreparado>[] = paquete.baseSintetica.concesiones;
+    const concesion = concesiones.find(candidata => candidata.concesionId === "conc-id");
+    assert.ok(concesion);
+    // B1.2–B1.3: ambos declaran C2 sin modificar los ámbitos de las referencias.
+    Object.assign(identidad, { ambito: { ...identidad.ambito, recursoId: "C2" } });
+    Object.assign(concesion, { ambito: { ...concesion.ambito, recursoId: "C2" } });
+
+    const resultado = evaluarDisponibilidadCancha(entrada, paquete);
+    t.diagnostic(JSON.stringify(resultado));
+    assert.equal(resultado.tipo, "no-determinable");
+  });
+
+  it("H5.2: la acreditación de identidad fuera del corte impide decidir modalidad", t => {
+    const { entrada, paquete } = prepararIdentidadKaraoke();
+    const referencias: readonly ReferenciaResuelta<PeriodoPreparado>[] = paquete.referencias;
+    const acreditacion = referencias.find(referencia => referencia.ref === paquete.recurso.respaldo.acreditacionRef);
+    assert.ok(acreditacion?.clase === "acreditacion");
+    // B1.4/B1.8 y D4: el corte de la fuente permanece en r1.
+    Object.assign(acreditacion, { procedencia: { ...acreditacion.procedencia, revision: "r2" } });
+
+    const resultado = evaluarDisponibilidadCancha(entrada, paquete);
+    t.diagnostic(JSON.stringify(resultado));
+    assert.deepEqual(resultado, { tipo: "no-determinable", motivos: ["vision-no-coherente"] });
+  });
+
+  it("H5.3 control: ámbito espacial C1 con asignaciones C1–C2 acreditadas", () => {
+    const { entrada, paquete } = structuredClone(prepararC2Independiente());
+    assert.deepEqual(evaluarDisponibilidadCancha(entrada, paquete), compatible);
+  });
+
+  it("H5.3: el ámbito exterior C2 contradice la asignación seleccionada C1", t => {
+    const { entrada, paquete } = structuredClone(prepararC2Independiente());
+    const espacial = paquete.espacial.contenido;
+    // D2 y diseño §4: el ámbito declarado debe corresponder a la selección.
+    espacial.ambito = { ...espacial.ambito, recursoId: "C2" };
+
+    const resultado = evaluarDisponibilidadCancha(entrada, paquete);
+    t.diagnostic(JSON.stringify(resultado));
+    assert.equal(resultado.tipo, "no-determinable");
+  });
+
+  it("H5.4 control: respaldo exterior e inventarios de ocupaciones acreditados", () => {
+    const { entrada, paquete } = structuredClone(crearPaqueteBase());
+    assert.deepEqual(evaluarDisponibilidadCancha(entrada, paquete), compatible);
+  });
+
+  it("H5.4: los inventarios de clase no acreditan un respaldo exterior colgante", t => {
+    const { entrada, paquete } = structuredClone(crearPaqueteBase());
+    // D3 y B1.1: el respaldo exterior debe resolver su propio hecho de inventario.
+    paquete.ocupaciones.respaldo = { ...paquete.ocupaciones.respaldo, hechoId: "h-inexistente" };
+
+    const resultado = evaluarDisponibilidadCancha(entrada, paquete);
+    t.diagnostic(JSON.stringify(resultado));
+    assert.equal(resultado.tipo, "no-determinable");
+  });
+
+  it("H5.4 precedencia: el respaldo exterior colgante no invalida un impedimento concluyente", () => {
+    const { entrada, paquete } = structuredClone(prepararFaltanteAcreditado());
+    const esperado = { tipo: "impedido", motivo: "uso-incompatible" };
+    assert.deepEqual(evaluarDisponibilidadCancha(entrada, paquete), esperado);
+
+    paquete.ocupaciones.respaldo = { ...paquete.ocupaciones.respaldo, hechoId: "h-inexistente" };
+    assert.deepEqual(evaluarDisponibilidadCancha(entrada, paquete), esperado);
+  });
+
+  it("H5.4 precedencia: la contradicción de un efecto prevalece sobre el respaldo exterior colgante", () => {
+    const { entrada, paquete } = structuredClone(prepararFaltanteAcreditado());
+    paquete.ocupaciones.contenido.efectos.push({
+      estado: "contradictoria", referencias: ["ref-i-remediacion"],
+    });
+    const esperado = { tipo: "no-determinable", motivos: ["evidencia-contradictoria"] };
+    assert.deepEqual(evaluarDisponibilidadCancha(entrada, paquete), esperado);
+
+    paquete.ocupaciones.respaldo = { ...paquete.ocupaciones.respaldo, hechoId: "h-inexistente" };
+    assert.deepEqual(evaluarDisponibilidadCancha(entrada, paquete), esperado);
+  });
+});

@@ -833,3 +833,81 @@ describe("REM05 complementaria — modalidad en cada declaración", () => {
     });
   }
 });
+
+describe("REM06 — Reproducción en Aplicación", () => {
+  function prepararConsulta() {
+    const { entrada, paquete } = structuredClone(crearPaqueteBase());
+    const recibido = desconvertirPeriodos(paquete);
+    const preparaciones = observarPreparacion(recibido);
+    let adquisiciones = 0;
+    const puerto: PuertoEvidenciasDisponibilidadCancha = {
+      async obtener() {
+        adquisiciones++;
+        return { tipo: "obtenida", paquete: recibido };
+      },
+    };
+    return {
+      entrada, recibido, puerto,
+      contar: () => ({ adquisiciones, preparaciones: preparaciones() }),
+    };
+  }
+
+  it("H5.5/H5.6 control: entrada completa y universo con identificadores válidos", async () => {
+    const { entrada, puerto, contar } = prepararConsulta();
+    const resultado = await consultarDisponibilidadCancha(entrada, puerto);
+    assert.deepEqual({ resultado, ...contar() }, {
+      resultado: { tipo: "compatible-segun-evidencia", recursoId: "C1", bloqueId: "B1" },
+      adquisiciones: 1,
+      preparaciones: 1,
+    });
+  });
+
+  for (const campo of ["fecha", "periodoSeleccionado"] as const) {
+    it(`H5.5: ausencia de ${campo} se clasifica sin adquirir evidencia`, async t => {
+      const { entrada, puerto, contar } = prepararConsulta();
+      Reflect.deleteProperty(entrada, campo);
+      assert.equal(Object.hasOwn(entrada, campo), false);
+
+      // D5, paso 1: la entrada intrínsecamente inválida se devuelve antes del puerto.
+      try {
+        const resultado = await consultarDisponibilidadCancha(entrada, puerto);
+        t.diagnostic(JSON.stringify(resultado));
+        assert.equal(resultado.tipo, "entrada-invalida");
+      } finally {
+        t.diagnostic(JSON.stringify(contar()));
+        assert.deepEqual(contar(), { adquisiciones: 0, preparaciones: 0 });
+      }
+    });
+  }
+
+  it("H5.6: un identificador vacío del universo se rechaza antes de preparar", async t => {
+    const { entrada, recibido, puerto, contar } = prepararConsulta();
+    const universo = recibido.baseSintetica.universos.find(candidato => candidato.universoId === "u-bloques");
+    assert.ok(universo);
+    // B1.5 y diseño §§4–5: los miembros son identificadores no vacíos.
+    Object.assign(universo, { miembros: [""] });
+
+    const resultado = await consultarDisponibilidadCancha(entrada, puerto);
+    const observado = { resultado, ...contar() };
+    t.diagnostic(JSON.stringify(observado));
+    assert.deepEqual(observado, {
+      resultado: { tipo: "fallo-tecnico", causa: "contrato-de-evidencia-invalido" },
+      adquisiciones: 1,
+      preparaciones: 0,
+    });
+  });
+
+  it("H5.6: un identificador del universo compuesto solo de espacios se rechaza antes de preparar", async () => {
+    const { entrada, recibido, puerto, contar } = prepararConsulta();
+    const universo = recibido.baseSintetica.universos.find(candidato => candidato.universoId === "u-bloques");
+    assert.ok(universo);
+    Object.assign(universo, { miembros: ["  "] });
+
+    const resultado = await consultarDisponibilidadCancha(entrada, puerto);
+    assert.deepEqual({ resultado, ...contar() }, {
+      resultado: { tipo: "fallo-tecnico", causa: "contrato-de-evidencia-invalido" },
+      adquisiciones: 1,
+      preparaciones: 0,
+    });
+  });
+});

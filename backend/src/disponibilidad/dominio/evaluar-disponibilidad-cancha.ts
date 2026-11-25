@@ -492,6 +492,14 @@ export function evaluarDisponibilidadCancha(
       return { valido: false, motivo: "contradictorio" };
     }
 
+    for (const referencia of [critRef, acreditacionRef, vigenciaRef]) {
+      const motivo = verificarProcedencia(referencia.procedencia);
+      if (motivo) return { valido: false, motivo };
+      if (referencia.procedencia.fuenteId !== hecho.procedencia.fuenteId) {
+        return { valido: false, motivo: "contradictorio" };
+      }
+    }
+
     if (
       hecho.vigencia.estado !== "vigente" ||
       !esPeriodoValido(hecho.vigencia.periodo) ||
@@ -1011,6 +1019,10 @@ export function evaluarDisponibilidadCancha(
     };
   }
 
+  if (vRecurso.hecho.ambito.recursoId !== entrada.recursoId) {
+    return { tipo: "no-determinable", motivos: ["evidencia-contradictoria"] };
+  }
+
   // 4. Modalidad
   if (datosRecurso.modalidad !== "cancha") {
     return {
@@ -1171,8 +1183,10 @@ export function evaluarDisponibilidadCancha(
     if (
       seleccionado.datos.clase !== "espacio" ||
       seleccionado.ambito.recursoId !== entrada.recursoId ||
-      seleccionado.ambito.uso !== "cancha"
+      seleccionado.ambito.uso !== "cancha" ||
+      !mismoRecursoUso(evidencia.ambito, seleccionado.ambito)
     ) return falta("evidencia-contradictoria");
+    if (!ambitoCubre(evidencia.ambito, seleccion)) return falta();
 
     const motivoAmbitos = verificarAmbitosDelRespaldo(espacial.respaldo, seleccionado, [seleccion]);
     if (motivoAmbitos) return falta(motivoDeEvidencia(motivoAmbitos, insuficiencia));
@@ -1266,7 +1280,7 @@ export function evaluarDisponibilidadCancha(
         ambitos: [
           ...testigosDelRespaldo(respaldoSeleccionado, seleccionado),
           ...testigosDelRespaldo(relacion.respaldo, relacionado),
-          ambitoEspacio, alcance.ambito, ambitoCobertura,
+          evidencia.ambito, ambitoEspacio, alcance.ambito, ambitoCobertura,
         ],
       };
     }
@@ -1613,6 +1627,24 @@ export function evaluarDisponibilidadCancha(
     "tiempo-operativo",
   ];
 
+  const respaldoExterior = paquete.ocupaciones.respaldo;
+  const testigoExterior = hechosMap.get(respaldoExterior.hechoId);
+  if (!testigoExterior) {
+    return { tipo: "no-determinable", motivos: ["cobertura-de-ocupaciones-insuficiente"] };
+  }
+  const inventarioExterior = testigoExterior.datos;
+  if (
+    inventarioExterior.clase !== "inventario" ||
+    inventarioExterior.consulta === "bloques" ||
+    inventarioExterior.consulta === "relaciones" ||
+    !mismoRecursoUso(ocupaciones.ambito, testigoExterior.ambito)
+  ) {
+    return { tipo: "no-determinable", motivos: ["evidencia-contradictoria"] };
+  }
+  if (!ambitoCubre(ocupaciones.ambito, periodoSeleccionado)) {
+    return { tipo: "no-determinable", motivos: ["cobertura-de-ocupaciones-insuficiente"] };
+  }
+
   for (const clase of clasesEfecto) {
     const cob = ocupaciones.cobertura[clase];
     if (cob.estado !== "completa" && cob.estado !== "no-aplicable") {
@@ -1626,25 +1658,21 @@ export function evaluarDisponibilidadCancha(
       efecto.estado === "conocida" && efecto.contenido.clase === clase ? [efecto.respaldo.hechoId] : [],
     );
 
-    const vCob = verificarInventarioCobertura(
-      clase,
-      cob.respaldo.hechoId,
-      cob.respaldo,
-      efectosDeEstaClase,
-      periodoSeleccionado,
-      cob.estado,
-    );
-    if (!vCob.valido) {
-      return {
-        tipo: "no-determinable",
-        motivos: [
-          vCob.motivo === "contradictorio"
-            ? "evidencia-contradictoria"
-            : vCob.motivo === "vision-no-coherente"
-              ? "vision-no-coherente"
-              : "cobertura-de-ocupaciones-insuficiente",
-        ],
-      };
+    // La compatibilidad requiere el respaldo declarado de la colección y
+    // el de cada clase. El exterior solo respalda su propia proyección.
+    const respaldos = clase === inventarioExterior.consulta
+      ? [cob.respaldo, respaldoExterior]
+      : [cob.respaldo];
+    for (const respaldo of respaldos) {
+      const verificacion = verificarInventarioCobertura(
+        clase, respaldo.hechoId, respaldo, efectosDeEstaClase, periodoSeleccionado, cob.estado,
+      );
+      if (!verificacion.valido) {
+        return {
+          tipo: "no-determinable",
+          motivos: [motivoDeEvidencia(verificacion.motivo, "cobertura-de-ocupaciones-insuficiente")],
+        };
+      }
     }
   }
 
