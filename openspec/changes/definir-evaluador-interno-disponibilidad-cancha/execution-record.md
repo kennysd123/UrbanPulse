@@ -8,7 +8,7 @@
 | Capability | `evaluacion-interna-disponibilidad-cancha` |
 | Revisión normativa | R4, con las aprobaciones históricas R1–R3 preservadas según sus asientos |
 | Rama | `codex/modelo-reservas-confirmacion-consistente` |
-| HEAD de referencia | `dc940fbbe4cd134568634b5026e010572d339521` |
+| HEAD de referencia | `427e5594bcd69870a2dbb0b25c4934b7adba74a5` |
 | Naturaleza | Evidencia posterior de implementación y Verify del evaluador interno sintético de cancha |
 | Estado | Pendiente de aprobación humana de cierre |
 
@@ -56,14 +56,50 @@ Las tareas 3.1 y 3.2 corresponden a la integración y documentación de la secci
 | `ed60c1988883c794a0d4713a4d0126a5c397bd99` | `25edf5a481bba6d4e80a2a11cf0783e969014662` | Modificó únicamente el [evaluador][evaluador], el [caso de uso][consulta] y sus pruebas de [Dominio][pruebas-dominio] y [Aplicación][pruebas-aplicacion], con 274 inserciones y 10 eliminaciones. Corrigió B1.7, B3.3 y D5 y añadió regresiones positivas, negativas y de invariancia. |
 | `3f56cc9b1b21f6ad25c695b44c473f0c733e643f` | `ed60c1988883c794a0d4713a4d0126a5c397bd99` | Actualizó el registro de ejecución con la segunda remediación y su Verify. |
 | `dc940fbbe4cd134568634b5026e010572d339521` | `3f56cc9b1b21f6ad25c695b44c473f0c733e643f` | Tercera remediación y corrección B1.4. Modificó el [evaluador][evaluador], el [caso de uso][consulta] y sus pruebas de [Dominio][pruebas-dominio] y [Aplicación][pruebas-aplicacion], con 267 inserciones y 61 eliminaciones. Acreditó la concordancia del efecto y su fundamento, exigió `cruce-mismo-uso`, completó las guardas estructurales y limitó la preparación a las cinco claves de cobertura. |
+| `dfeeb10432a044ec13774d700dfea0f99558eebd` | `dc940fbbe4cd134568634b5026e010572d339521` | Incorporó REM03, B1.4 y su Verify al registro complementario. |
+| `427e5594bcd69870a2dbb0b25c4934b7adba74a5` | `dfeeb10432a044ec13774d700dfea0f99558eebd` | `fix(disponibilidad): corregir acreditacion e inventarios R4`. Versionó H3.1–H3.5 y la corrección posterior B1.5/D3 en cuatro archivos. |
 
 La auditoría estática de `a5824bd` identificó los hallazgos. Las pruebas aisladas de la remediación reprodujeron compatibilidad con un testigo de alcance fuera de corte, impedimento apoyado en un límite con acreditación colgante, rechazo de un hecho de límite bien formado y una excepción al preparar una delimitación truncada. En `20856bd` se acreditan ámbito, procedencia y corte de `alcanceRef`, se verifican los límites y el fundamento derivado de los testigos utilizados, y se rechazan estructuras ilegibles antes de preparar periodos o invocar Dominio. El contrato, el puerto, el núcleo temporal, README y los artefactos normativos quedaron fuera del correctivo.
 
 La revisión de aceptación posterior a la primera remediación identificó tres hallazgos adicionales. Las pruebas negativas los reprodujeron antes del parche. `ed60c19` coteja el hecho acreditado con el `hechoId` de la referencia de incompatibilidad y su `efectoId` con el efecto evaluado (B1.7), comprueba colisiones de `evidenciaId` entre respaldos pertinentes (B3.3) y rechaza discriminantes y variantes de efecto ilegibles antes de preparar períodos (D5). La precisión del README pertenece al commit documental `25edf5a`.
 
+### REM04 — inventario y acreditación
+
+Las huellas SHA-256 se recalcularon sobre los blobs de `427e5594` y coinciden con los archivos del Verify previo al commit.
+
+| Archivo | Inserciones | Eliminaciones | SHA-256 |
+|---|---:|---:|---|
+| [Evaluador de Dominio][evaluador] | 108 | 88 | `7323E1306490C1B356DC55CD394455941AC137EEF930DC1EBB8311AD15EFD1A0` |
+| [Caso de uso de Aplicación][consulta] | 12 | 15 | `5889301A0F934B7DCEFA0FC8252E2A09E997CE42EFAED5CC73F684E6EF03894E` |
+| [Pruebas de Dominio][pruebas-dominio] | 280 | 18 | `5D7F865287E5C8200B1F02198B7F15337C0762A95AF3FD832D01F6E5FCFB6D1F` |
+| [Pruebas de Aplicación][pruebas-aplicacion] | 65 | 30 | `A8003EA52484B7F81C6B6C048738E431C16A5357648602AB6FC13767C9398282` |
+| **Total** | **465** | **151** | |
+
+En la reproducción anterior al parche pasaron 23 de los 47 casos dirigidos y fallaron 24. Tras el correctivo pasaron los 47.
+
+| Hallazgo | Regla comprobada y efecto |
+|---|---|
+| H3.1 · Identidad (B1.1/D5) | El evaluador coteja `recursoId`, `establecimientoId` y `modalidad` con el hecho acreditado antes de decidir sobre modalidad o bloque. Un desacuerdo produce contradicción. Dos declaraciones concordantes de `karaoke` conservan el resultado de modalidad excluida. |
+| H3.2 · Coherencia (B1.4/B1.8/D4) | Las revisiones declaradas deben coincidir exactamente con los pares de fuente y revisión del corte, en cualquier orden. Se detectan duplicados y se verifica la procedencia de las referencias de mecanismo y coherencia. |
+| H3.3 · Concesión (B1.2–B1.7) | Se verifica el ámbito de la concesión que acredita el hecho. Una concesión de C2 carece de alcance para sustentar un impedimento de C1. Un segundo candidato con acreditación válida puede sustentar el impedimento. |
+| H3.4 · Inventarios (B1.5/B3/B4.4) | Los bloques se enumeran por `bloqueId`, las relaciones por los identificadores de los hechos espaciales seleccionados y relacionados pertinentes, y las ocupaciones por `hechoId`. Deben coincidir los miembros del universo, el inventario y la afirmación. Antes de excluir un candidato se contrastan hecho, efecto, recurso, clase, período y respaldo. Se conservaron los controles B2, B3.3 y B4 y la precedencia D5. |
+| H3.5 · Guardas (D5) | Aplicación comprueba la estructura interna de los períodos y las cardinalidades obligatorias, incluidas las versiones del corte y las clases de la concesión. Una estructura inválida produce fallo técnico antes de preparar. Duración cero, ambigüedad y extremos parciales legibles conservan su tratamiento semántico. |
+
+### Corrección adicional B1.5/D3
+
+La primera inspección de staging REM04 detectó discordancia entre la cobertura exterior, la aplicabilidad del universo y el estado del inventario. El staging se detuvo antes de ejecutar `git add`. La reproducción dirigida dio 8 aprobadas y 8 fallidas. Tras la corrección, `completa` exige universo `aplica` e inventario `enumerado`, que puede tener cero miembros. La cobertura `no-aplicable` exige universo `no-aplica`, inventario `no-aplicable` y miembros vacíos. Un conjunto vacío por sí solo no acredita la no aplicabilidad. Las declaraciones contradictorias devuelven `no-determinable / evidencia-contradictoria`. Pasaron los 16 casos, con cero fallidos y cero omitidos.
+
+### Adecuación de fixtures y expectativas
+
+- **Datos históricos de Dominio.** `crearPaqueteBase` incluye el hecho seleccionado `h-esp-c1` en universo, inventario y afirmación. `prepararC2Independiente` incluye ambos hechos espaciales, el hecho de ocupación de C2 y su concesión y criterio con ámbito C2. Los escenarios B4 A–J conservan sus expectativas sobre acreditación espacial con los datos corregidos.
+- **Controles históricos.** En `Scenario: Modalidad excluida`, la identidad exterior y el hecho declaran `karaoke`. En `Scenario: R2 J1`, el inventario identifica el hecho adyacente por `h-ef-adj` y conserva la expectativa de ausencia de cruce. Los inventarios G y H duplican los identificadores de hechos pertinentes para seguir probando la contradicción por duplicidad.
+- **Expectativa modificada.** En `Scenario: R2 I2` se copió la procedencia del hecho antes de cambiar su revisión. Así se aísla un hecho en r2 fuera del corte r1. La expectativa pasó de `evidencia-contradictoria` a `vision-no-coherente` conforme a D4.
+- **Observadores de Aplicación.** Las guardas también leen los extremos de los períodos. El observador cuenta ahora el primer recorrido con `map` de las concesiones en la preparación, de modo que la lectura de una guarda no falsee la aserción de cero preparaciones.
+- **Pruebas dirigidas nuevas.** Seis variantes espaciales REM04 aíslan la consulta de relaciones de la de ocupaciones. Se acepta la pareja de hechos en ambos órdenes y se comprueba contradicción con solo el recurso C2, con cualquiera de los hechos omitido o con una mezcla de recurso y hecho. Estas variantes aplican la normativa R4 aprobada.
+
 ## 4. Matriz de las diez tareas
 
-Las diez transcripciones conservan los criterios y marcadores originales. La sección 7 recoge la propuesta de aceptación anterior a REM03. La aceptación formal corresponde al responsable.
+Las diez transcripciones conservan los criterios y marcadores originales. La sección 7 recoge la última propuesta de aceptación anterior a REM04. La aceptación formal corresponde al responsable.
 
 ### 1.1
 
@@ -97,6 +133,7 @@ Las diez transcripciones conservan los criterios y marcadores originales. La sec
 | Implementación inicial | `a5824bd` |
 | Evidencia del correctivo | `20856bd` acredita B2 y el testigo de alcance B4 y añade las regresiones. `ed60c19` comprueba el vínculo B1.7 y las colisiones B3.3 mediante `hayColisionDeEvidencia`, con repetición idéntica admitida y sin elegir por orden. |
 | Evidencia de `dc940fb` | H1 coteja el recurso, clase y extremos del efecto con su hecho y verifica ámbito, fuente, revisión y corte del fundamento. B1.4 exige `cruce-mismo-uso`. Las 174 pruebas de Dominio incluyen regresiones de B1.7, B3.3, B2, B4 y precedencia D5. |
+| Evidencia de `427e5594` | H3.1–H3.4 cotejan identidad y corte, ámbito de concesión e inventarios por tipo de hecho. B1.5/D3 exige concordancia entre cobertura, universo e inventario. |
 | Clasificación técnica | **Implementada y verificada con limitación documentada** |
 | Limitaciones | L5 y L6. Verify favorable para la remediación y las variantes ejecutadas. |
 | Recomendación para cierre formal | Revisar la evidencia y aceptar expresamente el alcance probado antes del cierre. |
@@ -116,6 +153,7 @@ Las diez transcripciones conservan los criterios y marcadores originales. La sec
 | Implementación inicial | `a5824bd` |
 | Evidencia del correctivo | `20856bd` completa las regresiones y variantes pendientes de la auditoría dentro del alcance autorizado. `ed60c19` añade las regresiones dirigidas de B1.7 y B3.3 en [Dominio][pruebas-dominio]. |
 | Evidencia de `dc940fb` | Nueve regresiones H1 y cuatro B1.4 distinguen insuficiencia, contradicción y visión incoherente. El criterio correcto acredita el impedimento. El criterio de igualdad aislado da insuficiencia. Un segundo efecto válido sustenta el impedimento en ambos órdenes. Pasaron las 174 pruebas de Dominio. |
+| Evidencia de `427e5594` | Las 38 pruebas originales REM04 de Dominio y las 16 adicionales B1.5/D3 elevan el total de 174 a 228 aprobadas. |
 | Clasificación técnica | **Implementada y verificada con limitación documentada** |
 | Limitaciones | L5 y L6. Las aserciones corresponden a fixtures sintéticos. |
 | Recomendación para cierre formal | Aceptar la cobertura ejecutada en conjunto con 2.3 tras revisar las variantes y sus límites. |
@@ -153,6 +191,7 @@ Las diez transcripciones conservan los criterios y marcadores originales. La sec
 | Implementación inicial | `a5824bd` |
 | Evidencia del correctivo | `20856bd` alinea la guarda con `datos.limite` y valida delimitaciones parciales antes de preparar. `ed60c19` rechaza discriminantes de relación ilegibles, estados de efecto inválidos y variantes desconocida o contradictoria mal formadas. |
 | Evidencia de `dc940fb` | La guarda compartida de `Evidencia<T>` exige los campos de cada variante. La validación de coherencia exige causa o revisiones no vacías según su estado. El caso de uso rechaza estructuras inválidas antes de preparar períodos, recorre solo las cinco claves normativas y conserva la clasificación semántica de evidencia legible. |
+| Evidencia de `427e5594` | H3.5 verifica la estructura de los períodos y las cardinalidades obligatorias antes de preparar. Los controles legibles llegan a clasificación semántica. |
 | Clasificación técnica | **Implementada y verificada con limitación documentada** |
 | Limitaciones | L5 y L6. La evidencia de guardas se acota a las estructuras y variantes probadas. |
 | Recomendación para cierre formal | Aceptar expresamente la remediación estructural y la evidencia de 2.3 antes del cierre. |
@@ -172,6 +211,7 @@ Las diez transcripciones conservan los criterios y marcadores originales. La sec
 | Implementación inicial | `a5824bd` |
 | Evidencia del correctivo | `20856bd` añade las regresiones estructurales y sus contrapartes semánticas. `ed60c19` añade las regresiones dirigidas de D5 en [Aplicación][pruebas-aplicacion], incluido el rechazo previo a la preparación. |
 | Evidencia de `dc940fb` | Las 19 regresiones H2 incluyen negativos estructurales con cero accesos de preparación, controles semánticos positivos y una propiedad auxiliar nula que queda fuera del recorrido. Pasaron las 72 pruebas propias de Aplicación. |
+| Evidencia de `427e5594` | Las nueve pruebas propias REM04 de H3.5 comprueban el rechazo previo a preparación y la regresión de casos semánticos legibles. Pasaron las 81 pruebas propias de Aplicación. |
 | Clasificación técnica | **Implementada y verificada con limitación documentada** |
 | Limitaciones | L5 y L6. La importación del archivo de Dominio suma registros repetidos en las corridas por archivo. |
 | Recomendación para cierre formal | Revisar y aceptar la cobertura conjunta de 1.3 y 2.3 y su conciliación. |
@@ -227,6 +267,7 @@ Las diez transcripciones conservan los criterios y marcadores originales. La sec
 | Implementación inicial | `a5824bd` incorpora las pruebas iniciales. |
 | Evidencia del correctivo | `20856bd` versiona los archivos tal como se verificaron en la remediación. Los cuatro blobs de `ed60c19` coinciden con los del contenido verificado en la segunda remediación. |
 | Evidencia de `dc940fb` | El Verify en UTC registró 589 aprobaciones brutas conjuntas, 588 aprobadas conciliadas y 762 por archivo, con 0 fallidas y 4 omitidas. Se identificaron 174 cargas repetidas de Dominio. TypeScript y OpenSpec estricto pasaron. L1 y L2 siguen pendientes de decisión. |
+| Evidencia de `427e5594` | El Verify integral de REM04 y B1.5/D3 registró 651 aprobadas únicas y cuatro omitidas en UTC. TypeScript y OpenSpec estricto pasaron. Persisten L1 y L2. |
 | Clasificación técnica | **Implementada y verificada con limitación documentada** |
 | Limitaciones | L1 y L2. El núcleo temporal preexistente conserva sus blobs. |
 | Recomendación para cierre formal | Decidir expresamente sobre las cuatro omisiones y la diferencia de Node/npm de L1 y L2, o solicitar una verificación complementaria. |
@@ -246,9 +287,10 @@ Las diez transcripciones conservan los criterios y marcadores originales. La sec
 | Implementación inicial | `a5824bd` para la implementación inicial. |
 | Evidencia del correctivo | `20856bd` para los hallazgos funcionales y regresiones de la remediación. `ed60c19` versiona las correcciones B1.7, B3.3 y D5 y sus regresiones, con huellas coincidentes con el Verify. |
 | Evidencia de `dc940fb` | Se reprodujeron y corrigieron H1, H2 y, por separado, B1.4. Pasaron los 28 controles H1/H2 y los cuatro B1.4. El cotejo cubrió las cuatro rutas del diferencial versionado (+267 / −61), las 69/69 correspondencias R4 y la conciliación de las dos modalidades de ejecución. |
+| Evidencia de `427e5594` | Las reproducciones previas H3.1–H3.5 y B1.5/D3, sus correcciones y las adecuaciones justificadas de fixtures constan en la sección 3. Pasaron las regresiones REM03 y REM04 y las 16 adicionales B1.5/D3. Se cotejaron 69/69 escenarios enumerados, las seis huellas normativas y las cuatro rutas versionadas (+465 / −151). La auditoría de aceptación posterior está pendiente. |
 | Clasificación técnica | **Pendiente de verificación o aceptación adicional** |
 | Limitaciones | Verify favorable en el alcance probado. L1 y L2 requieren decisión. L4, L5 y L6 conservan los límites históricos, sintéticos y de variantes. L3 se conserva como antecedente corregido en `25edf5a`. |
-| Recomendación para cierre formal | Reevaluar 4.2 con el Verify de REM03 y B1.4, el diferencial versionado y las limitaciones vigentes. La aceptación formal queda pendiente. |
+| Recomendación para cierre formal | Reevaluar 4.2 con los Verify de REM03/B1.4 y REM04/B1.5/D3, el diferencial versionado y las limitaciones vigentes. La aceptación formal queda pendiente. |
 | Casilla original | `[ ]`, en [tasks.md](tasks.md). |
 
 ## 5. Resultados de Verify
@@ -310,16 +352,35 @@ Los 589 registros aprobados de la salida conjunta incluyen una entrada del ejecu
 
 Se usaron Node `24.14.0` y npm `11.9.0`, frente a Node `24.22.3` y npm `11.19.1` declarados. Pasaron la compilación TypeScript y la validación estricta OpenSpec. El cotejo de escenarios enumerados dio D1 6/6, D2 14/14, D3 35/35, D4 3/3, D5 6/6 y D6 5/5. Las cuatro huellas versionadas coincidieron con las del contenido verificado. El commit reutilizó esta evidencia sin repetir las suites.
 
+### Verify integral posterior a REM04 y B1.5/D3
+
+Esta ejecución precedió al commit `427e5594`. El commit y la actualización documental reutilizan sus resultados. Los grupos se superponen y sus aprobaciones no se suman.
+
+| Comprobación | Aprobadas | Fallidas | Omitidas |
+|---|---:|---:|---:|
+| B1.5/D3 dirigida | 16 | 0 | 0 |
+| REM04 H3.1–H3.5 | 47 | 0 | 0 |
+| REM03 H1/H2/B1.4 | 32 | 0 | 0 |
+| Dominio G7-F9 | 228 | 0 | 0 |
+| Aplicación G7-F9, propias | 81 | 0 | 0 |
+| UTC conjunta, bruta | 652 | 0 | 4 |
+| UTC conjunta, conciliada | 651 | 0 | 4 |
+| UTC por archivo | 879 | 0 | 4 |
+
+La salida conjunta bruta incluye una entrada adicional del ejecutor. La ejecución por archivo recarga 228 pruebas de Dominio al importar los fixtures desde Aplicación. Ambas modalidades concilian a **655 identidades funcionales**, con `879 − 228 = 651` aprobadas, cero fallidas y cuatro omitidas. El incremento respecto a REM03 fue de `651 − 588 = 63`, correspondientes a las 47 pruebas REM04 y las 16 adicionales B1.5/D3.
+
+La compilación TypeScript y OpenSpec estricto pasaron en ese Verify. El cotejo D1–D6 cubrió 69/69 correspondencias enumeradas. Se usaron Node/npm `24.14.0 / 11.9.0` frente a `24.22.3 / 11.19.1` declarados.
+
 ## 6. Limitaciones
 
 | ID | Limitación |
 |---|---|
 | L1 — Windows | Se omitieron cuatro [pruebas SQLite de Solicitudes][sqlite] por restricciones de creación de enlaces simbólicos. Quedaron sin ejecutar el rechazo de un enlace válido hacia dentro del repositorio, el rechazo de un enlace roto, la aceptación de un enlace válido hacia fuera y el rechazo de un enlace roto usado como ancestro. Son límites de la regresión de rutas de Solicitudes. **Estado:** pendiente de aceptación humana expresa. |
-| L2 — Node/npm | El Verify anterior usó Node `24.14.0` frente a `24.22.3` declarado. La segunda remediación usó Node `24.14.0` y npm `11.9.0` frente a Node `24.22.3` y npm `11.19.1` declarados por el [backend][package]. REM03 y B1.4 mantuvieron esa diferencia. **Estado:** pendiente de decisión sobre aceptación o verificación complementaria. |
+| L2 — Node/npm | El Verify anterior usó Node `24.14.0` frente a `24.22.3` declarado. La segunda remediación usó Node `24.14.0` y npm `11.9.0` frente a Node `24.22.3` y npm `11.19.1` declarados por el [backend][package]. Los Verify de REM03 y REM04 mantuvieron esa diferencia. **Estado:** pendiente de decisión sobre aceptación o verificación complementaria. |
 | L3 — README | El README anterior afirmaba «validación estructural exhaustiva» y se había solicitado limitarla a lo verificado. **Corregida documentalmente en `25edf5a`.** La [redacción vigente][readme] elimina esa afirmación y se ciñe a las guardas y variantes probadas. La evidencia se limita a los casos comprobados. |
 | L4 — Dependencias G5/G6-B | `openspec/specs/confirmacion-consistente/spec.md` y `openspec/changes/precisar-periodos-temporales-pc-04/approval.md` siguen sin seguimiento. Sus dependencias incluyen los expedientes de `precisar-periodos-temporales-pc-04`, `formalizar-contratos-confirmacion-mvp`, `modelo-reservas-confirmacion-consistente` y `decision-workspace/PC-04-decisiones-y-antecedentes.md`. Un checkout limpio carece de esos destinos locales sin seguimiento. Véanse las referencias de [proposal.md](proposal.md). **Estado:** pendiente de resolución o aceptación documentada para publicación reproducible y cierre. |
 | L5 — Alcance sintético | La evidencia cubre evaluación en memoria y adquisición mediante dobles. No existe integración operativa, persistencia de disponibilidad, confirmación de reservas ni garantía de snapshot concurrente. **Estado:** limitación inherente al alcance aprobado. |
-| L6 — Cobertura de variantes | La segunda remediación amplió las pruebas de B1.7, B3.3 y D5. REM03 añadió las variantes H1 y H2 y el aislamiento del criterio B1.4. Las 69/69 correspondencias miden los escenarios enumerados y las aserciones ejecutadas. La evidencia se limita a las variantes comprobadas. **Estado:** límite de evidencia que se debe considerar en la aceptación formal. |
+| L6 — Cobertura de variantes | La segunda remediación amplió las pruebas de B1.7, B3.3 y D5. REM03 añadió las variantes H1 y H2 y el aislamiento del criterio B1.4. REM04 añadió H3.1–H3.5 y B1.5/D3. Las 69/69 correspondencias miden los escenarios enumerados y las aserciones ejecutadas. La evidencia se limita a las variantes comprobadas. **Estado:** límite de evidencia que se debe considerar en la aceptación formal. |
 
 ## 7. Estado OpenSpec
 
@@ -329,11 +390,11 @@ Se usaron Node `24.14.0` y npm `11.9.0`, frente a Node `24.22.3` y npm `11.19.1`
 2. Una tarea **con evidencia suficiente para proponer aceptación** requiere cotejar sus criterios con Verify y revisar sus limitaciones.
 3. Una tarea **formalmente aceptada** requiere una decisión expresa del responsable sobre la evidencia revisada.
 
-La auditoría de aceptación anterior a `dc940fb` propuso A para 1.1, 2.1, 3.1 y 3.2, B para 4.1 y C para 1.2, 1.3, 2.2, 2.3 y 4.2. El responsable debe reevaluar esa propuesta con el nuevo Verify antes de decidir por tarea.
+La auditoría de aceptación anterior a `dc940fb` propuso A para 1.1, 2.1, 3.1 y 3.2, B para 4.1 y C para 1.2, 1.3, 2.2, 2.3 y 4.2. La última propuesta previa a REM04 conserva esa distribución. La evidencia de `427e5594` podría cambiarla. Sigue pendiente una auditoría posterior al commit y la decisión expresa del responsable por tarea.
 
 ## 8. Decisiones pendientes
 
-- Reevaluar las diez tareas con el Verify de REM03 y B1.4, particularmente 1.2, 1.3, 2.2, 2.3 y 4.2.
+- Reevaluar las diez tareas con el Verify de REM04 y B1.5/D3 y los antecedentes de REM03, particularmente 1.2, 1.3, 2.2, 2.3 y 4.2.
 - Decidir si se aceptan L1 y L2 o se requiere una verificación complementaria.
 - Emitir la aceptación formal por tarea. Decidir después si corresponde una actualización autorizada de las casillas de `tasks.md` y vincularla con los bytes R4 de `d3fe65b`.
 - Resolver o aceptar expresamente la limitación de las referencias G5/G6-B y de sus dependencias transitivas.
@@ -342,7 +403,7 @@ La auditoría de aceptación anterior a `dc940fb` propuso A para 1.1, 2.1, 3.1 y
 
 ## 9. Conclusión
 
-REM03 y B1.4 están versionadas en `dc940fb` y verificadas en los casos ejecutados. G7-F9 permanece abierto. El responsable debe reevaluar las diez tareas y decidir sobre L1, L2 y L4. El marcado de tareas, la publicación, Sync, Archive y G7-F10 conservan sus autorizaciones independientes.
+REM03 y B1.4 están versionadas en `dc940fb` y verificadas en los casos ejecutados. REM04 y B1.5/D3 están versionadas en `427e5594` con el Verify de la sección 5. G7-F9 permanece abierto. El responsable debe reevaluar las diez tareas y decidir sobre L1, L2 y L4. El marcado de tareas, la publicación, Sync, Archive y G7-F10 conservan sus autorizaciones independientes.
 
 [spec]: specs/evaluacion-interna-disponibilidad-cancha/spec.md
 [design]: design.md
