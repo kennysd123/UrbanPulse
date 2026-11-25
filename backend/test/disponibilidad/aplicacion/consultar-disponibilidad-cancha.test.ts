@@ -757,3 +757,79 @@ describe("REM04 — Reproducción H3.5 Aplicación", () => {
     return { fecha: { anio: 2026, mes: 11, dia: 18 }, hora: { hora: 0, minuto: 0 } };
   }
 });
+
+describe("REM05 — Reproducción H4.4–H4.5 Aplicación", () => {
+  const compatible = { tipo: "compatible-segun-evidencia", recursoId: "C1", bloqueId: "B1" };
+  const excluida = { tipo: "fuera-de-alcance", motivo: "modalidad-no-incluida" };
+  const contradiccion = { tipo: "no-determinable", motivos: ["evidencia-contradictoria"] };
+  const invalido = { tipo: "fallo-tecnico", causa: "contrato-de-evidencia-invalido" };
+
+  async function observar(entrada: EntradaEvaluacionCancha, recibido: PaqueteEvidencias<EntradaPeriodo>) {
+    const contar = observarPreparacion(recibido);
+    const resultado = await consultarDisponibilidadCancha(entrada, {
+      obtener: async () => ({ tipo: "obtenida", paquete: recibido }),
+    });
+    return { resultado, preparaciones: contar() };
+  }
+
+  for (const [caso, interior, exterior, uso, resultado, preparaciones] of [
+    ["cancha y uso cancha", "cancha", "cancha", "cancha", compatible, 1],
+    ["karaoke", "karaoke", "karaoke", "cancha", excluida, 1],
+    ["salon", "salon", "salon", "cancha", excluida, 1],
+    ["recreo", "recreo", "recreo", "cancha", excluida, 1],
+    ["modalidad desconocida", "otra", "otra", "cancha", invalido, 0],
+    ["uso desconocido", "cancha", "cancha", "otro", invalido, 0],
+    ["modalidades válidas discordantes", "cancha", "karaoke", "cancha", contradiccion, 1],
+  ] as const) {
+    it("H4.4 " + caso, async () => {
+      const { entrada, paquete } = crearPaqueteBase();
+      const recibido = desconvertirPeriodos(paquete);
+      const hecho = recibido.baseSintetica.hechos.find(h => h.datos.clase === "identidad");
+      const concesion = recibido.baseSintetica.concesiones.find(c => c.concesionId === "conc-id");
+      assert.ok(hecho && concesion && recibido.recurso.estado === "conocida");
+      Object.assign(hecho.datos, { modalidad: interior });
+      Object.assign(recibido.recurso.contenido, { modalidad: exterior });
+      Object.assign(concesion.ambito, { uso });
+      assert.deepEqual(await observar(entrada, recibido), { resultado, preparaciones });
+    });
+  }
+
+  for (const [caso, relacionado, unidades, resultado, preparaciones] of [
+    ["una unidad", false, ["u1"], compatible, 1],
+    ["varias unidades", false, ["u1", "u3"], compatible, 1],
+    ["seleccionado vacío sin relaciones", false, [], invalido, 0],
+    ["relacionado válido", true, ["u2"], compatible, 1],
+    ["relacionado vacío", true, [], invalido, 0],
+    ["miembro numérico", false, [7], invalido, 0],
+    ["colección ilegible", false, "u1", invalido, 0],
+  ] as const) {
+    it("H4.5 " + caso, async () => {
+      const { entrada, paquete } = relacionado ? prepararC2Independiente() : crearPaqueteBase();
+      const recibido = desconvertirPeriodos(paquete);
+      const id = relacionado ? "h-esp-c2" : "h-esp-c1";
+      const hecho = recibido.baseSintetica.hechos.find(h => h.hechoId === id);
+      assert.ok(hecho && hecho.datos.clase === "espacio");
+      Object.assign(hecho.datos, { unidadesUso: unidades });
+      assert.deepEqual(await observar(entrada, recibido), { resultado, preparaciones });
+    });
+  }
+});
+
+describe("REM05 complementaria — modalidad en cada declaración", () => {
+  for (const lado of ["hecho", "exterior"]) {
+    it("modalidad ilegible solo en " + lado, async () => {
+      const { entrada, paquete } = crearPaqueteBase();
+      const recibido = desconvertirPeriodos(paquete);
+      const hecho = recibido.baseSintetica.hechos.find(h => h.datos.clase === "identidad");
+      assert.ok(hecho && recibido.recurso.estado === "conocida");
+      Object.assign(lado === "hecho" ? hecho.datos : recibido.recurso.contenido, { modalidad: "otra" });
+      const contar = observarPreparacion(recibido);
+      const resultado = await consultarDisponibilidadCancha(entrada, {
+        obtener: async () => ({ tipo: "obtenida", paquete: recibido }),
+      });
+      assert.deepEqual({ resultado, preparaciones: contar() }, {
+        resultado: { tipo: "fallo-tecnico", causa: "contrato-de-evidencia-invalido" }, preparaciones: 0,
+      });
+    });
+  }
+});

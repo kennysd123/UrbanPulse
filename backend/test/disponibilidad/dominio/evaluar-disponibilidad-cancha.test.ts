@@ -4386,3 +4386,167 @@ describe("REM04 — Concordancia de aplicabilidad B1.5/D3", () => {
     });
   }
 });
+
+describe("REM05 — Reproducción H4.1–H4.3 Dominio", () => {
+  const compatible = { tipo: "compatible-segun-evidencia", recursoId: "C1", bloqueId: "B1" };
+  const excluida = { tipo: "fuera-de-alcance", motivo: "modalidad-no-incluida" };
+  const contradiccion = { tipo: "no-determinable", motivos: ["evidencia-contradictoria"] };
+  const sinIdentidad = { tipo: "no-determinable", motivos: ["recurso-sin-acreditar"] };
+  const sinConfiguracion = { tipo: "no-determinable", motivos: ["configuracion-desconocida"] };
+  const ocupado = { tipo: "impedido", motivo: "uso-incompatible" };
+
+  for (const [caso, modalidad, id, recurso, esperado] of [
+    ["karaoke C1", "karaoke", "conc-id", "C1", excluida],
+    ["cancha C1", "cancha", "conc-id", "C1", compatible],
+    ["karaoke con concesión C2", "karaoke", "conc-id", "C2", sinIdentidad],
+    ["cancha con concesión C2", "cancha", "conc-id", "C2", sinIdentidad],
+    ["configuración C2", "cancha", "conc-cfg", "C2", sinConfiguracion],
+  ] as const) {
+    it("H4.1 " + caso, () => {
+      const { entrada, paquete } = crearPaqueteBase();
+      const identidad = paquete.baseSintetica.hechos.find((h: { hechoId: string }) => h.hechoId === "h-id");
+      identidad.datos.modalidad = modalidad;
+      paquete.recurso.contenido.modalidad = modalidad;
+      const concesion = paquete.baseSintetica.concesiones.find((c: { concesionId: string }) => c.concesionId === id);
+      // El ámbito original se comparte con otros testigos del fixture.
+      concesion.ambito = { ...concesion.ambito, recursoId: recurso };
+      assert.deepEqual(evaluarDisponibilidadCancha(entrada, paquete), esperado);
+    });
+  }
+
+  it("H4.1 observación de uso fuera del contrato puro", (t) => {
+    const { entrada, paquete } = crearPaqueteBase();
+    const identidad = paquete.baseSintetica.hechos.find((h: { hechoId: string }) => h.hechoId === "h-id");
+    identidad.datos.modalidad = "karaoke";
+    paquete.recurso.contenido.modalidad = "karaoke";
+    const concesion = paquete.baseSintetica.concesiones.find((c: { concesionId: string }) => c.concesionId === "conc-id");
+    concesion.ambito = { ...concesion.ambito, uso: "otro" };
+    // Ambito.uso solo admite cancha. D5 asigna el rechazo a Aplicación (H4.4).
+    t.diagnostic(JSON.stringify(evaluarDisponibilidadCancha(entrada, paquete)));
+  });
+
+  for (const [caso, bloque, efecto, faltantes, esperado] of [
+    ["completa", "B1", false, [], compatible],
+    ["presente, desconocido", "B1", false, ["desconocido"], null],
+    ["presente, acotado separado", "B1", false, ["separado"], null],
+    ["ausente, desconocido", "ausente", false, ["desconocido"], sinConfiguracion],
+    ["efecto íntegro", "B1", true, [], ocupado],
+    ["efecto y límite sobre el hecho", "B1", true, ["pertinente"], null],
+    ["efecto y límite ajeno", "B1", true, ["separado"], ocupado],
+    ["dos límites en orden directo", "B1", true, ["separado", "pertinente"], null],
+    ["dos límites en orden inverso", "B1", true, ["pertinente", "separado"], null],
+  ] as const) {
+    it("H4.2 " + caso, (t) => {
+      const { entrada, paquete } = crearPaqueteBase();
+      if (efecto) {
+        agregarEfectoSeleccionado(paquete);
+        const miembros = ["h-ef-remediacion"];
+        paquete.baseSintetica.universos.find((u: { universoId: string }) => u.universoId === "u-conf").miembros = miembros;
+        paquete.baseSintetica.hechos.find((h: { hechoId: string }) => h.hechoId === "h-inv-conf").datos.miembros = miembros;
+      }
+      if (faltantes.length) {
+        paquete.configuracion.contenido.cobertura = {
+          estado: "parcial",
+          faltantes: faltantes.map(faltanteId => {
+            const clase = "configuracion" as const;
+            if (faltanteId === "desconocido") return { faltanteId, clase, delimitacion: { estado: "desconocida" } };
+            return crearFaltanteAcotado(paquete, {
+              faltanteId, clase,
+              afectados: [{ recursoId: "C1", uso: "cancha", fecha: entrada.fecha, periodo: prep(extremo(15, 0), extremo(16, 0)) }],
+              objetivosAfectados: faltanteId === "pertinente" ? [{ tipo: "hecho", id: "h-ef-remediacion" }] : [],
+            });
+          }),
+        };
+      }
+      const seleccion = { ...entrada, bloque: { ...entrada.bloque, bloqueId: bloque } };
+      const resultado = evaluarDisponibilidadCancha(seleccion, paquete);
+      t.diagnostic(JSON.stringify(resultado));
+      if (esperado) assert.deepEqual(resultado, esperado);
+      // B2 impone la categoría; D5 permite acumular motivos pertinentes.
+      else assert.equal(resultado.tipo, "no-determinable");
+    });
+  }
+
+  for (const [caso, esperado] of [
+    ["único", compatible], ["ID duplicado", contradiccion],
+    ["misma clave y miembros iguales", null], ["misma clave y miembros incompatibles", contradiccion],
+    ["otro ámbito", compatible], ["otra consulta en el otro ámbito", compatible],
+  ] as const) {
+    it("H4.3 " + caso, (t) => {
+      // El universo original enumera un hecho real del fixture. El segundo
+      // puede omitirlo sin introducir una referencia a un hecho inexistente.
+      const { entrada, paquete } = prepararC2Independiente();
+      const original = paquete.baseSintetica.universos.find((u: { universoId: string }) => u.universoId === "u-conf");
+      assert.deepEqual(original.miembros, ["h-ef-c2"]);
+      if (caso !== "único") {
+        const segundo = structuredClone(original);
+        if (caso !== "ID duplicado") segundo.universoId = "u-adicional";
+        if (caso === "misma clave y miembros incompatibles") segundo.miembros = [];
+        if (caso === "otro ámbito" || caso === "otra consulta en el otro ámbito") {
+          segundo.ambito.recursoId = "C2";
+          segundo.miembros = [];
+        }
+        if (caso === "otra consulta en el otro ámbito") segundo.consulta = "compromiso-externo";
+        paquete.baseSintetica.universos.push(segundo);
+      }
+      const resultado = evaluarDisponibilidadCancha(entrada, paquete);
+      t.diagnostic(JSON.stringify(resultado));
+      if (esperado) assert.deepEqual(resultado, esperado);
+      else assert.equal(resultado.tipo, "no-determinable"); // B1.5 exige un único universo pertinente.
+    });
+  }
+});
+
+describe("REM05 complementaria — orden de universos", () => {
+  for (const coinciden of [true, false]) {
+    it("misma clave en ambos órdenes, miembros " + (coinciden ? "iguales" : "distintos"), () => {
+      const { entrada, paquete } = prepararC2Independiente();
+      const universos: UniversoSintetico<PeriodoPreparado>[] = paquete.baseSintetica.universos;
+      const original = universos.find(u => u.universoId === "u-conf");
+      assert.ok(original);
+      const segundo = { ...original, universoId: "u-alternativo", miembros: coinciden ? original.miembros : [] };
+      const esperado = { tipo: "no-determinable", motivos: ["evidencia-contradictoria"] };
+      for (const orden of [[segundo, ...universos], [...universos, segundo]]) {
+        const baseSintetica = { ...paquete.baseSintetica, universos: orden };
+        assert.deepEqual(evaluarDisponibilidadCancha(entrada, { ...paquete, baseSintetica }), esperado);
+      }
+    });
+  }
+});
+
+describe("REM05 B1.2 — cobertura temporal del hecho de identidad", () => {
+  function prepararKaraoke() {
+    const { entrada, paquete } = crearPaqueteBase();
+    const identidad = paquete.baseSintetica.hechos.find((h: { hechoId: string }) => h.hechoId === "h-id");
+    assert.ok(identidad && identidad.datos.clase === "identidad");
+    identidad.datos.modalidad = "karaoke";
+    paquete.recurso.contenido.modalidad = "karaoke";
+    return { entrada, paquete, identidad };
+  }
+
+  it("identidad karaoke con período acreditado", () => {
+    const { entrada, paquete } = prepararKaraoke();
+    assert.deepEqual(evaluarDisponibilidadCancha(entrada, paquete), {
+      tipo: "fuera-de-alcance", motivo: "modalidad-no-incluida",
+    });
+  });
+
+  it("identidad karaoke con hecho fuera del período seleccionado", () => {
+    const { entrada, paquete, identidad } = prepararKaraoke();
+    const control = structuredClone({ entrada, paquete });
+    const ambitoInicial = identidad.ambito;
+    const periodoTardio = prep(extremo(15, 0), extremo(16, 0));
+    identidad.ambito = { ...ambitoInicial, periodo: periodoTardio };
+
+    // Reponer solo ese campo en una copia debe recuperar el control completo.
+    assert.notStrictEqual(identidad.ambito, ambitoInicial);
+    const copia = structuredClone({ entrada, paquete });
+    const hechoCopiado = copia.paquete.baseSintetica.hechos.find((h: { hechoId: string }) => h.hechoId === "h-id");
+    hechoCopiado.ambito.periodo = structuredClone(ambitoInicial.periodo);
+    assert.deepEqual(copia, control);
+
+    assert.deepEqual(evaluarDisponibilidadCancha(entrada, paquete), {
+      tipo: "no-determinable", motivos: ["recurso-sin-acreditar"],
+    });
+  });
+});

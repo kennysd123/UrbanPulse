@@ -466,10 +466,21 @@ export function evaluarDisponibilidadCancha(
       concesion.fuenteId !== hecho.procedencia.fuenteId ||
       concesion.revision !== hecho.procedencia.revision ||
       !concesion.clases.includes(claseEsperada) ||
-      !esPeriodoValido(concesion.ambito.periodo) ||
-      !contienePeriodo(concesion.ambito.periodo.periodo, periodoAcreditado)
+      !mismoRecursoUso(concesion.ambito, hecho.ambito) ||
+      !ambitoCubre(concesion.ambito, periodoAcreditado)
     ) {
       return { valido: false, motivo: "insuficiente" };
+    }
+
+    if (!ambitoCubre(hecho.ambito, periodoAcreditado)) {
+      return {
+        valido: false,
+        motivo:
+          (claseEsperada === "configuracion" || claseEsperada === "inventario") &&
+          esPeriodoValido(hecho.ambito.periodo)
+            ? "contradictorio"
+            : "insuficiente",
+      };
     }
 
     // Vigencia
@@ -826,6 +837,16 @@ export function evaluarDisponibilidadCancha(
       verificarProcedenciaInventario(universo.procedencia) ??
       compararAmbitoInventario(universo.ambito, ambito, periodoInventario);
     if (motivoUniverso) return { valido: false, motivo: motivoUniverso };
+
+    for (const otro of universosMap.values()) {
+      if (
+        otro !== universo && otro.consulta === consultaEsperada &&
+        verificarProcedenciaInventario(otro.procedencia) === undefined &&
+        compararAmbitoInventario(otro.ambito, ambito, periodoInventario) === undefined
+      ) {
+        return { valido: false, motivo: "contradictorio" };
+      }
+    }
 
     // B1.5 y B3.1: universo, inventario, proyección y afirmación deben concordar.
     if (
@@ -1628,6 +1649,10 @@ export function evaluarDisponibilidadCancha(
   }
 
   // Paso 13: Compatible según evidencia
+  if (coberturaConfiguracion.estado === "parcial") {
+    return { tipo: "no-determinable", motivos: ["configuracion-desconocida"] };
+  }
+
   return {
     tipo: "compatible-segun-evidencia",
     recursoId: entrada.recursoId,

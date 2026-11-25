@@ -42,6 +42,10 @@ function esStringNoVacio(val: unknown): val is string {
   return typeof val === "string" && val.length > 0;
 }
 
+function esModalidadValida(val: unknown): boolean {
+  return val === "cancha" || val === "karaoke" || val === "salon" || val === "recreo";
+}
+
 function esArregloDeStrings(val: unknown): val is string[] {
   if (!Array.isArray(val)) return false;
   for (const elemento of val) {
@@ -106,7 +110,7 @@ function validarAmbito(val: unknown): boolean {
   if (!esObjeto(val)) return false;
   return (
     esStringNoVacio(val.recursoId) &&
-    esStringNoVacio(val.uso) &&
+    val.uso === "cancha" &&
     esFechaCivilValida(val.fecha) &&
     validarPeriodoRecibido(val.periodo)
   );
@@ -351,7 +355,7 @@ function validarEstructuraPaquete(
       if (
         !esStringNoVacio(d.recursoId) ||
         !esStringNoVacio(d.establecimientoId) ||
-        !esStringNoVacio(d.modalidad)
+        !esModalidadValida(d.modalidad)
       ) {
         return false;
       }
@@ -372,7 +376,7 @@ function validarEstructuraPaquete(
         }
       }
     } else if (d.clase === "espacio") {
-      if (!esArregloDeStrings(d.unidadesUso)) return false;
+      if (!esArregloDeStrings(d.unidadesUso) || d.unidadesUso.length === 0) return false;
     } else if (d.clase === "efecto") {
       if (
         !esStringNoVacio(d.efectoId) ||
@@ -417,7 +421,7 @@ function validarEstructuraPaquete(
       !esObjeto(rCont) ||
       !esStringNoVacio(rCont.recursoId) ||
       !esStringNoVacio(rCont.establecimientoId) ||
-      !esStringNoVacio(rCont.modalidad)
+      !esModalidadValida(rCont.modalidad)
     ) {
       return false;
     }
