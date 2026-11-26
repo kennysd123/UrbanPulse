@@ -11,8 +11,10 @@ import { REFERENCIA_FUNCIONAL } from "../../../src/disponibilidad/dominio/refere
 import { evaluarDisponibilidadCancha } from "../../../src/disponibilidad/dominio/evaluar-disponibilidad-cancha.js";
 import {
   casosBloqueAusenteRem11,
+  casosBloqueAusenteRem12,
   crearPaqueteBase,
   prepararBloqueAusenteRem11,
+  prepararBloqueAusenteRem12,
   prepararC2Independiente,
   prepararFaltanteAcreditado,
 } from "../dominio/evaluar-disponibilidad-cancha.test.js";
@@ -1147,4 +1149,117 @@ describe("REM11 — B2 bloque ausente en Aplicación", () => {
       assert.deepEqual(observado, esperado);
     });
   }
+});
+
+describe("REM12 — B2/B3.4 bloque ausente en Aplicación", () => {
+  for (const [variante, referencia, desconocido, esperado] of casosBloqueAusenteRem12) {
+    it(variante, async t => {
+      const { entrada, paquete } = prepararBloqueAusenteRem12(referencia, desconocido);
+      const recibido = desconvertirPeriodos(paquete);
+      assert.ok(recibido.ocupaciones.estado === "conocida");
+      const contenido = recibido.ocupaciones.contenido;
+      const efectos = contenido.efectos;
+      const efectosEsperados = paquete.ocupaciones.contenido.efectos;
+      assert.deepEqual(efectos, efectosEsperados);
+
+      // Observar la salida del map de preparación, manteniendo el paquete y su guarda reales.
+      const efectosPreparados: unknown[][] = [];
+      Object.assign(contenido, {
+        efectos: new Proxy(efectos, {
+          get(lista, propiedad, receptor) {
+            if (propiedad !== "map") return Reflect.get(lista, propiedad, receptor);
+            return (transformar: Parameters<typeof efectos.map>[0]) => {
+              const resultado = lista.map(transformar);
+              efectosPreparados.push(resultado);
+              return resultado;
+            };
+          },
+        }),
+      });
+      const contarPreparaciones = observarPreparacion(recibido);
+      const antes = JSON.stringify({ entrada, recibido });
+      let adquisiciones = 0;
+      const puerto: PuertoEvidenciasDisponibilidadCancha = Object.freeze({
+        async obtener(solicitud: EntradaEvaluacionCancha) {
+          adquisiciones++;
+          assert.deepEqual(solicitud, entrada);
+          return { tipo: "obtenida", paquete: recibido } as const;
+        },
+      });
+
+      const observado = await consultarDisponibilidadCancha(entrada, puerto);
+      const dominio = evaluarDisponibilidadCancha(entrada, paquete);
+      const preparaciones = contarPreparaciones();
+
+      t.diagnostic(JSON.stringify({
+        referencia, esperado, observado, dominio, adquisiciones, preparaciones, efectosPreparados,
+      }));
+      assert.equal(adquisiciones, 1);
+      assert.equal(preparaciones, 1);
+      assert.deepEqual(efectosPreparados, [efectosEsperados]);
+      assert.equal(JSON.stringify({ entrada, recibido }), antes);
+      assert.notEqual(observado.tipo, "fallo-tecnico");
+      assert.deepEqual(observado, dominio);
+      assert.deepEqual(observado, esperado);
+    });
+  }
+});
+
+describe("REM12 — control adicional de ajenidad acreditada en Aplicación", () => {
+  it("excluye contradicción ajena acreditada y preserva bloque-no-configurado", async () => {
+    const { entrada, paquete } = prepararC2Independiente();
+    Object.assign(entrada.bloque, { bloqueId: "B_AUSENTE" });
+    const procExt = {
+      naturaleza: "sintetica" as const,
+      conjuntoId: "conj-1",
+      visionId: "vis-1",
+      fuenteId: "fuente-ajena-rem12",
+      revision: "r1",
+    };
+    const periodoC2 = paquete.configuracion.contenido.bloques[0].periodo;
+    const ambitoC2 = {
+      recursoId: "C2",
+      uso: "cancha" as const,
+      fecha: { anio: 2026, mes: 11, dia: 18 },
+      periodo: periodoC2,
+    };
+    paquete.baseSintetica.corte.versiones.push({ fuenteId: "fuente-ajena-rem12", revision: "r1" });
+    if (paquete.coherencia.estado === "acreditada") {
+      paquete.coherencia.revisiones.push({ fuenteId: "fuente-ajena-rem12", revision: "r1" });
+    }
+    paquete.baseSintetica.hechos.push({
+      hechoId: "h-ef-c2-ajeno",
+      procedencia: procExt,
+      ambito: ambitoC2,
+      emisorId: "emisor-ext",
+      vigencia: { estado: "vigente", periodo: periodoC2 },
+      datos: {
+        clase: "efecto",
+        efectoId: "ef-c2-ajeno",
+        claseEfecto: "compromiso-externo",
+        recursoAfectadoId: "C2",
+        periodo: periodoC2,
+      },
+    });
+    paquete.referencias.push({
+      ref: "ref-incomp-c2-ajeno",
+      clase: "incompatibilidad",
+      hechoId: "h-ef-c2-ajeno",
+      efectoId: "ef-c2-ajeno",
+      ambito: ambitoC2,
+      procedencia: procExt,
+    });
+    paquete.ocupaciones.contenido.efectos.push({
+      estado: "contradictoria",
+      referencias: ["ref-incomp-c2-ajeno"],
+    });
+    const recibido = desconvertirPeriodos(paquete);
+    const puerto: PuertoEvidenciasDisponibilidadCancha = Object.freeze({
+      async obtener() {
+        return { tipo: "obtenida", paquete: recibido } as const;
+      },
+    });
+    const observado = await consultarDisponibilidadCancha(entrada, puerto);
+    assert.deepEqual(observado, { tipo: "impedido", motivo: "bloque-no-configurado" });
+  });
 });

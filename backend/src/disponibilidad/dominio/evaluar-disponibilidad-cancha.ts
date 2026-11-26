@@ -673,6 +673,132 @@ export function evaluarDisponibilidadCancha(
     return primerMotivo(motivos);
   }
 
+  function esContradiccionPertinente(
+    fundamentoBase: Fundamento,
+    referencias: readonly string[],
+    seleccion: PeriodoValidado,
+    tramo: PeriodoValidado,
+    consultarEspacio: () => ReturnType<typeof evaluarEvidenciaEspacial>,
+  ): boolean {
+    const fundamento: Fundamento = {
+      hechos: new Set(fundamentoBase.hechos),
+      referencias: new Set(fundamentoBase.referencias),
+      fuentes: new Set(fundamentoBase.fuentes),
+    };
+    const separacionesUsadas: SeparacionEspacial[] = [];
+
+    function ambitoSeparado(ambito: Ambito<PeriodoPreparado>): boolean {
+      if (!esPeriodoValido(ambito.periodo)) return false;
+      const periodo = ambito.periodo.periodo;
+      if (
+        interseccionTemporal(seleccion, periodo).tipo === "sin-cruce" &&
+        interseccionTemporal(tramo, periodo).tipo === "sin-cruce"
+      ) {
+        return true;
+      }
+      if (ambito.recursoId === entrada.recursoId || ambito.uso !== "cancha") {
+        return false;
+      }
+      const espacio = consultarEspacio();
+      const separacion = espacio.independientes.get(ambito.recursoId);
+      if (!separacion) return false;
+      if (
+        !separacion.ambitos.every((testigo) =>
+          [seleccion, tramo, periodo].every((tramoComparado) =>
+            ambitoCubre(testigo, tramoComparado),
+          ),
+        )
+      ) {
+        return false;
+      }
+      separacionesUsadas.push(separacion);
+      return true;
+    }
+
+    function referenciaEsAjena(refId: string): boolean {
+      if (fundamento.referencias.has(refId)) return false;
+      const referencia = referenciasMap.get(refId);
+      if (!referencia) return false;
+      if (verificarProcedencia(referencia.procedencia) !== undefined) return false;
+      if (fundamento.fuentes.has(referencia.procedencia.fuenteId)) return false;
+
+      const ambitos: Ambito<PeriodoPreparado>[] = [referencia.ambito];
+      const hechosAsociados: string[] = [];
+
+      switch (referencia.clase) {
+        case "acreditacion": {
+          hechosAsociados.push(referencia.hechoId);
+          const concesion = concesionesMap.get(referencia.concesionId);
+          if (!concesion || fundamento.fuentes.has(concesion.fuenteId)) return false;
+          ambitos.push(concesion.ambito);
+          break;
+        }
+        case "vigencia":
+        case "espacio":
+        case "incompatibilidad":
+          hechosAsociados.push(referencia.hechoId);
+          break;
+        case "cobertura":
+          hechosAsociados.push(referencia.inventarioId);
+          if (referencia.respaldoInventario) {
+            const resp = referencia.respaldoInventario;
+            if (
+              fundamento.hechos.has(resp.hechoId) ||
+              fundamento.fuentes.has(resp.fuenteId) ||
+              fundamento.referencias.has(resp.criterioRef) ||
+              fundamento.referencias.has(resp.acreditacionRef) ||
+              fundamento.referencias.has(resp.vigenciaRef)
+            ) {
+              return false;
+            }
+          }
+          break;
+        case "alcance":
+          hechosAsociados.push(...referencia.hechosEspaciales);
+          break;
+        case "coherencia":
+        case "mecanismo":
+          return false;
+      }
+
+      for (const hechoId of hechosAsociados) {
+        if (fundamento.hechos.has(hechoId)) return false;
+        const hecho = hechosMap.get(hechoId);
+        if (!hecho) return false;
+        if (verificarProcedencia(hecho.procedencia) !== undefined) return false;
+        if (fundamento.fuentes.has(hecho.procedencia.fuenteId)) return false;
+        ambitos.push(hecho.ambito);
+        if (esPeriodoValido(hecho.vigencia.periodo)) {
+          ambitos.push({
+            ...hecho.ambito,
+            fecha: hecho.vigencia.periodo.periodo.inicio.fecha,
+            periodo: hecho.vigencia.periodo,
+          });
+        }
+      }
+
+      return ambitos.every((ambito) => ambitoSeparado(ambito));
+    }
+
+    for (const refId of referencias) {
+      if (!referenciaEsAjena(refId)) return true;
+    }
+
+    if (separacionesUsadas.length > 0) {
+      for (const separacion of separacionesUsadas) {
+        for (const respaldoEspacial of separacion.respaldos) {
+          agregarRespaldo(fundamento, respaldoEspacial);
+        }
+        agregarCobertura(fundamento, separacion.referencias);
+      }
+      for (const refId of referencias) {
+        if (!referenciaEsAjena(refId)) return true;
+      }
+    }
+
+    return false;
+  }
+
   function* respaldosTipados(): Iterable<Respaldo> {
     const { recurso, configuracion, espacial, ocupaciones } = paquete;
     for (const evidencia of [recurso, configuracion, espacial, ocupaciones]) {
@@ -1374,6 +1500,33 @@ export function evaluarDisponibilidadCancha(
       const motivoFaltante = examinarFaltantes(
         fundamento, faltantesDelPaquete, periodoSeleccionado, periodoSeleccionado, obtenerEspacio,
       );
+      const hayContradiccionEnOcupaciones =
+        paquete.ocupaciones.estado === "contradictoria"
+          ? esContradiccionPertinente(
+              fundamento,
+              paquete.ocupaciones.referencias,
+              periodoSeleccionado,
+              periodoSeleccionado,
+              obtenerEspacio,
+            )
+          : paquete.ocupaciones.estado === "conocida" &&
+            paquete.ocupaciones.contenido.efectos.some(
+              (efecto) =>
+                efecto.estado === "contradictoria" &&
+                esContradiccionPertinente(
+                  fundamento,
+                  efecto.referencias,
+                  periodoSeleccionado,
+                  periodoSeleccionado,
+                  obtenerEspacio,
+                ),
+            );
+      if (motivoFaltante === "contradictorio" || hayContradiccionEnOcupaciones) {
+        return {
+          tipo: "no-determinable",
+          motivos: ["evidencia-contradictoria"],
+        };
+      }
       const hayEfectoDeAmbitoDesconocido =
         paquete.ocupaciones.estado === "conocida" &&
         paquete.ocupaciones.contenido.efectos.some((efecto) => efecto.estado === "desconocida");

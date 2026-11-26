@@ -5125,3 +5125,136 @@ describe("REM11 — B2 bloque ausente en Dominio", () => {
     });
   }
 });
+
+const contradiccionEnFundamentoRem12 = { tipo: "no-determinable", motivos: ["evidencia-contradictoria"] };
+
+export const casosBloqueAusenteRem12 = [
+  ["A — ausencia acreditada", null, "sin-desconocido", bloqueNoConfiguradoRem11],
+  ["B — contradicción de cobertura", "ref-fund-bloques", "sin-desconocido", contradiccionEnFundamentoRem12],
+  ["B — contradicción de acreditación", "ref-a-inv", "sin-desconocido", contradiccionEnFundamentoRem12],
+  ["C — cobertura antes del desconocido", "ref-fund-bloques", "después", contradiccionEnFundamentoRem12],
+  ["C — acreditación antes del desconocido", "ref-a-inv", "después", contradiccionEnFundamentoRem12],
+  ["D — desconocido antes de cobertura", "ref-fund-bloques", "antes", contradiccionEnFundamentoRem12],
+  ["D — desconocido antes de acreditación", "ref-a-inv", "antes", contradiccionEnFundamentoRem12],
+  ["E — solo desconocido sin ámbito", null, "después", ausenciaNoConcluyenteRem11],
+] as const;
+
+export function prepararBloqueAusenteRem12(
+  referencia: (typeof casosBloqueAusenteRem12)[number][1],
+  desconocido: (typeof casosBloqueAusenteRem12)[number][2],
+) {
+  const { entrada, paquete } = prepararBloqueAusenteRem11(desconocido === "sin-desconocido" ? 0 : 1);
+  const cobertura = paquete.configuracion.contenido.cobertura;
+  assert.ok(cobertura.estado === "completa");
+  const afirmacion = paquete.referencias.find(
+    (ref: ReferenciaResuelta<PeriodoPreparado>) => ref.ref === cobertura.fundamentoRef,
+  );
+  assert.ok(afirmacion?.clase === "cobertura" && afirmacion.respaldoInventario);
+  assert.equal(afirmacion.consulta, "bloques");
+  assert.deepEqual(afirmacion.elementosIds, ["B1"]);
+  assert.equal(entrada.bloque.bloqueId, "B_AUSENTE");
+  const { acreditacionRef } = afirmacion.respaldoInventario;
+  const acreditacion = paquete.referencias.find(
+    (ref: ReferenciaResuelta<PeriodoPreparado>) => ref.ref === acreditacionRef,
+  );
+  assert.ok(acreditacion?.clase === "acreditacion");
+  assert.equal(acreditacion.hechoId, afirmacion.inventarioId);
+
+  if (referencia !== null) {
+    // B2/B3.4: la referencia de cobertura y la acreditación de su inventario pertenecen a F(i).
+    assert.ok(referencia === afirmacion.ref || referencia === acreditacion.ref);
+    const efecto = { estado: "contradictoria", referencias: [referencia] } as const;
+    const efectos = paquete.ocupaciones.contenido.efectos;
+    if (desconocido === "antes") efectos.push(efecto);
+    else efectos.unshift(efecto);
+  }
+  return { entrada, paquete };
+}
+
+describe("REM12 — B2/B3.4 bloque ausente en Dominio", () => {
+  function congelar(valor: unknown): void {
+    if (valor === null || typeof valor !== "object" || Object.isFrozen(valor)) return;
+    Object.freeze(valor);
+    for (const clave of Reflect.ownKeys(valor)) congelar(Reflect.get(valor, clave));
+  }
+
+  for (const [variante, referencia, desconocido, esperado] of casosBloqueAusenteRem12) {
+    it(variante, t => {
+      const { entrada, paquete } = prepararBloqueAusenteRem12(referencia, desconocido);
+      const antes = JSON.stringify({ entrada, paquete });
+      congelar(entrada);
+      congelar(paquete);
+
+      const observado = evaluarDisponibilidadCancha(entrada, paquete);
+      const repetido = evaluarDisponibilidadCancha(entrada, paquete);
+
+      t.diagnostic(JSON.stringify({ referencia, esperado, observado, repetido }));
+      assert.deepEqual(repetido, observado);
+      assert.equal(JSON.stringify({ entrada, paquete }), antes);
+      assert.deepEqual(observado, esperado);
+    });
+  }
+});
+
+describe("REM12 — control adicional de ajenidad acreditada en Dominio", () => {
+  function prepararContradiccionC2(independiente: boolean) {
+    const base = independiente ? prepararC2Independiente() : crearPaqueteBase();
+    const { entrada, paquete } = base;
+    Object.assign(entrada.bloque, { bloqueId: "B_AUSENTE" });
+    const procExt = {
+      naturaleza: "sintetica" as const,
+      conjuntoId: "conj-1",
+      visionId: "vis-1",
+      fuenteId: "fuente-ajena-rem12",
+      revision: "r1",
+    };
+    const periodoC2 = prep(extremo(9, 0), extremo(10, 30));
+    const ambitoC2 = {
+      recursoId: "C2",
+      uso: "cancha" as const,
+      fecha: { anio: 2026, mes: 11, dia: 18 },
+      periodo: periodoC2,
+    };
+    paquete.baseSintetica.corte.versiones.push({ fuenteId: "fuente-ajena-rem12", revision: "r1" });
+    if (paquete.coherencia.estado === "acreditada") {
+      paquete.coherencia.revisiones.push({ fuenteId: "fuente-ajena-rem12", revision: "r1" });
+    }
+    paquete.baseSintetica.hechos.push({
+      hechoId: "h-ef-c2-ajeno",
+      procedencia: procExt,
+      ambito: ambitoC2,
+      emisorId: "emisor-ext",
+      vigencia: { estado: "vigente", periodo: periodoC2 },
+      datos: {
+        clase: "efecto",
+        efectoId: "ef-c2-ajeno",
+        claseEfecto: "compromiso-externo",
+        recursoAfectadoId: "C2",
+        periodo: periodoC2,
+      },
+    });
+    paquete.referencias.push({
+      ref: "ref-incomp-c2-ajeno",
+      clase: "incompatibilidad",
+      hechoId: "h-ef-c2-ajeno",
+      efectoId: "ef-c2-ajeno",
+      ambito: ambitoC2,
+      procedencia: procExt,
+    });
+    paquete.ocupaciones.contenido.efectos.push({
+      estado: "contradictoria",
+      referencias: ["ref-incomp-c2-ajeno"],
+    });
+    return { entrada, paquete };
+  }
+
+  it("excluye contradicción con ajenidad espacial y fuente independiente acreditadas", () => {
+    const { entrada, paquete } = prepararContradiccionC2(true);
+    assert.deepEqual(evaluarDisponibilidadCancha(entrada, paquete), bloqueNoConfiguradoRem11);
+  });
+
+  it("mantiene contradicción pertinente cuando otro recurso no acredita independencia espacial", () => {
+    const { entrada, paquete } = prepararContradiccionC2(false);
+    assert.deepEqual(evaluarDisponibilidadCancha(entrada, paquete), contradiccionEnFundamentoRem12);
+  });
+});
