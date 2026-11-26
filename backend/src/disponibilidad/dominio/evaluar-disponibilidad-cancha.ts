@@ -866,13 +866,11 @@ export function evaluarDisponibilidadCancha(
 
     const inventarioNoAplicable = hechoInv.datos.estado === "no-aplicable";
     const universoNoAplicable = universo.aplicabilidad === "no-aplica";
-    if (estadoCobertura !== undefined) {
-      const coberturaNoAplicable = estadoCobertura === "no-aplicable";
-      if (coberturaNoAplicable !== inventarioNoAplicable || coberturaNoAplicable !== universoNoAplicable) {
-        return { valido: false, motivo: "contradictorio" };
-      }
-    }
-    if (inventarioNoAplicable && (!universoNoAplicable || hechoInv.datos.miembros.length > 0)) {
+    if (
+      inventarioNoAplicable !== universoNoAplicable ||
+      (estadoCobertura !== undefined && (estadoCobertura === "no-aplicable") !== inventarioNoAplicable) ||
+      (inventarioNoAplicable && hechoInv.datos.miembros.length > 0)
+    ) {
       return { valido: false, motivo: "contradictorio" };
     }
 
@@ -1021,6 +1019,16 @@ export function evaluarDisponibilidadCancha(
 
   if (vRecurso.hecho.ambito.recursoId !== entrada.recursoId) {
     return { tipo: "no-determinable", motivos: ["evidencia-contradictoria"] };
+  }
+
+  const motivoAmbitoIdentidad = verificarAmbitosDelRespaldo(
+    paquete.recurso.respaldo, vRecurso.hecho, [periodoSeleccionado],
+  );
+  if (motivoAmbitoIdentidad) {
+    return {
+      tipo: "no-determinable",
+      motivos: [motivoDeEvidencia(motivoAmbitoIdentidad, "recurso-sin-acreditar")],
+    };
   }
 
   // 4. Modalidad
@@ -1582,8 +1590,9 @@ export function evaluarDisponibilidadCancha(
     };
   }
 
-  // Paso 11: si hay al menos un candidato concluyente coherente -> IMPEDIDO
-  if (hayImpedimentoConcluyente) {
+  // Paso 11: ambos motivos espaciales se registran solo para cruces
+  // acreditados de otros recursos sin independencia demostrada.
+  if (hayImpedimentoConcluyente && !hayInsuficienciaEspacial && !hayDependenciaFueraDelAlcance) {
     return {
       tipo: "impedido",
       motivo: "uso-incompatible",

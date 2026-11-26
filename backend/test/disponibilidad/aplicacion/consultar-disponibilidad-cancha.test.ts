@@ -911,3 +911,80 @@ describe("REM06 — Reproducción en Aplicación", () => {
     });
   });
 });
+
+describe("REM07 — Reproducción en Aplicación", () => {
+  function prepararConsulta() {
+    const { entrada, paquete } = structuredClone(crearPaqueteBase());
+    const recibido = desconvertirPeriodos(paquete);
+    const preparaciones = observarPreparacion(recibido);
+    let adquisiciones = 0;
+    return {
+      recibido,
+      async consultar() {
+        const resultado = await consultarDisponibilidadCancha(entrada, {
+          async obtener() {
+            adquisiciones++;
+            return { tipo: "obtenida", paquete: recibido };
+          },
+        });
+        return { resultado, adquisiciones, preparaciones: preparaciones() };
+      },
+    };
+  }
+
+  function obtenerInventarioBloques(recibido: PaqueteEvidencias<EntradaPeriodo>) {
+    const hecho = recibido.baseSintetica.hechos.find(
+      candidato => candidato.datos.clase === "inventario" && candidato.datos.consulta === "bloques",
+    );
+    assert.ok(hecho?.datos.clase === "inventario");
+    return hecho.datos;
+  }
+
+  function obtenerCoberturaBloques(recibido: PaqueteEvidencias<EntradaPeriodo>) {
+    const cobertura = recibido.referencias.find(
+      referencia => referencia.clase === "cobertura" && referencia.consulta === "bloques",
+    );
+    assert.ok(cobertura?.clase === "cobertura");
+    return cobertura;
+  }
+
+  const compatible = {
+    resultado: { tipo: "compatible-segun-evidencia", recursoId: "C1", bloqueId: "B1" },
+    adquisiciones: 1, preparaciones: 1,
+  };
+  const invalido = {
+    resultado: { tipo: "fallo-tecnico", causa: "contrato-de-evidencia-invalido" },
+    adquisiciones: 1, preparaciones: 0,
+  };
+
+  it("H6.4 A control: el hecho de inventario recibe el identificador B1", async () => {
+    const { recibido, consultar } = prepararConsulta();
+    assert.deepEqual(obtenerInventarioBloques(recibido).miembros, ["B1"]);
+    assert.deepEqual(await consultar(), compatible);
+  });
+
+  it("H6.4 B control: la afirmación de cobertura recibe el identificador B1", async () => {
+    const { recibido, consultar } = prepararConsulta();
+    assert.deepEqual(obtenerCoberturaBloques(recibido).elementosIds, ["B1"]);
+    assert.deepEqual(await consultar(), compatible);
+  });
+
+  for (const [caso, id] of [["vacío", ""], ["solo espacios (adicional)", "  "]] as const) {
+    // Diseño §§4–5 y D5: los identificadores inválidos se rechazan antes de preparar.
+    it(`H6.4 A: miembro ${caso} en el hecho de inventario`, async t => {
+      const { recibido, consultar } = prepararConsulta();
+      Object.assign(obtenerInventarioBloques(recibido), { miembros: [id] });
+      const resultado = await consultar();
+      t.diagnostic(JSON.stringify(resultado));
+      assert.deepEqual(resultado, invalido);
+    });
+
+    it(`H6.4 B: identificador ${caso} en la afirmación de cobertura`, async t => {
+      const { recibido, consultar } = prepararConsulta();
+      Object.assign(obtenerCoberturaBloques(recibido), { elementosIds: [id] });
+      const resultado = await consultar();
+      t.diagnostic(JSON.stringify(resultado));
+      assert.deepEqual(resultado, invalido);
+    });
+  }
+});

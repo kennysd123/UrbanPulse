@@ -4650,3 +4650,201 @@ describe("REM06 — Reproducción en Dominio", () => {
     assert.deepEqual(evaluarDisponibilidadCancha(entrada, paquete), esperado);
   });
 });
+
+describe("REM07 — Reproducción en Dominio", () => {
+  const compatible = { tipo: "compatible-segun-evidencia", recursoId: "C1", bloqueId: "B1" };
+  const excluida = { tipo: "fuera-de-alcance", motivo: "modalidad-no-incluida" };
+  const contradiccion = { tipo: "no-determinable", motivos: ["evidencia-contradictoria"] };
+  const impedido = { tipo: "impedido", motivo: "uso-incompatible" };
+
+  function prepararIdentidadConAcreditacion() {
+    const { entrada, paquete } = structuredClone(crearPaqueteBase());
+    const hechos: readonly HechoSintetico<PeriodoPreparado>[] = paquete.baseSintetica.hechos;
+    const hecho = hechos.find(candidato => candidato.hechoId === "h-id");
+    assert.ok(hecho?.datos.clase === "identidad");
+    Object.assign(hecho.datos, { modalidad: "karaoke" });
+    Object.assign(paquete.recurso.contenido, { modalidad: "karaoke" });
+    const referencias: readonly ReferenciaResuelta<PeriodoPreparado>[] = paquete.referencias;
+    const acreditacion = referencias.find(referencia => referencia.ref === paquete.recurso.respaldo.acreditacionRef);
+    assert.ok(acreditacion?.clase === "acreditacion");
+    assert.equal(acreditacion.ambito.recursoId, entrada.recursoId);
+    return { entrada, paquete, acreditacion };
+  }
+
+  it("H6.1 control: la referencia en ámbito C1 acredita la identidad de karaoke", () => {
+    const { entrada, paquete } = prepararIdentidadConAcreditacion();
+    assert.deepEqual(evaluarDisponibilidadCancha(entrada, paquete), excluida);
+  });
+
+  it("H6.1: la referencia de acreditación en ámbito C2 no acredita la identidad C1", t => {
+    const { entrada, paquete, acreditacion } = prepararIdentidadConAcreditacion();
+    // B1.2–B1.3 y D5: un ámbito discordante en el respaldo impide decidir modalidad.
+    Object.assign(acreditacion, { ambito: { ...acreditacion.ambito, recursoId: "C2" } });
+    const resultado = evaluarDisponibilidadCancha(entrada, paquete);
+    t.diagnostic(JSON.stringify(resultado));
+    assert.deepEqual(resultado, contradiccion);
+  });
+
+  function prepararUniversoDeRelaciones() {
+    const { entrada, paquete } = structuredClone(prepararC2Independiente());
+    const universos: readonly UniversoSintetico<PeriodoPreparado>[] = paquete.baseSintetica.universos;
+    const universo = universos.find(candidato => candidato.consulta === "relaciones");
+    assert.ok(universo);
+    assert.equal(universo.aplicabilidad, "aplica");
+    assert.ok(universo.miembros.length > 0);
+    const hechos: readonly HechoSintetico<PeriodoPreparado>[] = paquete.baseSintetica.hechos;
+    const inventario = hechos.find(hecho =>
+      hecho.datos.clase === "inventario" && hecho.datos.universoRef === universo.universoId,
+    );
+    assert.ok(inventario?.datos.clase === "inventario");
+    assert.equal(inventario.datos.estado, "enumerado");
+    assert.deepEqual(inventario.datos.miembros, universo.miembros);
+    return { entrada, paquete, universo };
+  }
+
+  it("H6.2 control: universo aplicable con inventario y proyección de relaciones concordantes", () => {
+    const { entrada, paquete } = prepararUniversoDeRelaciones();
+    assert.deepEqual(evaluarDisponibilidadCancha(entrada, paquete), compatible);
+  });
+
+  it("H6.2: un universo no aplicable con inventario enumerado y miembros impide la compatibilidad", t => {
+    const { entrada, paquete, universo } = prepararUniversoDeRelaciones();
+    // B1.5 y B4.4: la aplicabilidad del universo debe concordar con el inventario.
+    Object.assign(universo, { aplicabilidad: "no-aplica" });
+    const resultado = evaluarDisponibilidadCancha(entrada, paquete);
+    t.diagnostic(JSON.stringify(resultado));
+    assert.deepEqual(resultado, contradiccion);
+  });
+
+  function prepararEfectoConCoberturaCompleta() {
+    const { entrada, paquete } = structuredClone(prepararFaltanteAcreditado());
+    const cobertura = crearPaqueteBase().paquete.ocupaciones.contenido.cobertura["tiempo-operativo"];
+    assert.equal(cobertura.estado, "completa");
+    paquete.ocupaciones.contenido.cobertura["tiempo-operativo"] = structuredClone(cobertura);
+    return { entrada, paquete };
+  }
+
+  it("H6.3 control: el efecto C1 con evidencia espacial y cobertura completas es concluyente", () => {
+    const { entrada, paquete } = prepararEfectoConCoberturaCompleta();
+    assert.deepEqual(evaluarDisponibilidadCancha(entrada, paquete), impedido);
+  });
+
+  it("H6.3: la evidencia espacial desconocida no permite demostrar la ajenidad del faltante", t => {
+    const { entrada, paquete } = prepararEfectoConCoberturaCompleta();
+    // B2.1–B2.4: sin ámbito u objetivos acreditados no se puede excluir que
+    // el faltante afecte la selección o el fundamento del efecto C1.
+    // D5, pasos 11–12: la cobertura espacial insuficiente impide concluir.
+    paquete.espacial = { estado: "desconocida", causa: "ausente" };
+    const resultado = evaluarDisponibilidadCancha(entrada, paquete);
+    t.diagnostic(JSON.stringify(resultado));
+    assert.deepEqual(resultado, {
+      tipo: "no-determinable", motivos: ["evidencia-espacial-insuficiente"],
+    });
+  });
+
+  it("H6.3 control de precedencia: un faltante C2 acreditado como ajeno conserva el impedimento C1", () => {
+    const { entrada, paquete } = structuredClone(prepararFaltanteAcreditado());
+    assert.deepEqual(evaluarDisponibilidadCancha(entrada, paquete), impedido);
+  });
+
+  it("H6.3 control temporal: el faltante ajeno por horario conserva el impedimento sin prueba de independencia", () => {
+    const { entrada, paquete } = structuredClone(crearPaqueteBase());
+    agregarEfectoSeleccionado(paquete);
+    const faltante = crearFaltanteAcotado(paquete, {
+      faltanteId: "f-rem07-separado",
+      clase: "tiempo-operativo",
+      afectados: [{
+        recursoId: "C1",
+        uso: "cancha",
+        fecha: entrada.fecha,
+        periodo: prep(extremo(15, 0), extremo(16, 0)),
+      }],
+      objetivosAfectados: [],
+    });
+    paquete.ocupaciones.contenido.cobertura["tiempo-operativo"] = {
+      estado: "parcial", faltantes: [faltante],
+    };
+    assert.deepEqual(evaluarDisponibilidadCancha(entrada, paquete), impedido);
+  });
+
+  it("H6.3 correctivo: alcance ausente con evidencia espacial conocida", () => {
+    const { entrada, paquete } = prepararEfectoConCoberturaCompleta();
+    const alcanceIndex = paquete.referencias.findIndex(
+      (ref: ReferenciaResuelta<PeriodoPreparado>) => ref.ref === "ref-alcance-c1-c2",
+    );
+    assert.ok(alcanceIndex >= 0);
+    assert.equal(paquete.espacial.estado, "conocida");
+    paquete.referencias.splice(alcanceIndex, 1);
+
+    verificarAmbosOrdenes({ entrada, paquete }, insuficienciaEspacial);
+  });
+
+  const insuficienciaEspacial = {
+    tipo: "no-determinable", motivos: ["evidencia-espacial-insuficiente"],
+  };
+
+  function verificarAmbosOrdenes(
+    { entrada, paquete }: ReturnType<typeof prepararEfectoConCoberturaCompleta>,
+    esperado: unknown,
+  ) {
+    const efectos = paquete.ocupaciones.contenido.efectos;
+    assert.equal(efectos.length, 2);
+    assert.deepEqual(evaluarDisponibilidadCancha(entrada, paquete), esperado, "orden original");
+    efectos.reverse();
+    assert.deepEqual(evaluarDisponibilidadCancha(entrada, paquete), esperado, "orden inverso");
+  }
+
+  it("H6.3 correctivo: independencia acreditada conserva el impedimento", () => {
+    verificarAmbosOrdenes(prepararEfectoConCoberturaCompleta(), impedido);
+  });
+
+  it("H6.3 correctivo: cruce con evidencia espacial desconocida", () => {
+    const fixture = prepararEfectoConCoberturaCompleta();
+    fixture.paquete.espacial = { estado: "desconocida", causa: "ausente" };
+    verificarAmbosOrdenes(fixture, insuficienciaEspacial);
+  });
+
+  it("H6.3 correctivo: un cruce con unidades compartidas queda fuera del alcance", () => {
+    const fixture = prepararC2Independiente(["u1", "u2"]);
+    agregarEfectoSeleccionado(fixture.paquete);
+    verificarAmbosOrdenes(fixture, {
+      tipo: "no-determinable", motivos: ["dependencia-fuera-del-alcance"],
+    });
+  });
+
+  it("H6.3 correctivo: efecto C2 separado en el tiempo con evidencia espacial desconocida", () => {
+    const fixture = prepararEfectoConCoberturaCompleta();
+    const { paquete } = fixture;
+    const efectoC2 = paquete.ocupaciones.contenido.efectos.find(
+      (efecto: { contenido: { efectoId: string } }) => efecto.contenido.efectoId === "ef-c2",
+    );
+    const hechos: readonly HechoSintetico<PeriodoPreparado>[] = paquete.baseSintetica.hechos;
+    const hechoC2 = hechos.find(hecho => hecho.hechoId === "h-ef-c2");
+    assert.ok(efectoC2 && hechoC2?.datos.clase === "efecto");
+    const periodoSeparado = prep(extremo(15, 0), extremo(16, 0));
+    Object.assign(hechoC2.datos, { periodo: periodoSeparado });
+    efectoC2.contenido.periodo = periodoSeparado;
+    paquete.espacial = { estado: "desconocida", causa: "ausente" };
+    verificarAmbosOrdenes(fixture, impedido);
+  });
+
+  it("H6.3 correctivo: faltante C2 acreditado como ajeno conserva el impedimento", () => {
+    verificarAmbosOrdenes(prepararFaltanteAcreditado(), impedido);
+  });
+
+  it("H6.3 correctivo: la contradicción pertinente prevalece sobre el impedimento", () => {
+    const fixture = prepararEfectoConCoberturaCompleta();
+    const referencias: readonly ReferenciaResuelta<PeriodoPreparado>[] = fixture.paquete.referencias;
+    const alcance = referencias.find(ref => ref.ref === "ref-alcance-c1-c2");
+    assert.ok(alcance?.clase === "alcance");
+    Object.assign(alcance, { hechosEspaciales: ["h-esp-c1", "h-esp-c1"] });
+    verificarAmbosOrdenes(fixture, contradiccion);
+  });
+
+  it("H6.3 correctivo: evidencia espacial desconocida sin efecto de otro recurso", () => {
+    const { entrada, paquete } = crearPaqueteBase();
+    agregarEfectoSeleccionado(paquete);
+    paquete.espacial = { estado: "desconocida", causa: "ausente" };
+    assert.deepEqual(evaluarDisponibilidadCancha(entrada, paquete), impedido);
+  });
+});

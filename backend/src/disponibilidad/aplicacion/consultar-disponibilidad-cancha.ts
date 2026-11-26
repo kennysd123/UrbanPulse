@@ -54,6 +54,10 @@ function esArregloDeStrings(val: unknown): val is string[] {
   return true;
 }
 
+function esArregloDeIdentificadores(val: unknown): val is string[] {
+  return esArregloDeStrings(val) && val.every(id => id.trim().length > 0);
+}
+
 function esFechaCivilValida(val: unknown): val is FechaCivil {
   if (!esObjeto(val)) return false;
   return (
@@ -234,7 +238,7 @@ function validarEstructuraAfirmacion(val: unknown): val is Afirmacion {
       if (
         !esStringNoVacio(val.inventarioId) ||
         !CONSULTAS_VALIDAS.has(val.consulta) ||
-        !esArregloDeStrings(val.elementosIds)
+        !esArregloDeIdentificadores(val.elementosIds)
       ) {
         return false;
       }
@@ -327,8 +331,7 @@ function validarEstructuraPaquete(
       !validarAmbito(u.ambito) ||
       !CONSULTAS_VALIDAS.has(u.consulta) ||
       (u.aplicabilidad !== "aplica" && u.aplicabilidad !== "no-aplica") ||
-      !esArregloDeStrings(u.miembros) ||
-      !u.miembros.every(miembro => miembro.trim().length > 0)
+      !esArregloDeIdentificadores(u.miembros)
     ) {
       return false;
     }
@@ -396,7 +399,7 @@ function validarEstructuraPaquete(
         !CONSULTAS_VALIDAS.has(d.consulta) ||
         !esStringNoVacio(d.universoRef) ||
         (d.estado !== "enumerado" && d.estado !== "no-aplicable") ||
-        !esArregloDeStrings(d.miembros)
+        !esArregloDeIdentificadores(d.miembros)
       ) {
         return false;
       }
