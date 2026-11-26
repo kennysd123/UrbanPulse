@@ -148,3 +148,28 @@ Las seis huellas coincidieron antes de escribir. Se comprobaron seis requisitos,
   - **Apply e implementación siguen pendientes y sin autorización.** Este asiento no reanuda ningún encargo de implementación ni marca tareas como ejecutadas. Pruebas, Verify de implementación y revisión humana del diferencial de código permanecen pendientes. Las diez tareas continúan sin ejecutar.
   - Sync, Archive/cierre, staging, commit, push y PR permanecen sin autorización. No se modifica backend, handoff, expedientes históricos, specs principales ni otros artefactos. No se crea R5.
   - Cualquier cambio posterior de contenido, alcance o contrato requiere una nueva revisión humana de los artefactos exactos. El registro documental y la validación OpenSpec no autorizan Apply ni publicación automática.
+
+## Decisión humana de cierre de G7-F9 R4 — 26/11/2026, America/Lima
+
+- **Registro** `G7-F9-R4-HUMAN-CLOSURE-REGISTRATION-01`.
+- **Mandato y responsable.** El responsable de UrbanPulse que emitió el mensaje humano `G7-F9-R4-HUMAN-CLOSURE-AUTHORIZATION-01` aprobó expresamente el cierre. La fecha efectiva verificada es el 26/11/2026 a las 17:14:40 America/Lima (`2026-11-26T22:14:40Z`). La referencia saneada es la conversación local `01a219a5-4ae8-7492-9847-3e8a1e9657c5`, turno `01a219ec-d3af-77c0-b748-65456cb40798`, mensaje humano `01a219ec-d416-7a23-839c-6b88963f7358`.
+- **Revisión aprobada.** Change `definir-evaluador-interno-disponibilidad-cancha`, revisión R4 y expediente en `28678d780bf220e727dbae6ddfaacc38df552489`. El dictamen `G7-F9-R4-FINAL-CLOSURE-READINESS-REVIEW-01` lo declaró apto con observaciones no bloqueantes.
+- **Decisión y alcance.** Se aprueba el cierre humano de G7-F9 R4 exclusivamente para el evaluador interno sintético de disponibilidad de cancha en memoria. El alcance excluye disponibilidad operativa real, persistencia de disponibilidad, concurrencia productiva, confirmación de reservas reales, procesamiento de pagos, despliegue y publicación.
+- **Evidencia.** El cierre se fundamenta en las aprobaciones R1–R4, el mandato previo Apply R4, la autorización independiente del commit técnico, D1–D6 y B1–B4, los 69 escenarios normativos, REM09–REM12, la revisión Git conforme y las [10/10 tareas formalmente aceptadas](tasks.md). El [registro de ejecución](execution-record.md) conserva 10.5 como antecedente histórico y 10.6 como asiento de recuperación y acreditación.
+- **Tests y Verify.** Windows registró 783 PASS funcionales únicos, 0 FAIL y 4 SKIP. WSL registró 787 PASS funcionales únicos, 0 FAIL y 0 SKIP, con SEC-02 **4/4 PASS**. TypeScript 5.9.3, Verify y la revisión Git quedaron conformes dentro del alcance y los límites del expediente.
+
+### Limitaciones y pendientes conservados
+
+- **L1.** SEC-02 verificadas en WSL, con cuatro omisiones en Windows nativo.
+- **L2.** Versiones exactas verificadas en WSL, Node `24.22.3` y npm `11.19.1`.
+- **L3.** El README limita sus afirmaciones a las guardas y variantes verificadas.
+- **L4.** Aceptación limitada a la [trazabilidad normativa mínima local](l4-provenance-note.md).
+- **L5.** Evaluador exclusivamente sintético en memoria.
+- **L6.** Cobertura limitada a las variantes verificadas.
+- **Asuntos externos.** PC-04, P04-05, PC-05 y PC-11 siguen abiertos, RF13 pendiente y ADR-012 propuesta. REVIEW-12 y los demás informes auxiliares conservan sus limitaciones de recuperación.
+
+### Cierre/Archive y puertas posteriores
+
+- **Decisión humana de cierre.** Aprobada para el alcance sintético indicado.
+- **Registro documental.** Incorporado en la copia de trabajo, pendiente de auditoría independiente y versionado. Staging y commit requieren autorizaciones separadas.
+- **Operaciones posteriores.** Sync, Archive, push, publicación y despliegue siguen sin autorización. G7-F10 permanece sin iniciar.
