@@ -717,6 +717,22 @@ L3 conserva la precisión documental de README versionada en `25edf5a`. L4 conse
 
 PC-04, P04-05, PC-05 y PC-11 continúan abiertos. RF13 sigue pendiente y ADR-012 sigue propuesta. Estos asuntos corresponden a decisiones de alcance operativo. El cierre humano de G7-F9, la eventual revisión de destinos de Sync, Archive, la publicación y el inicio de G7-F10 conservan sus puertas separadas. G7-F9 permanece abierto.
 
+### 10.5. Estado de acreditación del mandato Apply R4
+
+**Estado al 26/11/2026: autorización previa Apply R4 no verificable.**
+
+El expediente acredita la aprobación normativa R4 del 18/11/2026, vinculada a sus huellas originales, así como la implementación sintética versionada, las remediaciones REM09–REM12, las verificaciones Windows/WSL y la aceptación formal de las diez tareas.
+
+Sin embargo, las búsquedas documentales efectuadas no permitieron localizar un mandato original independiente que acredite la autorización previa para iniciar Apply de R4. Los permisos recuperados de R1, R2 y R3 tienen alcances propios y no se extienden automáticamente a R4.
+
+Esta situación constituye una **brecha de acreditación documental**. No demuestra por sí misma que nunca existiera una autorización, pero tampoco permite tenerla por concedida.
+
+Conforme a las puertas vigentes del SDD, una decisión documental actual no sustituye retroactivamente el mandato previo. Hasta recuperar y cotejar evidencia original suficiente, o establecer mediante un procedimiento formal aplicable una vía normativamente válida, la puerta Apply R4 permanece sin acreditar y G7-F9 debe continuar abierto.
+
+Este asiento no modifica la conformidad técnica del evaluador sintético, los resultados de Verify ni las diez aceptaciones versionadas. Tampoco autoriza cierre, Sync, Archive, publicación, despliegue ni inicio de G7-F10.
+
+**Referencia:** `G7-F9-R4-APPLY-AUTHORIZATION-GATE-REVIEW-01`. Fecha de documentación: 26/11/2026. Se conservan las limitaciones L1–L6 y la recuperación parcial de informes auxiliares.
+
 [spec]: specs/evaluacion-interna-disponibilidad-cancha/spec.md
 [design]: design.md
 [contrato]: ../../../backend/src/disponibilidad/dominio/contrato-evaluacion-cancha.ts
