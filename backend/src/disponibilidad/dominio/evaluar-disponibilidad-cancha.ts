@@ -1275,10 +1275,15 @@ export function evaluarDisponibilidadCancha(
       if (!ambitoCubre(alcance.ambito, seleccion)) return "insuficiente";
       const motivoRelacion = verificarAmbitosDelRespaldo(relacion.respaldo, relacionado, [seleccion]);
       if (motivoRelacion) return motivoRelacion;
-      if (!unidadesSeleccionadas.length || !relacionado.datos.unidadesUso.length) return "insuficiente";
+      const unidadesRelacionadas = relacionado.datos.unidadesUso;
+      if (
+        new Set(unidadesSeleccionadas).size !== unidadesSeleccionadas.length ||
+        new Set(unidadesRelacionadas).size !== unidadesRelacionadas.length
+      ) return "contradictorio";
+      if (!unidadesSeleccionadas.length || !unidadesRelacionadas.length) return "insuficiente";
       if (
         relacion.relacion !== "independencia-acreditada" ||
-        !conjuntosDisjuntos(unidadesSeleccionadas, relacionado.datos.unidadesUso)
+        !conjuntosDisjuntos(unidadesSeleccionadas, unidadesRelacionadas)
       ) return;
 
       const respaldos = [respaldoSeleccionado, relacion.respaldo] as const;

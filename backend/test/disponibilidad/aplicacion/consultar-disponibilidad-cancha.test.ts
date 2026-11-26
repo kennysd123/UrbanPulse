@@ -1025,3 +1025,46 @@ describe("REM08 H7.2 — Identificadores de unidades de uso en B4 A", () => {
     });
   }
 });
+
+describe("REM09 — B4 unidades repetidas en Aplicación", () => {
+  const compatible = { tipo: "compatible-segun-evidencia", recursoId: "C1", bloqueId: "B1" };
+  const contradictoria = { tipo: "no-determinable", motivos: ["evidencia-contradictoria"] };
+  const dependenciaCompartida = { tipo: "no-determinable", motivos: ["dependencia-fuera-del-alcance"] };
+
+  for (const [caso, unidadesC1, unidadesC2, esperado] of [
+    ["control válido con unidades disjuntas", ["u1"], ["u2"], compatible],
+    ["duplicado dentro de C1", ["u1", "u1"], ["u2"], contradictoria],
+    ["duplicado dentro de C2", ["u1"], ["u2", "u2"], contradictoria],
+    ["duplicados dentro de ambas asignaciones", ["u1", "u1"], ["u2", "u2"], contradictoria],
+    ["control con una unidad compartida entre C1 y C2", ["u1"], ["u1"], dependenciaCompartida],
+  ] as const) {
+    it(caso, async t => {
+      const { entrada, paquete } = prepararC2Independiente([...unidadesC2]);
+      const recibido = desconvertirPeriodos(paquete);
+      const seleccionado = recibido.baseSintetica.hechos.find(hecho => hecho.hechoId === "h-esp-c1");
+      assert.ok(seleccionado?.datos.clase === "espacio");
+      Object.assign(seleccionado.datos, { unidadesUso: [...unidadesC1] });
+
+      const antes = JSON.stringify({ entrada, recibido });
+      const contarPreparaciones = observarPreparacion(recibido);
+
+      let adquisiciones = 0;
+      const puerto: PuertoEvidenciasDisponibilidadCancha = Object.freeze({
+        async obtener(solicitud: EntradaEvaluacionCancha) {
+          adquisiciones++;
+          assert.deepEqual(solicitud, entrada);
+          return { tipo: "obtenida", paquete: recibido } as const;
+        },
+      });
+      const observado = await consultarDisponibilidadCancha(entrada, puerto);
+      const preparaciones = contarPreparaciones();
+
+      t.diagnostic(JSON.stringify({ esperado, observado, adquisiciones, preparaciones }));
+      assert.equal(adquisiciones, 1);
+      assert.equal(preparaciones, 1);
+      assert.equal(JSON.stringify({ entrada, recibido }), antes);
+      // La igualdad completa también descarta datos privados o detalles del paquete en la salida.
+      assert.deepEqual(observado, esperado);
+    });
+  }
+});

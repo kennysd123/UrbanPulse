@@ -4936,3 +4936,79 @@ describe("REM08 H7.1 — Precedencia de evidencia de ocupación", () => {
     });
   });
 });
+
+describe("REM09 — B4 unidades repetidas en Dominio", () => {
+  const compatible = { tipo: "compatible-segun-evidencia", recursoId: "C1", bloqueId: "B1" };
+  const contradictoria = { tipo: "no-determinable", motivos: ["evidencia-contradictoria"] };
+  const dependenciaCompartida = { tipo: "no-determinable", motivos: ["dependencia-fuera-del-alcance"] };
+
+  function congelar(valor: unknown): void {
+    if (valor === null || typeof valor !== "object" || Object.isFrozen(valor)) return;
+    Object.freeze(valor);
+    for (const clave of Reflect.ownKeys(valor)) congelar(Reflect.get(valor, clave));
+  }
+
+  for (const [caso, unidadesC1, unidadesC2, esperado] of [
+    ["control válido con unidades disjuntas", ["u1"], ["u2"], compatible],
+    ["duplicado dentro de C1", ["u1", "u1"], ["u2"], contradictoria],
+    ["duplicado dentro de C2", ["u1"], ["u2", "u2"], contradictoria],
+    ["duplicados dentro de ambas asignaciones", ["u1", "u1"], ["u2", "u2"], contradictoria],
+    ["control con una unidad compartida entre C1 y C2", ["u1"], ["u1"], dependenciaCompartida],
+  ] as const) {
+    it(caso, t => {
+      function evaluarSinMutar(invertir: boolean) {
+        const { entrada, paquete } = prepararC2Independiente([...unidadesC2]);
+        const seleccionado = paquete.baseSintetica.hechos.find(
+          (hecho: HechoSintetico<PeriodoPreparado>) => hecho.hechoId === "h-esp-c1",
+        );
+        assert.ok(seleccionado?.datos.clase === "espacio");
+        Object.assign(seleccionado.datos, { unidadesUso: [...unidadesC1] });
+
+        const alcance = paquete.referencias.find(
+          (referencia: { ref: string }) => referencia.ref === "ref-alcance-c1-c2",
+        );
+        assert.ok(alcance?.clase === "alcance");
+        if (invertir) alcance.hechosEspaciales.reverse();
+
+        congelar(entrada);
+        congelar(paquete);
+        return evaluarDisponibilidadCancha(entrada, paquete);
+      }
+
+      const directo = evaluarSinMutar(false);
+      const inverso = evaluarSinMutar(true);
+
+      t.diagnostic(JSON.stringify({ esperado, directo, inverso }));
+      assert.deepEqual(inverso, directo, "resultado completo en ambos órdenes de la pareja");
+      assert.deepEqual(directo, esperado);
+    });
+  }
+});
+
+it("REM09 — D5: la contradicción B4 prevalece sobre un impedimento acreditado", () => {
+  const { entrada, paquete } = prepararC2Independiente();
+  agregarEfectoSeleccionado(paquete, "rem09");
+  const universo = paquete.baseSintetica.universos.find(
+    (u: UniversoSintetico<PeriodoPreparado>) => u.universoId === "u-conf",
+  );
+  const inventario = paquete.baseSintetica.hechos.find(
+    (h: HechoSintetico<PeriodoPreparado>) => h.hechoId === "h-inv-conf",
+  );
+  assert.ok(universo && inventario?.datos.clase === "inventario");
+  Object.assign(universo, { miembros: [...universo.miembros, "h-ef-rem09"] });
+  Object.assign(inventario.datos, { miembros: [...inventario.datos.miembros, "h-ef-rem09"] });
+  assert.deepEqual(evaluarDisponibilidadCancha(entrada, paquete), {
+    tipo: "impedido", motivo: "uso-incompatible",
+  });
+
+  const asignacion = paquete.baseSintetica.hechos.find(
+    (h: HechoSintetico<PeriodoPreparado>) => h.hechoId === "h-esp-c2",
+  );
+  assert.ok(asignacion?.datos.clase === "espacio");
+  Object.assign(asignacion.datos, { unidadesUso: ["u2", "u2"] });
+
+  const esperado = { tipo: "no-determinable", motivos: ["evidencia-contradictoria"] };
+  assert.deepEqual(evaluarDisponibilidadCancha(entrada, paquete), esperado);
+  paquete.ocupaciones.contenido.efectos.reverse();
+  assert.deepEqual(evaluarDisponibilidadCancha(entrada, paquete), esperado);
+});
