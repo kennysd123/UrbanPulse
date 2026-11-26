@@ -5012,3 +5012,40 @@ it("REM09 — D5: la contradicción B4 prevalece sobre un impedimento acreditado
   paquete.ocupaciones.contenido.efectos.reverse();
   assert.deepEqual(evaluarDisponibilidadCancha(entrada, paquete), esperado);
 });
+
+describe("REM10 — D2 inventario de relaciones vacío en Dominio", () => {
+  const compatible = { tipo: "compatible-segun-evidencia", recursoId: "C1", bloqueId: "B1" };
+  const contradiccion = { tipo: "no-determinable", motivos: ["evidencia-contradictoria"] };
+
+  function congelar(valor: unknown): void {
+    if (valor === null || typeof valor !== "object" || Object.isFrozen(valor)) return;
+    Object.freeze(valor);
+    for (const clave of Reflect.ownKeys(valor)) congelar(Reflect.get(valor, clave));
+  }
+
+  for (const [variante, unidades, esperado] of [
+    ["control con una unidad", ["u1"], compatible],
+    ["duplicado simple", ["u1", "u1"], contradiccion],
+    ["duplicado no adyacente", ["u1", "u2", "u1"], contradiccion],
+    ["control con varias unidades únicas", ["u1", "u2"], compatible],
+  ] as const) {
+    it(variante, t => {
+      const { entrada, paquete } = crearPaqueteBase();
+      assert.equal(paquete.espacial.estado, "conocida");
+      assert.equal(paquete.espacial.contenido.coberturaRelaciones.estado, "completa");
+      assert.deepEqual(paquete.espacial.contenido.relaciones, []);
+      const seleccionado = paquete.baseSintetica.hechos.find(
+        (hecho: HechoSintetico<PeriodoPreparado>) => hecho.hechoId === "h-esp-c1",
+      );
+      assert.ok(seleccionado?.datos.clase === "espacio");
+      Object.assign(seleccionado.datos, { unidadesUso: [...unidades] });
+
+      congelar(entrada);
+      congelar(paquete);
+      const observado = evaluarDisponibilidadCancha(entrada, paquete);
+      t.diagnostic(JSON.stringify({ esperado, observado }));
+      assert.deepEqual(evaluarDisponibilidadCancha(entrada, paquete), observado);
+      assert.deepEqual(observado, esperado);
+    });
+  }
+});

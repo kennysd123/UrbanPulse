@@ -1226,6 +1226,9 @@ export function evaluarDisponibilidadCancha(
     if (!inventario.valido) return falta(motivoDeEvidencia(inventario.motivo, insuficiencia));
 
     const unidadesSeleccionadas = seleccionado.datos.unidadesUso;
+    if (new Set(unidadesSeleccionadas).size !== unidadesSeleccionadas.length) {
+      return falta("evidencia-contradictoria");
+    }
     const respaldoSeleccionado = espacial.respaldo;
     const referenciaEspacio = espacio.ref;
     const ambitoEspacio = espacio.ambito;
@@ -1276,10 +1279,7 @@ export function evaluarDisponibilidadCancha(
       const motivoRelacion = verificarAmbitosDelRespaldo(relacion.respaldo, relacionado, [seleccion]);
       if (motivoRelacion) return motivoRelacion;
       const unidadesRelacionadas = relacionado.datos.unidadesUso;
-      if (
-        new Set(unidadesSeleccionadas).size !== unidadesSeleccionadas.length ||
-        new Set(unidadesRelacionadas).size !== unidadesRelacionadas.length
-      ) return "contradictorio";
+      if (new Set(unidadesRelacionadas).size !== unidadesRelacionadas.length) return "contradictorio";
       if (!unidadesSeleccionadas.length || !unidadesRelacionadas.length) return "insuficiente";
       if (
         relacion.relacion !== "independencia-acreditada" ||

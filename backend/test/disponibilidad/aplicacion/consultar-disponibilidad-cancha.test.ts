@@ -1068,3 +1068,45 @@ describe("REM09 — B4 unidades repetidas en Aplicación", () => {
     });
   }
 });
+
+describe("REM10 — D2 inventario de relaciones vacío en Aplicación", () => {
+  const compatible = { tipo: "compatible-segun-evidencia", recursoId: "C1", bloqueId: "B1" };
+  const contradiccion = { tipo: "no-determinable", motivos: ["evidencia-contradictoria"] };
+
+  for (const [variante, unidades, esperado] of [
+    ["control con una unidad", ["u1"], compatible],
+    ["duplicado simple", ["u1", "u1"], contradiccion],
+    ["duplicado no adyacente", ["u1", "u2", "u1"], contradiccion],
+    ["control con varias unidades únicas", ["u1", "u2"], compatible],
+  ] as const) {
+    it(variante, async t => {
+      const { entrada, paquete } = crearPaqueteBase();
+      const recibido = desconvertirPeriodos(paquete);
+      assert.ok(recibido.espacial.estado === "conocida");
+      assert.equal(recibido.espacial.contenido.coberturaRelaciones.estado, "completa");
+      assert.deepEqual(recibido.espacial.contenido.relaciones, []);
+      const seleccionado = recibido.baseSintetica.hechos.find(hecho => hecho.hechoId === "h-esp-c1");
+      assert.ok(seleccionado?.datos.clase === "espacio");
+      Object.assign(seleccionado.datos, { unidadesUso: [...unidades] });
+
+      const antes = JSON.stringify({ entrada, recibido });
+      const contarPreparaciones = observarPreparacion(recibido);
+      let adquisiciones = 0;
+      const puerto: PuertoEvidenciasDisponibilidadCancha = Object.freeze({
+        async obtener(solicitud: EntradaEvaluacionCancha) {
+          adquisiciones++;
+          assert.deepEqual(solicitud, entrada);
+          return { tipo: "obtenida", paquete: recibido } as const;
+        },
+      });
+
+      const observado = await consultarDisponibilidadCancha(entrada, puerto);
+      const preparaciones = contarPreparaciones();
+      t.diagnostic(JSON.stringify({ esperado, observado, adquisiciones, preparaciones }));
+      assert.equal(adquisiciones, 1);
+      assert.equal(preparaciones, 1);
+      assert.equal(JSON.stringify({ entrada, recibido }), antes);
+      assert.deepEqual(observado, esperado);
+    });
+  }
+});
