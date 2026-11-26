@@ -55,3 +55,13 @@ Las corridas finales tuvieron cero fallos. Las cuatro omisiones de Windows corre
 | Horario comercial sin revisión | SQLite devuelve ausencia con `query_only` habilitado y sin cambios de filas. |
 
 Los 11 escenarios quedaron cubiertos. Aplicación importa solo el núcleo temporal y la referencia funcional. Infraestructura implementa el puerto propio y ejecuta un único SELECT parametrizado. El DDL activa las claves foráneas al preparar la conexión, fuera de la lectura. G7-F9 conserva su evaluador y su puerto sintético. Se verificaron OpenSpec estricto, el diferencial y el índice. PC-04, P04-05, PC-05 y PC-11 siguen abiertos, RF13 pendiente y ADR-012 propuesta. L1–L6 conservan su alcance.
+
+## Cierre humano G7-F10-HUMAN-CLOSURE-01
+
+- **Mandato y fecha efectiva.** El responsable de UrbanPulse aprobó el resultado técnico y autorizó registrar el cierre mediante G7-F10-HUMAN-CLOSURE-01, con fecha efectiva 26/11/2026, America/Lima.
+- **Revisión cerrada.** Commit técnico `a9a85d8c247a093a40caa724f0f15bd8bda678a2`, verificado en G7-F10-TECHNICAL-COMMIT-01. La decisión se limita a la consulta interna de bloques configurados de cancha por recurso y fecha civil en SQLite de demostración. Quedan fuera la disponibilidad operativa, las reservas reales, los pagos, la selección de revisión vigente, la concurrencia productiva y el despliegue.
+- **Evidencia aceptada.** G7-F10-APPLY-RESULT-01 registra Apply y Verify conformes, 6/6 tareas completadas y 11/11 escenarios cubiertos. TypeScript 5.9.3 compiló en ambos entornos. Las dos suites nuevas registraron 26 aprobadas por entorno. La suite general registró 814 aprobadas y 0 omitidas en WSL, y 810 aprobadas y 4 omitidas en Windows nativo, con 0 fallos en ambas corridas finales. OpenSpec estricto confirmó la estructura del change.
+- **L1 y L2.** Las cuatro omisiones de enlaces simbólicos de Solicitudes en Windows pasaron en WSL. Las versiones declaradas Node 24.22.3 y npm 11.19.1 se verificaron en WSL. Windows usó Node 24.14.0 y npm 11.9.0. La evidencia se circunscribe a cada entorno.
+- **L3 y L4.** Las afirmaciones del README de G7-F9 se limitan a las guardas y variantes verificadas. La aceptación de trazabilidad de G7-F9 conserva su alcance normativo mínimo y local.
+- **L5 y L6.** El evaluador de G7-F9 sigue siendo exclusivamente sintético en memoria. El alcance de la evidencia se limita a los escenarios y variantes ejecutados.
+- **Pendientes y operaciones posteriores.** PC-04, P04-05, PC-05 y PC-11 permanecen abiertos, RF13 pendiente y ADR-012 propuesta. Este asiento registra el cierre humano dentro del alcance aprobado. Sync y Archive siguen sin autorización, al igual que staging, commit de este asiento, push y despliegue.
