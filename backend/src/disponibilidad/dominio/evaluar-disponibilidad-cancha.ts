@@ -1431,6 +1431,7 @@ export function evaluarDisponibilidadCancha(
   let hayDependenciaFueraDelAlcance = false;
   let hayInsuficienciaEspacial = false;
   let hayInsuficienciaOcupaciones = false;
+  let hayEfectoDeAmbitoDesconocido = false;
 
   const efectosVistos = new Set<string>();
 
@@ -1439,7 +1440,8 @@ export function evaluarDisponibilidadCancha(
       if (efectoEvidencia.estado === "contradictoria") {
         hayContradiccionPertinente = true;
       } else {
-        hayInsuficienciaOcupaciones = true;
+        // B2: un efecto desconocido carece de ámbito para acreditar su ajenidad.
+        hayEfectoDeAmbitoDesconocido = true;
       }
       continue;
     }
@@ -1592,7 +1594,12 @@ export function evaluarDisponibilidadCancha(
 
   // Paso 11: ambos motivos espaciales se registran solo para cruces
   // acreditados de otros recursos sin independencia demostrada.
-  if (hayImpedimentoConcluyente && !hayInsuficienciaEspacial && !hayDependenciaFueraDelAlcance) {
+  if (
+    hayImpedimentoConcluyente &&
+    !hayEfectoDeAmbitoDesconocido &&
+    !hayInsuficienciaEspacial &&
+    !hayDependenciaFueraDelAlcance
+  ) {
     return {
       tipo: "impedido",
       motivo: "uso-incompatible",
@@ -1612,7 +1619,7 @@ export function evaluarDisponibilidadCancha(
       motivos: ["dependencia-fuera-del-alcance"],
     };
   }
-  if (hayInsuficienciaOcupaciones) {
+  if (hayInsuficienciaOcupaciones || hayEfectoDeAmbitoDesconocido) {
     return {
       tipo: "no-determinable",
       motivos: ["cobertura-de-ocupaciones-insuficiente"],

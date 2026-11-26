@@ -988,3 +988,40 @@ describe("REM07 — Reproducción en Aplicación", () => {
     });
   }
 });
+
+describe("REM08 H7.2 — Identificadores de unidades de uso en B4 A", () => {
+  const compatible = { tipo: "compatible-segun-evidencia", recursoId: "C1", bloqueId: "B1" };
+  const invalido = { tipo: "fallo-tecnico", causa: "contrato-de-evidencia-invalido" };
+
+  for (const [caso, unidades, resultado, preparaciones] of [
+    ["Grupo A — B4 A: unidades válidas y disjuntas", ["u2"], compatible, 1],
+    ["Grupo A — D5: colección vacía rechazada por cardinalidad", [], invalido, 0],
+    ["Grupo B — H7.2-A: identificador vacío", [""], invalido, 0],
+    ["Grupo B — H7.2-B: identificador de solo espacios", ["  "], invalido, 0],
+  ] as const) {
+    it(caso, async t => {
+      // B4 conserva ambos respaldos y la pareja. Solo se sustituye unidadesUso de C2.
+      // D5 exige detenerse ante una colección ilegible. Para sus miembros se aplica
+      // el criterio de identificador no vacío, incluido el tratamiento de solo espacios.
+      const { entrada, paquete } = prepararC2Independiente();
+      const recibido = desconvertirPeriodos(paquete);
+      const hecho = recibido.baseSintetica.hechos.find(h => h.hechoId === "h-esp-c2");
+      assert.ok(hecho?.datos.clase === "espacio");
+      Object.assign(hecho.datos, { unidadesUso: [...unidades] });
+
+      const contarPreparaciones = observarPreparacion(recibido);
+      let adquisiciones = 0;
+      const observado = await consultarDisponibilidadCancha(entrada, {
+        async obtener() {
+          adquisiciones++;
+          return { tipo: "obtenida", paquete: recibido };
+        },
+      });
+
+      const esperado = { resultado, adquisiciones: 1, preparaciones };
+      const actual = { resultado: observado, adquisiciones, preparaciones: contarPreparaciones() };
+      t.diagnostic(JSON.stringify({ esperado, actual }));
+      assert.deepEqual(actual, esperado);
+    });
+  }
+});

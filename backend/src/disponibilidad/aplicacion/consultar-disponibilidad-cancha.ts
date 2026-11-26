@@ -380,7 +380,7 @@ function validarEstructuraPaquete(
         }
       }
     } else if (d.clase === "espacio") {
-      if (!esArregloDeStrings(d.unidadesUso) || d.unidadesUso.length === 0) return false;
+      if (!esArregloDeIdentificadores(d.unidadesUso) || d.unidadesUso.length === 0) return false;
     } else if (d.clase === "efecto") {
       if (
         !esStringNoVacio(d.efectoId) ||

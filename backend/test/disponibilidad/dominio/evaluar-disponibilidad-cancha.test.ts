@@ -4848,3 +4848,91 @@ describe("REM07 — Reproducción en Dominio", () => {
     assert.deepEqual(evaluarDisponibilidadCancha(entrada, paquete), impedido);
   });
 });
+
+describe("REM08 H7.1 — Precedencia de evidencia de ocupación", () => {
+  const impedido = { tipo: "impedido", motivo: "uso-incompatible" };
+  const insuficiente = {
+    tipo: "no-determinable", motivos: ["cobertura-de-ocupaciones-insuficiente"],
+  };
+  const desconocido = { estado: "desconocida", causa: "ausente" } as const;
+
+  function conEfectoC1() {
+    const fixture = crearPaqueteBase();
+    const { paquete } = fixture;
+    agregarEfectoSeleccionado(paquete, "rem08");
+
+    // B3/D3: reflejar el efecto C1 en el inventario y su universo, sin alterar el corte.
+    const universo = paquete.baseSintetica.universos.find(
+      (u: UniversoSintetico<PeriodoPreparado>) => u.universoId === "u-conf",
+    );
+    const inventario = paquete.baseSintetica.hechos.find(
+      (h: HechoSintetico<PeriodoPreparado>) => h.hechoId === "h-inv-conf",
+    );
+    assert.ok(universo && inventario?.datos.clase === "inventario");
+    Object.assign(universo, { miembros: ["h-ef-rem08"] });
+    Object.assign(inventario.datos, { miembros: ["h-ef-rem08"] });
+    return fixture;
+  }
+
+  function evaluarAmbosOrdenes({ entrada, paquete }: ReturnType<typeof conEfectoC1>) {
+    const efectos = paquete.ocupaciones.contenido.efectos;
+    assert.ok(efectos.length > 1);
+    const directo = evaluarDisponibilidadCancha(entrada, paquete);
+    efectos.reverse();
+    const inverso = evaluarDisponibilidadCancha(entrada, paquete);
+    assert.deepEqual(inverso, directo, "resultado completo en ambos órdenes de efectos");
+    return { directo, inverso };
+  }
+
+  it("Grupo A — D5 paso 11: el efecto acreditado C1 basta por sí solo", () => {
+    const { entrada, paquete } = conEfectoC1();
+    assert.deepEqual(evaluarDisponibilidadCancha(entrada, paquete), impedido);
+  });
+
+  it("Grupo A — B2/D3: un efecto desconocido sin candidato produce insuficiencia", () => {
+    const { entrada, paquete } = crearPaqueteBase();
+    paquete.ocupaciones.contenido.efectos.push(desconocido);
+    assert.deepEqual(evaluarDisponibilidadCancha(entrada, paquete), insuficiente);
+  });
+
+  it("Grupo B — B2/D5: un efecto desconocido pertinente impide concluir sobre C1", t => {
+    const fixture = conEfectoC1();
+    // Única variación: añadir un efecto sin ámbito acreditado. B2 lo considera pertinente.
+    fixture.paquete.ocupaciones.contenido.efectos.push(desconocido);
+    const { directo, inverso } = evaluarAmbosOrdenes(fixture);
+    t.diagnostic(JSON.stringify({ esperado: insuficiente, directo, inverso }));
+    assert.deepEqual(directo, insuficiente);
+  });
+
+  it("Grupo A — B2/D5: un faltante acotado y separado en el tiempo conserva el impedimento", () => {
+    const { entrada, paquete } = conEfectoC1();
+    // Cambia solo la cobertura de tiempo operativo, con testigo del ámbito y los objetivos.
+    const faltante = crearFaltanteAcotado(paquete, {
+      faltanteId: "f-rem08-separado",
+      clase: "tiempo-operativo",
+      afectados: [{
+        recursoId: "C1",
+        uso: "cancha",
+        fecha: entrada.fecha,
+        periodo: prep(extremo(15, 0), extremo(16, 0)),
+      }],
+      objetivosAfectados: [],
+    });
+    paquete.ocupaciones.contenido.cobertura["tiempo-operativo"] = {
+      estado: "parcial", faltantes: [faltante],
+    };
+    assert.deepEqual(evaluarDisponibilidadCancha(entrada, paquete), impedido);
+  });
+
+  it("Grupo A — D5 paso 10: la contradicción sobre el fundamento C1 prevalece", () => {
+    const fixture = conEfectoC1();
+    // La referencia existente identifica el fundamento del candidato, no un conflicto ajeno.
+    fixture.paquete.ocupaciones.contenido.efectos.push(
+      desconocido,
+      { estado: "contradictoria", referencias: ["ref-i-rem08"] },
+    );
+    assert.deepEqual(evaluarAmbosOrdenes(fixture).directo, {
+      tipo: "no-determinable", motivos: ["evidencia-contradictoria"],
+    });
+  });
+});
