@@ -8,7 +8,8 @@
 | Capability | `evaluacion-interna-disponibilidad-cancha` |
 | Revisión normativa | R4, con las aprobaciones históricas R1–R3 preservadas según sus asientos |
 | Rama | `codex/modelo-reservas-confirmacion-consistente` |
-| HEAD de referencia | `a9011815c4dc59f0b4b50dff0999e3f1c642ecba` |
+| Commit técnico REM08 de referencia | `a9011815c4dc59f0b4b50dff0999e3f1c642ecba` |
+| HEAD de referencia para la decisión L4 | `3ac4f40115573543fb928c28deb0f72c193789a5` |
 | Naturaleza | Evidencia posterior de implementación y Verify del evaluador interno sintético de cancha |
 | Estado | Pendiente de aprobación humana de cierre |
 
@@ -23,6 +24,8 @@ La actualización `G7-F9-R4-EXECUTION-RECORD-UPDATE-06-DRAFT-01` incorpora la au
 El borrador `G7-F9-R4-EXECUTION-RECORD-UPDATE-07-DRAFT-01` documenta la auditoría posterior a REM06, la reproducción REM07, las dos correcciones técnicas, su revisión de staging, el commit local `01f9161` y el Verify ejecutado antes de ese commit. La aceptación de tareas sigue pendiente de revisión independiente.
 
 El borrador `G7-F9-R4-EXECUTION-RECORD-UPDATE-08-DRAFT-01` incorpora la auditoría posterior a REM07 y anterior a REM08, la reproducción y corrección de H7.1 y H7.2, el staging técnico, el commit local `a901181` y su Verify previo. La cadena verificada en Git es `01f9161` (REM07 técnico) → `3b7a4a1` (UPDATE-07 documental) → `a901181` (REM08 técnico).
+
+El borrador `G7-F9-R4-L4-DECISION-RECORD-DRAFT-01` registra en la sección 6 la aceptación limitada de L4 emitida por el responsable.
 
 ## 2. Integridad normativa
 
@@ -599,15 +602,27 @@ El informe previo registró resultados favorables de compilación TypeScript, `t
 | L1 — Windows | Se omitieron cuatro [pruebas SQLite de Solicitudes][sqlite] por restricciones de creación de enlaces simbólicos. Quedaron sin ejecutar el rechazo de un enlace válido hacia dentro del repositorio, el rechazo de un enlace roto, la aceptación de un enlace válido hacia fuera y el rechazo de un enlace roto usado como ancestro. Son límites de la regresión de rutas de Solicitudes. **Estado:** pendiente de aceptación humana expresa. |
 | L2 — Node/npm | El Verify anterior usó Node `24.14.0` frente a `24.22.3` declarado. La segunda remediación usó Node `24.14.0` y npm `11.9.0` frente a Node `24.22.3` y npm `11.19.1` declarados por el [backend][package]. Los Verify de REM03, REM04 y REM05+B1.2 mantuvieron esa diferencia. **Estado:** pendiente de decisión sobre aceptación o verificación complementaria. |
 | L3 — README | El README anterior afirmaba «validación estructural exhaustiva» y se había solicitado limitarla a lo verificado. **Corregida documentalmente en `25edf5a`.** La [redacción vigente][readme] elimina esa afirmación y se ciñe a las guardas y variantes probadas. La evidencia se limita a los casos comprobados. |
-| L4 — Dependencias G5/G6-B | `openspec/specs/confirmacion-consistente/spec.md` y `openspec/changes/precisar-periodos-temporales-pc-04/approval.md` siguen sin seguimiento. Sus dependencias incluyen los expedientes de `precisar-periodos-temporales-pc-04`, `formalizar-contratos-confirmacion-mvp`, `modelo-reservas-confirmacion-consistente` y `decision-workspace/PC-04-decisiones-y-antecedentes.md`. Un checkout limpio carece de esos destinos locales sin seguimiento. Véanse las referencias de [proposal.md](proposal.md). **Estado:** pendiente de resolución o aceptación documentada para publicación reproducible y cierre. |
+| L4 — Dependencias G5/G6-B | **Estado vigente: aceptación expresa limitada a la trazabilidad normativa mínima para el cierre local de G7-F9 R4.** Los dos destinos normativos directos están en Git. Los límites de reproducibilidad y las exclusiones aceptadas constan en el asiento de esta sección y en la [nota de procedencia L4](l4-provenance-note.md). |
 | L5 — Alcance sintético | La evidencia cubre evaluación en memoria y adquisición mediante dobles. No existe integración operativa, persistencia de disponibilidad, confirmación de reservas ni garantía de snapshot concurrente. **Estado:** limitación inherente al alcance aprobado. |
 | L6 — Cobertura de variantes | La segunda remediación amplió las pruebas de B1.7, B3.3 y D5. REM03 añadió las variantes H1 y H2 y el aislamiento del criterio B1.4. REM04 añadió H3.1–H3.5 y B1.5/D3. REM05 y B1.2 añadieron H4.1–H4.5 y la cobertura temporal del hecho en `verificarRespaldo`. Las 69/69 correspondencias miden los escenarios enumerados y las aserciones ejecutadas. La evidencia se limita a las variantes comprobadas. **Estado:** límite de evidencia que se debe considerar en la aceptación formal. |
+
+Los párrafos siguientes conservan el estado de las limitaciones registrado en cada Verify histórico. En el registro REM08 versionado en `0eb898ee8976b22e1dcab0a6b87de297339ad0e7`, L4 describía la ausencia en Git de la spec principal de confirmación y del acta G5/G6-B enlazadas desde [proposal.md](proposal.md). También identificaba como antecedentes locales los expedientes temporales, normativos y conceptuales y el expediente PC-04.
 
 REM06 mantuvo las cuatro omisiones de L1 y el entorno efectivo de L2, Node/npm `24.14.0 / 11.9.0` frente a `24.22.3 / 11.19.1` declarados. Las catorce pruebas REM06 amplían las variantes ejercitadas dentro de L6. Se conservan la precisión histórica del README (L3), las referencias G5/G6-B sin seguimiento (L4) y el alcance sintético en memoria (L5).
 
 REM07 conserva L1–L6. El Verify mantuvo las cuatro omisiones SQLite y el entorno efectivo Node/npm `24.14.0 / 11.9.0` frente a `24.22.3 / 11.19.1` declarados. L1, L2 y L4 siguen pendientes de decisión. Se mantiene la corrección histórica del README (L3) y el alcance sintético en memoria (L5). Las 22 pruebas REM07 amplían las variantes verificadas dentro de L6.
 
 REM08 mantiene L1–L6. El Verify reportó las mismas cuatro omisiones SQLite de L1 y Node/npm efectivos `24.14.0 / 11.9.0` frente a `24.22.3 / 11.19.1` declarados (L2). L1, L2 y L4 siguen pendientes de decisión. Se conservan la precisión del README (L3) y el alcance sintético en memoria (L5). Las nueve pruebas REM08 amplían únicamente las variantes comprobadas (L6).
+
+### Decisión expresa sobre L4 — alternativa A
+
+El responsable de UrbanPulse aprobó expresamente la alternativa A de `G7-F9-R4-L4-DECISION-PROPOSAL-01`. La decisión **acepta L4 exclusivamente para la trazabilidad normativa mínima del cierre local de G7-F9 R4**, con base en la evidencia versionada hasta `3ac4f40115573543fb928c28deb0f72c193789a5`. La evaluación `G7-F9-R4-L4-ACCEPTANCE-ASSESSMENT-01` sustenta el dictamen técnico previo a esa decisión humana.
+
+El commit P1 `b51956b7af1e07b87090542820c0a000de432a32` recuperó en Git la [spec principal G6-B](../../specs/confirmacion-consistente/spec.md) y el [acta G5/G6-B](../precisar-periodos-temporales-pc-04/approval.md), los dos destinos normativos directos de G7-F9. La cadena R2/LB-4 → G5-R1 → G6-B → G7-F9 es verificable desde el árbol de referencia. Los ocho archivos P1 conservan sus identidades auditadas. La [nota de procedencia versionada](l4-provenance-note.md) identifica los antecedentes excluidos y los límites del cotejo.
+
+El responsable aceptó que los ocho destinos transitivos inmediatos, los cinco antecedentes recursivos y los bytes históricos de `tasks.md` G5 queden fuera del alcance exigido. La reproducibilidad exhaustiva de los enlaces históricos y la operación íntegra de los expedientes G5/R2 quedan fuera de la decisión. La publicación remota, Sync y Archive conservan sus autorizaciones independientes.
+
+La decisión mantiene el alcance de las aprobaciones normativas existentes. La aceptación de la tarea 4.2 y de las demás tareas sigue pendiente de decisión individual. G7-F9 permanece abierto con **0/10 tareas marcadas**. L1, L2, L5 y L6 conservan su tratamiento independiente. L3 conserva su estado histórico.
 
 ## 7. Estado OpenSpec
 
@@ -638,11 +653,10 @@ Según el encargo de actualización, `G7-F9-R4-TASK-ACCEPTANCE-REVIEW-07` se rea
 
 ## 8. Decisiones pendientes
 
-- Versionar este borrador de [execution-record.md](execution-record.md) mediante staging documental y un commit documental independiente, con autorizaciones separadas.
-- Realizar una auditoría independiente posterior a REM08 para reevaluar las diez tareas con la evidencia de `a901181`, la clasificación histórica de REVIEW-07 y las limitaciones vigentes, una vez completada la trazabilidad documental.
+- Someter este borrador de registro de la decisión L4 a revisión humana. Su staging y commit documentales requieren autorizaciones separadas.
+- Autorizar por separado la auditoría independiente posterior a REM08 para reevaluar las diez tareas con la evidencia de `a901181`, la clasificación histórica de REVIEW-07, la aceptación limitada de L4 y las demás limitaciones vigentes.
 - Decidir si se aceptan L1 y L2 o se requiere una verificación complementaria.
 - Emitir la aceptación formal por tarea. Decidir después si corresponde una actualización autorizada de las casillas de `tasks.md` y vincularla con los bytes R4 de `d3fe65b`.
-- Resolver o aceptar expresamente la limitación de las referencias G5/G6-B y de sus dependencias transitivas (L4).
 - Decidir por separado la publicación mediante push, la revisión de destinos para Sync y el eventual Archive tras el cierre humano.
 - Iniciar G7-F10 únicamente mediante autorización independiente.
 
@@ -652,7 +666,7 @@ REM03 y B1.4 están versionadas en `dc940fb`. REM04 y B1.5/D3 están versionadas
 
 REM08 está versionado en `a901181`, después de UPDATE-07 (`3b7a4a1`). Su Verify previo registró **737 PASS funcionales únicos, 0 FAIL y 4 SKIP**. REVIEW-07 conserva su condición de antecedente anterior a REM08.
 
-G7-F9 permanece abierto, con **0/10 tareas marcadas** y ninguna aceptación formal. Este borrador requiere staging y commit documental independientes. Quedan pendientes la auditoría independiente posterior a REM08 y las decisiones sobre L1, L2 y L4. El marcado de tareas, la publicación, Sync, Archive y G7-F10 conservan sus autorizaciones independientes.
+El responsable aceptó L4 para la trazabilidad normativa mínima del cierre local. G7-F9 permanece abierto, con **0/10 tareas marcadas** y ninguna tarea formalmente aceptada. Quedan pendientes la revisión de este borrador, la autorización de la auditoría independiente posterior a REM08 y las decisiones sobre L1 y L2. El marcado de tareas, la publicación, Sync, Archive y G7-F10 conservan sus autorizaciones independientes.
 
 [spec]: specs/evaluacion-interna-disponibilidad-cancha/spec.md
 [design]: design.md
