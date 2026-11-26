@@ -65,6 +65,8 @@
     "src/disponibilidad/aplicacion/puerto-evidencias-disponibilidad-cancha.ts",
     "src/disponibilidad/aplicacion/consultar-disponibilidad-cancha.ts",
     "test/disponibilidad/dominio/evaluar-disponibilidad-cancha.test.ts",
-    "test/disponibilidad/aplicacion/consultar-disponibilidad-cancha.test.ts"
+    "test/disponibilidad/aplicacion/consultar-disponibilidad-cancha.test.ts",
+    "test/disponibilidad/aplicacion/consultar-bloques-configurados-cancha.test.ts",
+    "test/disponibilidad/infraestructura/repositorio-bloques-configurados-cancha-sql.test.ts"
   ]
 }

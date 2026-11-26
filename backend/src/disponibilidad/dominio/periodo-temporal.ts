@@ -68,6 +68,14 @@ function diasDelMes(fecha: FechaCivil): number {
   return [4, 6, 9, 11].includes(fecha.mes) ? 30 : 31;
 }
 
+export function esFechaCivilValida(fecha: FechaCivil): boolean {
+  return (
+    enteroEntre(fecha.anio, 1, 9999) &&
+    enteroEntre(fecha.mes, 1, 12) &&
+    enteroEntre(fecha.dia, 1, diasDelMes(fecha))
+  );
+}
+
 function evaluarExtremo(
   entrada: Partial<ExtremoCompleto> | undefined,
   extremo: Posicion,
@@ -75,11 +83,7 @@ function evaluarExtremo(
 ): ExtremoCompleto | undefined {
   const fecha = entrada?.fecha;
   const hora = entrada?.hora;
-  const fechaValida =
-    fecha !== undefined &&
-    enteroEntre(fecha.anio, 1, 9999) &&
-    enteroEntre(fecha.mes, 1, 12) &&
-    enteroEntre(fecha.dia, 1, diasDelMes(fecha));
+  const fechaValida = fecha !== undefined && esFechaCivilValida(fecha);
   const horaValida =
     hora !== undefined &&
     enteroEntre(hora.hora, 0, 23) &&
