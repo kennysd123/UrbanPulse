@@ -8,8 +8,11 @@ import type {
 } from "../../../src/disponibilidad/dominio/contrato-evaluacion-cancha.js";
 import type { EntradaPeriodo } from "../../../src/disponibilidad/dominio/periodo-temporal.js";
 import { REFERENCIA_FUNCIONAL } from "../../../src/disponibilidad/dominio/referencia-temporal.js";
+import { evaluarDisponibilidadCancha } from "../../../src/disponibilidad/dominio/evaluar-disponibilidad-cancha.js";
 import {
+  casosBloqueAusenteRem11,
   crearPaqueteBase,
+  prepararBloqueAusenteRem11,
   prepararC2Independiente,
   prepararFaltanteAcreditado,
 } from "../dominio/evaluar-disponibilidad-cancha.test.js";
@@ -1106,6 +1109,41 @@ describe("REM10 — D2 inventario de relaciones vacío en Aplicación", () => {
       assert.equal(adquisiciones, 1);
       assert.equal(preparaciones, 1);
       assert.equal(JSON.stringify({ entrada, recibido }), antes);
+      assert.deepEqual(observado, esperado);
+    });
+  }
+});
+
+describe("REM11 — B2 bloque ausente en Aplicación", () => {
+  for (const [variante, efectos, esperado] of casosBloqueAusenteRem11) {
+    it(variante, async t => {
+      const { entrada, paquete } = prepararBloqueAusenteRem11(efectos);
+      const recibido = desconvertirPeriodos(paquete);
+      assert.ok(recibido.ocupaciones.estado === "conocida");
+      const desconocidos = recibido.ocupaciones.contenido.efectos.filter(e => e.estado === "desconocida");
+      assert.deepEqual(desconocidos, Array.from(
+        { length: efectos === "ajeno" ? 0 : efectos },
+        () => ({ estado: "desconocida", causa: "ausente" }),
+      ));
+      const antes = JSON.stringify({ entrada, recibido });
+      const contarPreparaciones = observarPreparacion(recibido);
+      let adquisiciones = 0;
+      const puerto: PuertoEvidenciasDisponibilidadCancha = Object.freeze({
+        async obtener(solicitud: EntradaEvaluacionCancha) {
+          adquisiciones++;
+          assert.deepEqual(solicitud, entrada);
+          return { tipo: "obtenida", paquete: recibido } as const;
+        },
+      });
+
+      const observado = await consultarDisponibilidadCancha(entrada, puerto);
+      const dominio = evaluarDisponibilidadCancha(entrada, paquete);
+      const preparaciones = contarPreparaciones();
+      t.diagnostic(JSON.stringify({ esperado, observado, dominio, adquisiciones, preparaciones }));
+      assert.equal(adquisiciones, 1);
+      assert.equal(preparaciones, 1);
+      assert.equal(JSON.stringify({ entrada, recibido }), antes);
+      assert.deepEqual(observado, dominio);
       assert.deepEqual(observado, esperado);
     });
   }

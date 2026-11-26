@@ -1374,7 +1374,10 @@ export function evaluarDisponibilidadCancha(
       const motivoFaltante = examinarFaltantes(
         fundamento, faltantesDelPaquete, periodoSeleccionado, periodoSeleccionado, obtenerEspacio,
       );
-      if (motivoFaltante || coberturaOcupacionesDesconocida) {
+      const hayEfectoDeAmbitoDesconocido =
+        paquete.ocupaciones.estado === "conocida" &&
+        paquete.ocupaciones.contenido.efectos.some((efecto) => efecto.estado === "desconocida");
+      if (motivoFaltante || coberturaOcupacionesDesconocida || hayEfectoDeAmbitoDesconocido) {
         return {
           tipo: "no-determinable",
           motivos: [motivoDeEvidencia(motivoFaltante ?? "insuficiente", "configuracion-desconocida")],

@@ -5049,3 +5049,79 @@ describe("REM10 — D2 inventario de relaciones vacío en Dominio", () => {
     });
   }
 });
+
+const bloqueNoConfiguradoRem11 = { tipo: "impedido", motivo: "bloque-no-configurado" };
+const ausenciaNoConcluyenteRem11 = {
+  tipo: "no-determinable", motivos: ["configuracion-desconocida"],
+};
+
+export const casosBloqueAusenteRem11 = [
+  ["A — control sin efectos desconocidos", 0, bloqueNoConfiguradoRem11],
+  ["B — un efecto desconocido sin ámbito", 1, ausenciaNoConcluyenteRem11],
+  ["C — dos efectos desconocidos sin ámbito", 2, ausenciaNoConcluyenteRem11],
+  ["D — efecto acreditado temporalmente ajeno", "ajeno", bloqueNoConfiguradoRem11],
+] as const;
+
+export function prepararBloqueAusenteRem11(
+  efectos: (typeof casosBloqueAusenteRem11)[number][1],
+) {
+  const { entrada, paquete } = crearPaqueteBase();
+  Object.assign(entrada.bloque, { bloqueId: "B_AUSENTE" });
+
+  if (efectos === "ajeno") {
+    agregarEfectoSeleccionado(paquete, "rem11-ajeno");
+    const periodo = prep(extremo(10, 30), extremo(11, 0));
+    const efecto = paquete.ocupaciones.contenido.efectos[0];
+    const hecho = paquete.baseSintetica.hechos.find(
+      (h: HechoSintetico<PeriodoPreparado>) => h.hechoId === "h-ef-rem11-ajeno",
+    );
+    const universo = paquete.baseSintetica.universos.find(
+      (u: UniversoSintetico<PeriodoPreparado>) => u.universoId === "u-conf",
+    );
+    const inventario = paquete.baseSintetica.hechos.find(
+      (h: HechoSintetico<PeriodoPreparado>) => h.hechoId === "h-inv-conf",
+    );
+    assert.ok(efecto?.estado === "conocida" && hecho?.datos.clase === "efecto");
+    assert.ok(universo && inventario?.datos.clase === "inventario");
+    Object.assign(efecto.contenido, { periodo });
+    Object.assign(hecho.datos, { periodo });
+    Object.assign(universo, { miembros: [hecho.hechoId] });
+    Object.assign(inventario.datos, { miembros: [hecho.hechoId] });
+  } else {
+    for (let i = 0; i < efectos; i++) {
+      paquete.ocupaciones.contenido.efectos.push({ estado: "desconocida", causa: "ausente" });
+    }
+  }
+
+  return { entrada, paquete };
+}
+
+describe("REM11 — B2 bloque ausente en Dominio", () => {
+  function congelar(valor: unknown): void {
+    if (valor === null || typeof valor !== "object" || Object.isFrozen(valor)) return;
+    Object.freeze(valor);
+    for (const clave of Reflect.ownKeys(valor)) congelar(Reflect.get(valor, clave));
+  }
+
+  for (const [variante, efectos, esperado] of casosBloqueAusenteRem11) {
+    it(variante, t => {
+      const { entrada, paquete } = prepararBloqueAusenteRem11(efectos);
+      assert.equal(paquete.configuracion.contenido.cobertura.estado, "completa");
+      congelar(entrada);
+      congelar(paquete);
+
+      if (efectos === "ajeno") {
+        const entradaConBloque = { ...entrada, bloque: { ...entrada.bloque, bloqueId: "B1" } };
+        congelar(entradaConBloque);
+        assert.deepEqual(evaluarDisponibilidadCancha(entradaConBloque, paquete), {
+          tipo: "compatible-segun-evidencia", recursoId: "C1", bloqueId: "B1",
+        });
+      }
+
+      const observado = evaluarDisponibilidadCancha(entrada, paquete);
+      t.diagnostic(JSON.stringify({ esperado, observado }));
+      assert.deepEqual(evaluarDisponibilidadCancha(entrada, paquete), observado);
+      assert.deepEqual(observado, esperado);
+    });
+  }
+});
