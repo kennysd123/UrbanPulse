@@ -733,6 +733,30 @@ Este asiento no modifica la conformidad técnica del evaluador sintético, los r
 
 **Referencia:** `G7-F9-R4-APPLY-AUTHORIZATION-GATE-REVIEW-01`. Fecha de documentación: 26/11/2026. Se conservan las limitaciones L1–L6 y la recuperación parcial de informes auxiliares.
 
+### 10.6. Recuperación y acreditación de la autorización Apply R4
+
+El 26/11/2026, el cotejo independiente `G7-F9-R4-APPLY-AUTHORIZATION-CROSS-VERIFICATION-01` recuperó la fuente primaria. La subsección 10.5 documentó correctamente que la autorización previa era no verificable con las fuentes disponibles en aquel corte y se conserva como antecedente histórico.
+
+El mandato humano `G7-F9-R4-APPLY-IMPLEMENTATION-01` consta en la conversación Antigravity `c5c821b2-3552-4195-b0ce-8452f7415a86`, en `.system_generated/logs/transcript_full.jsonl`, línea 60, `step_index: 59`, con `source: USER_EXPLICIT` y `type: USER_INPUT`. Se emitió el `2026-11-18T22:51:17Z` (18/11/2026, 17:51:17 America/Lima). La huella SHA-256 `B47A02090D2C2CCCB5B1FF55025C181F2FC1C92210DA4B6DB027BF7D6A7B9CC1` se calculó sobre los 6720 bytes originales de la línea JSONL, excluido el terminador de línea y sin reserializar la entrada.
+
+El mandato identifica el change `definir-evaluador-interno-disponibilidad-cancha` y autoriza expresamente Apply conforme a las aprobaciones R1–R4. Las cinco huellas del mensaje se cotejaron con los blobs del expediente R4 en `d3fe65bf1c5b30c49eeaedab1e862c840900c38b`.
+
+| Artefacto | SHA-256 cotejado |
+|---|---|
+| `approval.md` | `7B0E3F2C48D13962585B239F8240A8E0B277046E37156D26779B0691F1F24CEA` |
+| `proposal.md` | `883EAC2058619306D11A511C5342263D2CE3E3DB7AB6FF14D78EC58E685C26D4` |
+| `design.md` | `82343B2E2E4BD5DAA812014E41498665FC00C3B2E2054525203C7C9E0B66334D` |
+| `spec.md` | `A6C379F4AE6DB38C8CAAB992672CEA1E4201F56F2D6B8F43AF8A40AEB2ACB742` |
+| `tasks.md original de R4` | `0DFE5106CAB4DF195CC7EB008E87717206044CD663ED970E9210E571640A6D56` |
+
+El alcance comprende los incrementos A–E, los seis archivos nuevos y dos modificaciones de [tasks.md](tasks.md), D1–D6, B1–B4 y los 69 escenarios normativos. Se limita al evaluador interno sintético de cancha en memoria.
+
+El 18/11/2026, en America/Lima, la aprobación documental se emitió a las 17:44:58 y el mandato Apply a las 17:51:17. La primera llamada de escritura registrada fue a las 17:54:18 y la primera creación confirmada a las 17:54:55, **3 minutos y 38 segundos** después de la autorización.
+
+El mandato independiente `G7-F9-R4-TECHNICAL-COMMIT-01` consta en la conversación local `01a1f1ba-b6f7-7cc2-be56-c16f71554d9e`, turno `01a1f1f6-5272-7c03-b94f-3f598207370b`, mensaje humano `01a1f1f6-52da-7883-a6f0-ed63badd0314`. Fue emitido el 18/11/2026 a las 23:00:14 America/Lima y autorizó exclusivamente el commit técnico local de las ocho rutas ya preparadas. El commit `a5824bd315fc23ee65c0f2bb5015f0308888af6f`, de las 23:00:59, coincide con el padre, las rutas y las ocho huellas exigidas. El mandato Apply R4 excluía expresamente staging, commit, push, Sync y Archive.
+
+**La autorización humana previa Apply R4 queda acreditada documentalmente.** Este asiento registra la recuperación posterior de evidencia y carece de efectos retroactivos. G7-F9 continúa abierto hasta una decisión humana separada de cierre. Sync, Archive, publicación y el inicio de G7-F10 siguen sin autorización. Se conservan L1–L6 con sus restricciones.
+
 [spec]: specs/evaluacion-interna-disponibilidad-cancha/spec.md
 [design]: design.md
 [contrato]: ../../../backend/src/disponibilidad/dominio/contrato-evaluacion-cancha.ts
