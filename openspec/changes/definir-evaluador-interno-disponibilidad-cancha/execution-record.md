@@ -8,7 +8,7 @@
 | Capability | `evaluacion-interna-disponibilidad-cancha` |
 | Revisión normativa | R4, con las aprobaciones históricas R1–R3 preservadas según sus asientos |
 | Rama | `codex/modelo-reservas-confirmacion-consistente` |
-| HEAD de referencia | `29df35fbcc855f5f31e925e3fc93cd1cfc1ba247` |
+| HEAD de referencia | `01f91613980ae7a961fc75e557fcdf9cf9a9c90f` |
 | Naturaleza | Evidencia posterior de implementación y Verify del evaluador interno sintético de cancha |
 | Estado | Pendiente de aprobación humana de cierre |
 
@@ -19,6 +19,8 @@ La actualización `G7-F9-R4-EXECUTION-RECORD-UPDATE-02` conserva ese antecedente
 La actualización `G7-F9-R4-EXECUTION-RECORD-UPDATE-05-DRAFT-01` conserva todos los antecedentes previos e incorpora REM05 y la corrección temporal B1.2 versionadas en `765c80ba1e4c7b02c9d3e568530c3e44ea2dc46c`.
 
 La actualización `G7-F9-R4-EXECUTION-RECORD-UPDATE-06-DRAFT-01` incorpora la auditoría de aceptación posterior a REM05, la reproducción y la corrección REM06, y el Verify histórico del contenido técnico versionado en `29df35f`.
+
+El borrador `G7-F9-R4-EXECUTION-RECORD-UPDATE-07-DRAFT-01` documenta la auditoría posterior a REM06, la reproducción REM07, las dos correcciones técnicas, su revisión de staging, el commit local `01f9161` y el Verify ejecutado antes de ese commit. La aceptación de tareas sigue pendiente de revisión independiente.
 
 ## 2. Integridad normativa
 
@@ -66,6 +68,8 @@ Las tareas 3.1 y 3.2 corresponden a la integración y documentación de la secci
 | `765c80ba1e4c7b02c9d3e568530c3e44ea2dc46c` | `50a2708c393a70c8ff0acc25c167f8f5fb349ff7` | `fix(disponibilidad): corregir acreditacion REM05 y B1.2 R4`. Versionó H4.1–H4.5 y la corrección temporal B1.2 en cuatro archivos (`+275 / −6`). |
 | `df1ee9dcaf69ea78ee3c09990b0b119761391dce` | `765c80ba1e4c7b02c9d3e568530c3e44ea2dc46c` | Versionó únicamente el registro de REM05 y B1.2. |
 | `29df35fbcc855f5f31e925e3fc93cd1cfc1ba247` | `df1ee9dcaf69ea78ee3c09990b0b119761391dce` | `fix(disponibilidad): corregir acreditacion y validaciones REM06 R4`. Versionó H5.1–H5.6, once reproducciones y tres regresiones en cuatro archivos técnicos (`+237 / −22`). |
+| `e5250539cd0683670760c69eeabb3b390fd9b513` | `29df35fbcc855f5f31e925e3fc93cd1cfc1ba247` | Versionó únicamente el registro documental UPDATE-06 con la evidencia histórica de REM06. |
+| `01f91613980ae7a961fc75e557fcdf9cf9a9c90f` | `e5250539cd0683670760c69eeabb3b390fd9b513` | Versionó H6.1–H6.4 y el correctivo complementario H6.3 en cuatro archivos técnicos (`+300 / −13`). |
 
 La auditoría estática de `a5824bd` identificó los hallazgos. Las pruebas aisladas de la remediación reprodujeron compatibilidad con un testigo de alcance fuera de corte, impedimento apoyado en un límite con acreditación colgante, rechazo de un hecho de límite bien formado y una excepción al preparar una delimitación truncada. En `20856bd` se acreditan ámbito, procedencia y corte de `alcanceRef`, se verifican los límites y el fundamento derivado de los testigos utilizados, y se rechazan estructuras ilegibles antes de preparar periodos o invocar Dominio. El contrato, el puerto, el núcleo temporal, README y los artefactos normativos quedaron fuera del correctivo.
 
@@ -155,9 +159,46 @@ La auditoría de `G7-F9-R4-REM06-COMMIT-01` cotejó los blobs de `29df35fbcc855f
 | [Pruebas de Aplicación][pruebas-aplicacion] | 78 | 0 | `0F8505A7BADF2C1A57CEA090DA6A8AD3D3D241216863443CB07D44E5E55B3CA7` |
 | **Total** | **237** | **22** | |
 
+### REM07 — auditoría posterior a REM06 y reproducción
+
+`G7-F9-R4-TASK-ACCEPTANCE-REVIEW-06` auditó las diez tareas sobre REM06. Propuso A para 1.1, 2.1, 3.1 y 3.2, B para 4.1 y C para 1.2, 1.3, 2.2, 2.3 y 4.2. La distribución de **4 A, 1 B y 5 C** corresponde a esa auditoría técnica. La aceptación formal sigue reservada al responsable. La revisión identificó cuatro grupos H6.1–H6.4 con cinco variantes negativas iniciales. La reproducción añadió dos variantes de identificadores compuestos solo por espacios.
+
+`G7-F9-R4-REM07-REPRODUCTION-01` incorporó 14 pruebas en [Dominio][pruebas-dominio] y [Aplicación][pruebas-aplicacion]. Pasaron siete controles positivos y fallaron intencionalmente las siete variantes negativas porque el código previo devolvía los resultados de la columna «Reproducción». También pasaron las 14 pruebas REM06 y el par B1.2. La corrida dirigida anterior al correctivo registró **23 PASS, 7 FAIL y 0 SKIP**.
+
+### REM07 — correcciones y revisión de staging
+
+`G7-F9-R4-REM07-TECHNICAL-CORRECTION-01` aplicó los correctivos de la tabla. Las 14 pruebas originales pasaron tras esa intervención.
+
+| Hallazgo y criterio | Reproducción | Corrección |
+|---|---|---|
+| H6.1 · B1.2–B1.3 y D5 | Una referencia de acreditación con ámbito C2 para un hecho de identidad C1 permitía decidir modalidad excluida. | Antes de decidir modalidad, el evaluador exige concordancia entre el ámbito de acreditación, el hecho y el recurso seleccionado. Conserva la pertinencia de la concesión, la cobertura temporal B1.2 y los controles de procedencia y corte. |
+| H6.2 · B1.5 y B4.4 | Un universo de relaciones `no-aplica` coexistía con inventario `enumerado` y permitía concluir compatibilidad. | Exige concordancia de aplicabilidad entre universo e inventario de relaciones y conserva el cotejo de miembros y proyección y los vacíos válidos. |
+| H6.3 · B2 y D5 | Con un impedimento acreditado de C1 y un cruce acreditado de C2, la evidencia espacial desconocida permitía concluir `impedido`. | La primera corrección hizo que un cruce pertinente con evidencia espacial desconocida devolviera `no-determinable / evidencia-espacial-insuficiente`. El correctivo complementario amplió el control a la falta de acreditación efectiva de separación descrita abajo. |
+| H6.4 · Guardas estructurales y D5 | Un identificador vacío o de solo espacios en `datos.miembros` o `elementosIds` llegaba a la preparación. | Aplicación comparte la guarda entre miembros de universo, hechos de inventario y afirmaciones de cobertura. Devuelve fallo técnico por contrato de evidencia inválido antes de preparar períodos y conserva las colecciones vacías válidas. |
+
+`G7-F9-R4-REM07-STAGING-01` se detuvo antes de preparar cambios. Con evidencia espacial `conocida` y sin la referencia de alcance que acreditaba la separación de C2, el paso 11 todavía devolvía `impedido / uso-incompatible` en ambos órdenes de efectos.
+
+`G7-F9-R4-REM07-H6.3-CORRECTIVE-01` reprodujo ese resultado antes de corregirlo. El paso 11 pasó a utilizar los motivos que ya calcula el análisis espacial para cruces acreditados de otros recursos. Solo concluye el impedimento si el cruce pertinente queda resuelto. Conserva el impedimento cuando hay independencia acreditada, separación temporal acreditada o ausencia de cruce pertinente, y mantiene la precedencia de contradicciones e incoherencias del paso 10. El paso 12 devuelve insuficiencia espacial o dependencia fuera del alcance según la evidencia. Las ocho pruebas complementarias de Dominio elevaron REM07 de 14 a 22 pruebas y comprobaron ambos órdenes en los siete casos con dos efectos. [Evaluador][evaluador] · [Pruebas de Dominio][pruebas-dominio]
+
+`G7-F9-R4-REM07-STAGING-02` revisó H6.1–H6.4 y el Verify histórico del correctivo. Preparó únicamente las cuatro rutas técnicas, con igualdad byte a byte entre el índice y los archivos de trabajo. El índice contenía el parche de **18 599 bytes** con SHA-256 `27F42C293A131EA0622665DC67B4B3716AFBE8A7A6FEE7F96199726DED8391E4`.
+
+### REM07 — commit técnico local
+
+`G7-F9-R4-REM07-COMMIT-01` se detuvo por una denegación de permisos al crear `.git/index.lock`. El diagnóstico posterior identificó la restricción de escritura del ejecutor. `G7-F9-R4-REM07-COMMIT-02` completó un único commit con permiso puntual del ejecutor y el índice ya auditado. Se conservaron las ACL y la selección del índice. La operación fue local.
+
+El commit `01f91613980ae7a961fc75e557fcdf9cf9a9c90f`, con padre `e5250539cd0683670760c69eeabb3b390fd9b513`, quedó en `codex/modelo-reservas-confirmacion-consistente` con el mensaje `fix(disponibilidad): corregir acreditacion y precedencia REM07 R4`. El parche versionado coincide con el de STAGING-02 en bytes y SHA-256. La auditoría verificó los cuatro blobs, `git diff --check HEAD^ HEAD` con código `0`, el índice vacío y el árbol rastreado limpio.
+
+| Archivo | Inserciones | Eliminaciones | SHA-256 del blob |
+|---|---:|---:|---|
+| [Evaluador de Dominio][evaluador] | 18 | 9 | `491ADEC7F3F171EC62BDB863AC8D2803FFC54D1075975FBDC6273E5C7C26C5AB` |
+| [Caso de uso de Aplicación][consulta] | 7 | 4 | `CFDC08A68268861D84A972E66F2DEDF94FE79AAD88696D3E7568E9330356F3E7` |
+| [Pruebas de Dominio][pruebas-dominio] | 198 | 0 | `8ACF240983216B8DE0F3864E01C0571ED85ABE5A725B9C2EF96E9706A912246C` |
+| [Pruebas de Aplicación][pruebas-aplicacion] | 77 | 0 | `29103CD0A4F2A25A4711D0F681332F0834782B4302D91D41747336F8241282AE` |
+| **Total** | **300** | **13** | |
+
 ## 4. Matriz de las diez tareas
 
-Las diez transcripciones conservan los criterios y marcadores originales. La sección 7 recoge el estado de la clasificación anterior a REM06. La aceptación formal corresponde al responsable.
+Las diez transcripciones conservan los criterios y marcadores originales, junto con su matriz histórica de ejecución. La sección 7 recoge la clasificación posterior a REM06 y la reevaluación pendiente después de REM07. La aceptación formal corresponde al responsable.
 
 ### 1.1
 
@@ -479,6 +520,26 @@ El ejecutor aislado devolvió `spawn EPERM` antes de cargar las pruebas. Las cor
 
 Pasaron la compilación TypeScript, `tsc --noEmit`, la validación estricta de OpenSpec, `check-sdd.ps1` y `git diff --check`. El cotejo histórico cubrió los 69 escenarios enumerados: D1 6/6, D2 14/14, D3 35/35, D4 3/3, D5 6/6 y D6 5/5. Se verificaron las fronteras entre Dominio y Aplicación, y pasaron los controles de pureza, determinismo y entradas congeladas. El cotejo acredita los escenarios y las variantes comprobados.
 
+### Verify integral de REM07
+
+El Verify de `G7-F9-R4-REM07-H6.3-CORRECTIVE-01` se ejecutó antes del commit `01f9161` sobre los cuatro archivos técnicos que luego se versionaron con las mismas huellas. El staging y el commit reutilizaron esa evidencia. Los grupos de la tabla se superponen.
+
+| Comprobación en UTC | Aprobadas | Fallidas | Omitidas |
+|---|---:|---:|---:|
+| REM07, 14 originales y 8 complementarias | 22 | 0 | 0 |
+| Regresiones dirigidas ampliadas | 273 | 0 | 0 |
+| Dominio G7-F9 | 278 | 0 | 0 |
+| Aplicación G7-F9, propias | 108 | 0 | 0 |
+| Dominio recargado desde Aplicación | 278 | 0 | 0 |
+| Regresiones temporales A-01–A-05 | 103 | 0 | 0 |
+| Suite canónica conjunta, 20 archivos, conteo bruto | 729 | 0 | 4 |
+| Suite canónica por archivo, 20 archivos, conteo bruto | 1006 | 0 | 4 |
+| Suite canónica conciliada, identidades funcionales únicas | **728** | **0** | **4** |
+
+Tras el `spawn EPERM` histórico con el aislamiento predeterminado, las corridas canónicas usaron `--test-isolation=none`. La importación directa de los 20 archivos confirmó una entrada adicional del ejecutor en la conjunta. En la corrida por archivo, Aplicación recargó las 278 pruebas de Dominio. La conciliación es `729 − 1 = 1006 − 278 = 728`. Frente a las 706 pruebas únicas de REM06, REM07 añadió 22 (14 originales y ocho complementarias). Las corridas dirigidas quedan fuera de la suma canónica. Las cuatro omisiones SQLite corresponden a L1.
+
+Pasaron la compilación TypeScript, `tsc --noEmit`, OpenSpec estricto, `check-sdd.ps1`, `git diff --check` y los controles de pureza, determinismo y entradas congeladas. Se cotejaron los 69 escenarios enumerados por D1–D6 (6/6, 14/14, 35/35, 3/3, 6/6 y 5/5). Estos resultados corresponden a la ejecución anterior al commit.
+
 ## 6. Limitaciones
 
 | ID | Limitación |
@@ -492,6 +553,8 @@ Pasaron la compilación TypeScript, `tsc --noEmit`, la validación estricta de O
 
 REM06 mantuvo las cuatro omisiones de L1 y el entorno efectivo de L2, Node/npm `24.14.0 / 11.9.0` frente a `24.22.3 / 11.19.1` declarados. Las catorce pruebas REM06 amplían las variantes ejercitadas dentro de L6. Se conservan la precisión histórica del README (L3), las referencias G5/G6-B sin seguimiento (L4) y el alcance sintético en memoria (L5).
 
+REM07 conserva L1–L6. El Verify mantuvo las cuatro omisiones SQLite y el entorno efectivo Node/npm `24.14.0 / 11.9.0` frente a `24.22.3 / 11.19.1` declarados. L1, L2 y L4 siguen pendientes de decisión. Se mantiene la corrección histórica del README (L3) y el alcance sintético en memoria (L5). Las 22 pruebas REM07 amplían las variantes verificadas dentro de L6.
+
 ## 7. Estado OpenSpec
 
 [tasks.md](tasks.md) conserva **0/10 casillas marcadas** y el change permanece abierto.
@@ -500,12 +563,12 @@ REM06 mantuvo las cuatro omisiones de L1 y el entorno efectivo de L2, Node/npm `
 2. Una tarea **con evidencia suficiente para proponer aceptación** requiere cotejar sus criterios con Verify y revisar sus limitaciones.
 3. Una tarea **formalmente aceptada** requiere una decisión expresa del responsable sobre la evidencia revisada.
 
-La auditoría de aceptación anterior a `dc940fb` propuso A para 1.1, 2.1, 3.1 y 3.2, B para 4.1 y C para 1.2, 1.3, 2.2, 2.3 y 4.2. La última propuesta previa a REM04 conserva esa distribución. La auditoría posterior a REM05 y anterior a REM06, registrada en la sección 3, mantuvo esa distribución con la evidencia de ese momento. La clasificación queda **pendiente de reevaluación** en una auditoría independiente posterior a REM06. Ninguna tarea tiene aceptación formal.
+La auditoría de aceptación anterior a `dc940fb` propuso A para 1.1, 2.1, 3.1 y 3.2, B para 4.1 y C para 1.2, 1.3, 2.2, 2.3 y 4.2. La última propuesta previa a REM04 conserva esa distribución. La auditoría posterior a REM05 y anterior a REM06, registrada en la sección 3, mantuvo esa distribución con la evidencia de ese momento. REVIEW-06, posterior a REM06, mantuvo **4 A / 1 B / 5 C** para las mismas tareas y con la evidencia registrada en la sección 3. Después de REM07, las correcciones están versionadas y la clasificación queda pendiente de reevaluación independiente. [tasks.md](tasks.md) conserva **0/10 tareas formalmente aceptadas**.
 
 ## 8. Decisiones pendientes
 
 - Versionar este borrador de [execution-record.md](execution-record.md) mediante staging documental y un commit documental independiente, con autorizaciones separadas.
-- Realizar una auditoría de aceptación independiente posterior a REM06 para reevaluar las diez tareas con la evidencia de `29df35f` y los antecedentes conservados.
+- Realizar una auditoría independiente posterior a REM07 para reevaluar las diez tareas con la evidencia de `01f9161`, la clasificación de REVIEW-06 y los antecedentes conservados.
 - Decidir si se aceptan L1 y L2 o se requiere una verificación complementaria.
 - Emitir la aceptación formal por tarea. Decidir después si corresponde una actualización autorizada de las casillas de `tasks.md` y vincularla con los bytes R4 de `d3fe65b`.
 - Resolver o aceptar expresamente la limitación de las referencias G5/G6-B y de sus dependencias transitivas (L4).
@@ -514,9 +577,9 @@ La auditoría de aceptación anterior a `dc940fb` propuso A para 1.1, 2.1, 3.1 y
 
 ## 9. Conclusión
 
-REM03 y B1.4 están versionadas en `dc940fb`. REM04 y B1.5/D3 están versionadas en `427e5594` (registro en `50a2708c`). REM05 y B1.2 están versionadas en `765c80ba` con el Verify histórico de la sección 5 (**692 PASS únicos, 0 FAIL, 4 SKIP**). REM06 está versionado en `29df35f` con **706 PASS funcionales únicos, 0 FAIL y 4 SKIP** en su Verify histórico.
+REM03 y B1.4 están versionadas en `dc940fb`. REM04 y B1.5/D3 están versionadas en `427e5594` (registro en `50a2708c`). REM05 y B1.2 están versionadas en `765c80ba` con el Verify histórico de la sección 5 (**692 PASS únicos, 0 FAIL, 4 SKIP**). REM06 está versionado en `29df35f` con **706 PASS funcionales únicos, 0 FAIL y 4 SKIP** en su Verify histórico. REM07 está versionado en `01f9161`, incluido el correctivo complementario H6.3, con **728 PASS funcionales únicos, 0 FAIL y 4 SKIP** en su Verify histórico.
 
-G7-F9 permanece abierto, con **0/10 tareas marcadas** y ninguna aceptación formal. Este borrador requiere staging y commit documental independientes. Quedan pendientes la auditoría de aceptación posterior a REM06 y las decisiones sobre L1, L2 y L4. El marcado de tareas, la publicación, Sync, Archive y G7-F10 conservan sus autorizaciones independientes.
+G7-F9 permanece abierto, con **0/10 tareas marcadas** y ninguna aceptación formal. Este borrador requiere staging y commit documental independientes. Quedan pendientes la auditoría independiente posterior a REM07 y las decisiones sobre L1, L2 y L4. El marcado de tareas, la publicación, Sync, Archive y G7-F10 conservan sus autorizaciones independientes.
 
 [spec]: specs/evaluacion-interna-disponibilidad-cancha/spec.md
 [design]: design.md
