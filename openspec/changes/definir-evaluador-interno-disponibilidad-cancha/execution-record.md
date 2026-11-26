@@ -27,6 +27,8 @@ El borrador `G7-F9-R4-EXECUTION-RECORD-UPDATE-08-DRAFT-01` incorpora la auditor�
 
 El borrador `G7-F9-R4-L4-DECISION-RECORD-DRAFT-01` registra en la sección 6 la aceptación limitada de L4 emitida por el responsable.
 
+El complemento de la sección 10 actualiza la trazabilidad al corte `c0e759424e51ac41b0d1dec59bb2480b0f898bba`. Las afirmaciones de las secciones 2 a 9 sobre coincidencia con el expediente R4 original, verificaciones pendientes y 0/10 tareas describen los cortes históricos de sus asientos. Para el estado operativo de `tasks.md`, Verify, aceptación y pendientes de cierre, véase la sección 10.
+
 ## 2. Integridad normativa
 
 Las rutas de esta tabla son relativas al directorio del change. Los seis archivos coinciden byte a byte con el expediente de `d3fe65b`. Las huellas identifican el expediente R4 preservado. La de `approval.md` corresponde al registro acumulado que contiene los asientos R1–R4.
@@ -667,6 +669,53 @@ REM03 y B1.4 están versionadas en `dc940fb`. REM04 y B1.5/D3 están versionadas
 REM08 está versionado en `a901181`, después de UPDATE-07 (`3b7a4a1`). Su Verify previo registró **737 PASS funcionales únicos, 0 FAIL y 4 SKIP**. REVIEW-07 conserva su condición de antecedente anterior a REM08.
 
 El responsable aceptó L4 para la trazabilidad normativa mínima del cierre local. G7-F9 permanece abierto, con **0/10 tareas marcadas** y ninguna tarea formalmente aceptada. Quedan pendientes la revisión de este borrador, la autorización de la auditoría independiente posterior a REM08 y las decisiones sobre L1 y L2. El marcado de tareas, la publicación, Sync, Archive y G7-F10 conservan sus autorizaciones independientes.
+
+## 10. REM09–REM12, Verify complementario y aceptación de tareas
+
+### 10.1. Remediaciones y revisiones técnicas
+
+Las fechas y horas de la tabla corresponden a los commits locales del 26/11/2026, America/Lima. Los conteos funcionales se obtienen de los TAP y las revisiones citadas. Cada remediación modificó el evaluador de Dominio y los dos archivos de pruebas de Dominio y Aplicación.
+
+| Evento y hora del commit | Commit y padre directo | Evidencia y resultado |
+|---|---|---|
+| REM09, 03:05:36 | `eae889c08c91f4b45475da348b14a7fe596ae3f0`, padre `eaaac16cefa458c0ee15b338c063bca0c3304038` | B4 rechaza unidades de uso repetidas dentro de cualquiera de las dos asignaciones. Once casos nuevos. Verify Windows, 748 PASS funcionales únicos, 0 FAIL y 4 SKIP. REVIEW-09 recomendó 6 A / 1 B / 3 C e identificó la variante de inventario vacío acreditado. |
+| REM10, 08:53:56 | `1dbe933a768e455c170706e5aabd76ba2d80fe83`, padre `eae889c08c91f4b45475da348b14a7fe596ae3f0` | D2 comprueba la unicidad de unidades de la asignación seleccionada también con inventario de relaciones vacío acreditado. Las repeticiones producen `no-determinable / evidencia-contradictoria`. Ocho casos nuevos. Verify Windows, 756 PASS funcionales únicos, 0 FAIL y 4 SKIP. REVIEW-10 recomendó 7 A / 1 B / 2 C e identificó el efecto desconocido sin ámbito. |
+| REM11, 09:33:02 | `4078b2ddb7bb07c432a267472400a9db15436acd`, padre `1dbe933a768e455c170706e5aabd76ba2d80fe83` | En la etapa 8, un efecto desconocido sin ámbito impide concluir `bloque-no-configurado`. Se conserva el impedimento cuando la ausencia está acreditada y la evidencia acredita la ajenidad de los efectos aplicables al cotejo. Ocho casos nuevos. Verify Windows, 764 PASS funcionales únicos, 0 FAIL y 4 SKIP. REVIEW-11 recomendó 7 A / 1 B / 2 C e identificó una ruta distinta para contradicciones pertinentes. |
+| REM12, 11:08:45 | `452eda180573ed97a796f5c2378e915bfbba5ca4`, padre `4078b2ddb7bb07c432a267472400a9db15436acd` | B2/B3.4 y D5 examinan las contradicciones pertinentes al fundamento de la ausencia antes de concluir impedimento o insuficiencia. Se conserva la ajenidad acreditada. Los TAP de reproducción registraron 12 fallos y cuatro controles aprobados entre ambas capas. El commit incorpora las 16 reproducciones y tres controles adicionales. El Verify final figura en §10.2. |
+
+Los resultados cubren el evaluador sintético y sus regresiones. La restricción Windows de L1 persistió en las corridas históricas. Las cifras de los grupos dirigidos se superponen con la canónica.
+
+### 10.2. Verify Windows y Verify WSL Ubuntu aislado
+
+| Entorno y referencia | Runtime y TypeScript | TAP bruto, PASS / FAIL / SKIP | Pruebas funcionales únicas, PASS / FAIL / SKIP |
+|---|---|---|---|
+| Windows nativo, Verify tras REM12, `verify.tap` | Node `v24.14.0`, npm `11.9.0`, TypeScript `5.9.3` | 784 / 0 / 4 | 783 / 0 / 4 |
+| WSL Ubuntu aislado, exportación Git de `468a213c2233f3980bc8608a4ed6c8df13474847`, `wsl-canonical.tap` | Node `v24.22.3`, npm `11.19.1`, TypeScript `5.9.3` | 788 / 0 / 0 | 787 / 0 / 0 |
+
+Ambos TAP canónicos muestran 788 entradas de tipo `test` y 68 suites. La conciliación descuenta un PASS del ejecutor por el archivo de Dominio previamente importado por Aplicación. Quedan 787 pruebas funcionales en cada entorno. En Windows, cuatro casos SQLite SEC-02 se omitieron por los permisos de creación de enlaces simbólicos. El registro de un intento Windows separado, con la salida compilada fuera de la estructura del repositorio, registró 14 fallos. Los totales de la tabla corresponden a la corrida canónica posterior.
+
+La ejecución aislada en WSL usó los 20 archivos canónicos, `TZ=UTC` y `--test-isolation=none`. REVIEW-13 registra TypeScript conforme y regresiones A-01–A-05 y REM08–REM12 aprobadas. `wsl-sec02.tap` registra 34 PASS dirigidos, entre ellos los cuatro SEC-02 ejecutados con enlaces simbólicos reales. La corrida dirigida se superpone con la canónica. L1 quedó verificada en WSL y la restricción de Windows nativo persiste. L2 quedó verificada en WSL con las versiones exactas declaradas y las versiones de Windows se conservaron. La evidencia de WSL corresponde a Linux y deja pendiente cualquier afirmación de equivalencia completa con Windows nativo.
+
+### 10.3. Revisiones y aceptación formal versionada
+
+El lote A cita REVIEW-12, que sustentó la aceptación de las ocho tareas de las secciones 1 a 3 y mantuvo 4.1 y 4.2 en B por L1/L2, según el cotejo posterior de REVIEW-13. La copia íntegra de REVIEW-12 queda pendiente de incorporar como referencia verificable. REVIEW-13, sobre `468a213`, elevó 4.1 y 4.2 a A después del Verify aislado en WSL. Registró 10 A / 0 B / 0 C y cotejó D1–D6, los 69 escenarios, fronteras entre capas, contratos, regresiones y verificaciones OpenSpec, SDD y Git. Las recomendaciones técnicas y la aceptación del responsable corresponden a asientos distintos.
+
+| Lote y fecha de commit, America/Lima | Commit y padre directo | Estado versionado |
+|---|---|---|
+| A, 26/11/2026 11:31:37 | `468a213c2233f3980bc8608a4ed6c8df13474847`, padre `452eda180573ed97a796f5c2378e915bfbba5ca4` | 8/10. Se marcan 1.1–1.3, 2.1–2.3 y 3.1–3.2 en `tasks.md`, +8/−8. |
+| B, 26/11/2026 14:24:34 | `c0e759424e51ac41b0d1dec59bb2480b0f898bba`, padre `468a213c2233f3980bc8608a4ed6c8df13474847` | 10/10. Se marcan 4.1 y 4.2 en `tasks.md`, +2/−2. |
+
+Los lotes cambiaron únicamente las diez casillas. El `tasks.md` de seguimiento en `c0e7594` tiene SHA-256 `8BE24CDA28EA7FEC3E8E2468A1D56D9182F282372FD43C3E4CDCD4B0E894E707`. La tabla de §2 identifica los bytes del expediente original en `d3fe65b`, incluido el `tasks.md` con 0/10. Las otras cinco fuentes R4 y los ocho artefactos P1 conservan sus bytes.
+
+### 10.4. Límites y estado previo al cierre
+
+La aprobación normativa R4 y la implementación versionada en `a5824bd315fc23ee65c0f2bb5015f0308888af6f` están acreditadas, pero el mandato original Apply R4 no pudo localizarse en las fuentes consultadas y requiere cotejo o decisión del responsable antes del cierre. El asiento R4 de [approval.md](approval.md) deja constancia de que Apply requería una autorización separada.
+
+Se cotejaron los informes de REVIEW-09 a REVIEW-11, REVIEW-13 y los TAP de Windows y WSL. Para REVIEW-12 se dispone de la referencia del lote A y del cotejo de REVIEW-13. El informe independiente de diagnóstico L1/L2 y los informes completos de corrección, staging y commit de REM12 quedan pendientes de recuperación. Para esos puntos se conserva la evidencia directa disponible en Git y en los resultados de prueba.
+
+L3 conserva la precisión documental de README versionada en `25edf5a`. L4 conserva la aceptación expresa limitada a la trazabilidad normativa mínima local. L5 limita la evidencia a evaluación sintética en memoria y adquisición mediante dobles, sin fuentes operativas, persistencia de disponibilidad, rutas públicas nuevas, reservas reales ni pagos. L6 limita la evidencia a los escenarios y variantes comprobados.
+
+PC-04, P04-05, PC-05 y PC-11 continúan abiertos. RF13 sigue pendiente y ADR-012 sigue propuesta. Estos asuntos corresponden a decisiones de alcance operativo. El cierre humano de G7-F9, la eventual revisión de destinos de Sync, Archive, la publicación y el inicio de G7-F10 conservan sus puertas separadas. G7-F9 permanece abierto.
 
 [spec]: specs/evaluacion-interna-disponibilidad-cancha/spec.md
 [design]: design.md
