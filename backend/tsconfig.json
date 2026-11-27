@@ -67,6 +67,8 @@
     "test/disponibilidad/dominio/evaluar-disponibilidad-cancha.test.ts",
     "test/disponibilidad/aplicacion/consultar-disponibilidad-cancha.test.ts",
     "test/disponibilidad/aplicacion/consultar-bloques-configurados-cancha.test.ts",
-    "test/disponibilidad/infraestructura/repositorio-bloques-configurados-cancha-sql.test.ts"
+    "test/disponibilidad/infraestructura/repositorio-bloques-configurados-cancha-sql.test.ts",
+    "src/disponibilidad/infraestructura/adaptador-evidencias-bloques-cancha-sql.ts",
+    "test/disponibilidad/infraestructura/adaptador-evidencias-bloques-cancha-sql.test.ts"
   ]
 }
