@@ -14,6 +14,7 @@ export type EntradaConsultaCatalogoEstablecimientos = Readonly<{
   distrito?: string;
   q?: string;
   servicio?: string;
+  ubicacion?: string;
 }>;
 
 export type ParametrosConsultaCatalogo = Readonly<{
@@ -24,6 +25,7 @@ export type ParametrosConsultaCatalogo = Readonly<{
   /** Clave validada por Aplicación; no volver a decodificar. */
   q?: string;
   servicio?: string;
+  ubicacion?: string;
 }>;
 
 export type PaginaLeidaEstablecimientos = Readonly<{
@@ -51,30 +53,19 @@ export async function consultarCatalogoEstablecimientos(
   const limite = entrada.limite === undefined ? 20 : entrada.limite;
   const desplazamiento = entrada.desplazamiento === undefined ? 0 : entrada.desplazamiento;
   const motivos: string[] = [];
-  let claveQ: string | undefined;
-  if (entrada.q !== undefined) {
-    if (typeof entrada.q !== "string" || /[\ud800-\udfff]/u.test(entrada.q) ||
-        /[\u0000-\u001f\u007f-\u009f\u2028\u2029]/u.test(entrada.q)) {
-      motivos.push("q");
-    } else {
-      const texto = entrada.q.normalize("NFC").trim();
-      const longitud = [...texto].length;
-      if (longitud < 1 || longitud > 100) motivos.push("q");
-      else claveQ = crearClaveBusquedaCatalogo(texto);
+  const filtrosTexto: Partial<Record<"q" | "servicio" | "ubicacion", string>> = {};
+  for (const filtro of ["q", "servicio", "ubicacion"] as const) {
+    const valor = entrada[filtro];
+    if (valor === undefined) continue;
+    if (typeof valor !== "string" || /[\ud800-\udfff]/u.test(valor) ||
+        /[\u0000-\u001f\u007f-\u009f\u2028\u2029]/u.test(valor)) {
+      motivos.push(filtro);
+      continue;
     }
-  }
-
-  let claveServicio: string | undefined;
-  if (entrada.servicio !== undefined) {
-    if (typeof entrada.servicio !== "string" || /[\ud800-\udfff]/u.test(entrada.servicio) ||
-        /[\u0000-\u001f\u007f-\u009f\u2028\u2029]/u.test(entrada.servicio)) {
-      motivos.push("servicio");
-    } else {
-      const texto = entrada.servicio.normalize("NFC").trim();
-      const longitud = [...texto].length;
-      if (longitud < 1 || longitud > 100) motivos.push("servicio");
-      else claveServicio = crearClaveBusquedaCatalogo(texto);
-    }
+    const texto = valor.normalize("NFC").trim();
+    const longitud = [...texto].length;
+    if (longitud < 1 || longitud > 100) motivos.push(filtro);
+    else filtrosTexto[filtro] = crearClaveBusquedaCatalogo(texto);
   }
 
   if (!Number.isInteger(limite) || limite < 1 || limite > 50) {
@@ -110,8 +101,7 @@ export async function consultarCatalogoEstablecimientos(
     const parametros: ParametrosConsultaCatalogo = {
       limite,
       desplazamiento,
-      ...(claveQ !== undefined ? { q: claveQ } : {}),
-      ...(claveServicio !== undefined ? { servicio: claveServicio } : {}),
+      ...filtrosTexto,
       ...(categoriaValida !== undefined ? { categoria: categoriaValida } : {}),
       ...(distritoValido !== undefined ? { distrito: distritoValido } : {}),
     };

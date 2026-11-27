@@ -35,6 +35,40 @@ function enviar(
   });
 }
 
+test("HTTP ubicación (U05–U08): decodifica una vez y rechaza entradas inválidas sin lectura", async (t) => {
+  const claves: (string | undefined)[] = [];
+  const servidor = new ServidorDemoSolicitudesHttp({
+    registro: { async guardarNueva() { assert.fail(); } },
+    catalogoEstablecimientos: new ControladorCatalogoEstablecimientos({
+      async leerPagina(parametros) {
+        claves.push(parametros.ubicacion);
+        return { establecimientos: [], hayMas: false };
+      },
+    }),
+    conEstablecimientos: true,
+  });
+  const { puerto } = await servidor.iniciar();
+  t.after(() => servidor.detener());
+  const ruta = "/api/v1/demo/establecimientos?ubicacion=";
+  for (const [valor, clave] of [
+    ["JIRO%CC%81N", "jirón"], ["%25", "%"], ["_", "_"], ["%2525", "%25"],
+    ["A%2BB", "a+b"], ["A%26B", "a&b"], ["A+B", "a b"], ["A%20B", "a b"],
+    [encodeURIComponent("😀".repeat(100)), "😀".repeat(100)],
+  ]) {
+    assert.equal((await enviar(puerto, ruta + valor)).codigo, 200, valor);
+    assert.equal(claves.at(-1), clave);
+  }
+  const lecturas = claves.length;
+  for (const valor of ["", "+", "privado&ubicacion=b", "%ZZ", "%C3", "%ED%A0%80", "%09a",
+    "%C2%85", "%E2%80%A8", "%E2%80%A9", encodeURIComponent("😀".repeat(101))]) {
+    const respuesta = await enviar(puerto, ruta + valor);
+    assert.equal(respuesta.codigo, 400, valor);
+    assert.equal(JSON.parse(respuesta.texto).error, "parametros_invalidos");
+    assert.equal(respuesta.texto.includes("privado"), false);
+    assert.equal(claves.length, lecturas);
+  }
+});
+
 const resumenEjemplo: EstablecimientoResumenDto = {
   establecimientoId: "demo-est-cancha-01",
   nombrePublico: "Cancha Sintética Demo Alfa",

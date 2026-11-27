@@ -8,6 +8,32 @@ import {
 } from "../../../src/establecimientos/aplicacion/consultar-catalogo-establecimientos.js";
 import type { EstablecimientoResumenDto } from "../../../src/establecimientos/dominio/establecimiento.js";
 
+describe("Ubicación en aplicación (U05, U07, U08)", () => {
+  it("entrega una clave NFC con tildes y valida por puntos de código", async () => {
+    const largo = "😀".repeat(99) + "O\u0301";
+    const claves: (string | undefined)[] = [];
+    const lectura: PuertoLecturaCatalogoEstablecimientos = {
+      async leerPagina(parametros) {
+        claves.push(parametros.ubicacion);
+        return { establecimientos: [], hayMas: false };
+      },
+    };
+    for (const ubicacion of ["  JIRO\u0301N  PEÑA ", largo, undefined]) {
+      assert.equal((await consultarCatalogoEstablecimientos({ ubicacion }, lectura)).estado, "consultada");
+    }
+    assert.deepEqual(claves, ["jirón  peña", "😀".repeat(99) + "ó", undefined]);
+  });
+
+  it("rechaza valores inválidos sin consultar el puerto", async () => {
+    for (const ubicacion of ["", "   ", "\0a", "\u0085", "\u2028", "\u2029", "\ud800", "😀".repeat(101)]) {
+      assert.deepEqual(
+        await consultarCatalogoEstablecimientos({ ubicacion }, { async leerPagina() { assert.fail("lectura"); } }),
+        { estado: "parametros-invalidos", motivos: ["ubicacion"] },
+      );
+    }
+  });
+});
+
 const resumenEjemplo: EstablecimientoResumenDto = {
   establecimientoId: "demo-est-01",
   nombrePublico: "Cancha Sintética Demo",

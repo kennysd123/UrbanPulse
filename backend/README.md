@@ -96,6 +96,14 @@ La función SQLite `urbanpulse_catalogo_servicio_contiene` valida todo el arregl
 
 El filtro se aplica antes de LIMIT/OFFSET, conserva orden BINARY, límite + 1, navegación y recursos por lotes solo para la página final. No añade esquema ni dependencias. El trabajo síncrono por fila y el parseo no acreditan rendimiento productivo. Node local verificado: 24.14.0; versión declarada: 24.22.3. PC-04, P04-05, PC-05 y PC-11 permanecen abiertos; RF13 pendiente y ADR-012 propuesta.
 
+## Filtro de ubicación
+
+En Swagger UI de `app-demo-establecimientos.js`, abra el GET del catálogo y elija **Try it out**. Escriba `parque sintético` en `ubicacion`, cambie el ejemplo precargado de `q` a `cancha` y pulse **Execute**. Con los datos sintéticos sembrados y los demás valores de ejemplo, la respuesta incluye `demo-est-cancha-01`. Para probar solo ubicación y distrito por HTTP, use `GET /api/v1/demo/establecimientos?ubicacion=parque%20sint%C3%A9tico&distrito=ayacucho`. Para buscar por dirección, use `ubicacion=Demostraci%C3%B3n`.
+
+`ubicacion` es opcional. Busca una subcadena literal en la dirección civil o la referencia pública, y combina los demás filtros mediante AND antes de paginar. Admite de 1 a 100 puntos de código después de normalizar a NFC y recortar los extremos. Ignora diferencias de mayúsculas y conserva tildes, ñ y espacios interiores. `%` y `_` son literales. Al decodificar la consulta una sola vez, `+` representa un espacio y `%2B` un signo más.
+
+Sin coincidencias, devuelve 200 con una colección vacía. `?ubicacion=`, `?ubicacion=a&ubicacion=b` y `?ubicacion=%C3` devuelven 400 `parametros_invalidos`. Los metadatos y ejemplos están en `/openapi.json`. La búsqueda solo usa información pública de ubicación.
+
 ## Evaluador Interno de Disponibilidad de Cancha G7-F9
 
 Implementación del evaluador interno sintético de disponibilidad de recursos deportivos (modalidad cancha) según las revisiones R1, R2, R3 y R4 del change `definir-evaluador-interno-disponibilidad-cancha`.

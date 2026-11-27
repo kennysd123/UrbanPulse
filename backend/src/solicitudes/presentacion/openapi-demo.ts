@@ -672,6 +672,19 @@ function operacionCatalogoEstablecimientos() {
       "Demostración local en 127.0.0.1 con datos exclusivamente sintéticos. Solo retorna establecimientos publicados. Orden determinista por establecimiento_id COLLATE BINARY ASC. Tarifas referenciales orientativas; no constituyen reserva ni disponibilidad efectiva. Métodos distintos de GET reciben 405 Method Not Allowed (Allow: GET; HEAD sin cuerpo).",
     parameters: [
       {
+        name: "ubicacion",
+        in: "query",
+        required: false,
+        allowReserved: false,
+        schema: { type: "string" },
+        description: "Subcadena literal en la dirección civil o la referencia pública. NFC, recorte exterior y 1–100 puntos de código antes de convertir a minúsculas Unicode; conserva espacios interiores, tildes y ñ. % y _ son literales. Se decodifica una sola vez (+ es espacio, %2B es +). Se combina mediante AND con q, servicio, categoria y distrito antes de paginar. Ejemplo válido: ?ubicacion=parque%20sint%C3%A9tico&distrito=ayacucho. Ejemplos inválidos (400): ?ubicacion=, ?ubicacion=a&ubicacion=b, ?ubicacion=%C3.",
+        examples: {
+          direccion: { value: "Demostración" },
+          referencia: { value: "parque sintético" },
+          literal: { value: "100%_" },
+        },
+      },
+      {
         name: "servicio",
         in: "query",
         required: false,
@@ -759,7 +772,7 @@ function operacionCatalogoEstablecimientos() {
         },
       },
       "400": {
-        description: "Parámetros o petición inválidos, incluido q o servicio vacío, controles, longitud efectiva fuera de rango, duplicados o codificación URL inválida.",
+        description: "Parámetros o petición inválidos, incluido q, servicio o ubicacion vacío, controles, longitud efectiva fuera de rango, duplicados o codificación URL inválida.",
         headers: {
           ...cabeceras,
           Connection: {
@@ -775,7 +788,7 @@ function operacionCatalogoEstablecimientos() {
                 value: {
                   error: "parametros_invalidos",
                   mensaje:
-                    "Solo se admiten limite (1 a 50), desplazamiento (0 a 10000), categoria, distrito, q y servicio opcionales válidos, sin repeticiones.",
+                    "Solo se admiten limite (1 a 50), desplazamiento (0 a 10000), categoria, distrito, q, servicio y ubicacion opcionales válidos, sin repeticiones.",
                 },
               },
               peticion: {

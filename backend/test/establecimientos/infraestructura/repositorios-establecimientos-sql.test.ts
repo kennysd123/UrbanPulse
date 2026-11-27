@@ -475,6 +475,79 @@ describe("G7-F7 — búsqueda SQLite", () => {
   });
 });
 
+describe("Ubicación en SQLite (U01–U06, U09–U11)", () => {
+  function prepararUbicaciones() {
+    const db = new DatabaseSync(":memory:");
+    db.exec(DDL_ESTABLECIMIENTOS);
+    const insertar = db.prepare(`
+      INSERT INTO demo_establecimientos (
+        establecimiento_id, direccion_civil, referencia_ubicacion, estado_publicacion,
+        nombre_publico, categoria, distrito, servicios_json
+      ) VALUES (?,?,?,?,?,?,?,?)
+    `);
+    const insertarPublico = (id: string, direccion: string, referencia: string | null,
+      { estado = "publicado", nombre = "Cancha demo", categoria = "cancha",
+        distrito = "ayacucho", servicios = ["Estacionamiento"] } = {}) => {
+      insertar.run(id, direccion, referencia, estado, nombre, categoria, distrito, JSON.stringify(servicios));
+    };
+    const repo = new RepositorioCatalogoEstablecimientosSql(db, new RepositorioRecursosPublicosSql(db));
+    return { db, insertarPublico, repo };
+  }
+
+  it("busca por campo, conserva null y excluye borradores y retirados sin duplicar", async (t) => {
+    const { db, insertarPublico, repo } = prepararUbicaciones();
+    t.after(() => db.close());
+    insertarPublico("A", "JIRO\u0301N Mayor", null);
+    insertarPublico("B", "Otra vía", "Frente al Jirón");
+    insertarPublico("C", "Jirón", "Jirón");
+    insertarPublico("D", "Jirón", "Jirón", { estado: "borrador" });
+    insertarPublico("E", "Otra vía", "Jirón", { estado: "retirado" });
+    insertarPublico("F", "jiron sin tilde", null);
+    insertarPublico("G", "Otra vía", null);
+    const pagina = await repo.leerPagina({ limite: 20, desplazamiento: 0, ubicacion: "jirón" });
+    assert.deepEqual(pagina.establecimientos.map(e => e.establecimientoId), ["A", "B", "C"]);
+    assert.equal(Object.hasOwn(pagina.establecimientos[0].ubicacion, "referencia"), false);
+    assert.equal(pagina.establecimientos[1].ubicacion.referencia, "Frente al Jirón");
+    const sinTilde = await repo.leerPagina({ limite: 20, desplazamiento: 0, ubicacion: "jiron" });
+    assert.deepEqual(sinTilde.establecimientos.map(e => e.establecimientoId), ["F"]);
+  });
+
+  it("distingue comodines, porcentajes, signos y consultas sin coincidencias", async (t) => {
+    const { db, insertarPublico, repo } = prepararUbicaciones();
+    t.after(() => db.close());
+    insertarPublico("A", "A %_ '", "Frente a %25");
+    insertarPublico("B", "A+B & C", null);
+    insertarPublico("C", "A B", null);
+    for (const [ubicacion, esperados] of [
+      ["%", ["A"]], ["_", ["A"]], ["%25", ["A"]], ["'", ["A"]],
+      ["+", ["B"]], ["&", ["B"]], ["a b", ["C"]], ["ausente", []],
+    ] as const) {
+      const pagina = await repo.leerPagina({ limite: 20, desplazamiento: 0, ubicacion });
+      assert.deepEqual(pagina.establecimientos.map(e => e.establecimientoId), esperados, ubicacion);
+      assert.equal(pagina.hayMas, false);
+    }
+  });
+
+  it("aplica cada filtro mediante AND antes de limitar y desplazar", async (t) => {
+    const { db, insertarPublico, repo } = prepararUbicaciones();
+    t.after(() => db.close());
+    insertarPublico("a", "Otra vía", null);
+    insertarPublico("B", "Jirón", null);
+    insertarPublico("C", "Jirón", null, { distrito: "quinua" });
+    insertarPublico("D", "Jirón", null, { categoria: "salon" });
+    insertarPublico("E", "Jirón", null, { nombre: "Sin el texto" });
+    insertarPublico("F", "Jirón", null, { servicios: [] });
+    insertarPublico("G", "Otra vía", "Frente al Jirón");
+    const filtros = { ubicacion: "jirón", q: "demo", servicio: "estacionamiento",
+      categoria: "cancha", distrito: "ayacucho" } as const;
+    for (const [desplazamiento, ids, hayMas] of [[0, ["B"], true], [1, ["G"], false], [2, [], false]] as const) {
+      const pagina = await repo.leerPagina({ ...filtros, limite: 1, desplazamiento });
+      assert.deepEqual(pagina.establecimientos.map(e => e.establecimientoId), ids);
+      assert.equal(pagina.hayMas, hayMas);
+    }
+  });
+});
+
 
 describe("G7-F8 — servicios públicos SQLite", () => {
   function preparar() {
