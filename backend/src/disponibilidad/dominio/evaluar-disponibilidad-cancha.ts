@@ -127,7 +127,7 @@ function contienePeriodo(
 function compararAmbitoInventario(
   ambito: Ambito<PeriodoPreparado>,
   esperado: Ambito<PeriodoPreparado>,
-  periodoEsperado: PeriodoValidado,
+  periodoEsperado: PeriodoValidado | undefined,
 ): "insuficiente" | "contradictorio" | undefined {
   if (
     ambito.recursoId !== esperado.recursoId ||
@@ -136,7 +136,7 @@ function compararAmbitoInventario(
   ) {
     return "contradictorio";
   }
-  if (!esPeriodoValido(ambito.periodo)) return "insuficiente";
+  if (!periodoEsperado || !esPeriodoValido(ambito.periodo)) return "insuficiente";
   if (
     !extremoIgual(ambito.periodo.periodo.inicio, periodoEsperado.inicio) ||
     !extremoIgual(ambito.periodo.periodo.fin, periodoEsperado.fin)
@@ -349,6 +349,35 @@ export function evaluarDisponibilidadCancha(
     ) return "contradictorio";
   }
 
+  // Una insuficiencia del respaldo no vuelve irrelevante una referencia resoluble.
+  function diagnosticarProcedenciaRespaldo(
+    respaldo: Respaldo,
+    ...referenciasAdicionales: string[]
+  ): MotivoRespaldo | undefined {
+    const motivos = new Set<MotivoRespaldo>();
+    if (!esVersionValidaEnCorte(respaldo.fuenteId, respaldo.revision)) {
+      motivos.add("vision-no-coherente");
+    }
+    for (const id of [
+      respaldo.criterioRef,
+      respaldo.acreditacionRef,
+      respaldo.vigenciaRef,
+      ...referenciasAdicionales,
+    ]) {
+      const referencia = referenciasMap.get(id);
+      if (!referencia) continue;
+      const motivo = verificarProcedencia(referencia.procedencia);
+      if (motivo) motivos.add(motivo);
+      if (referencia.clase === "acreditacion") {
+        const concesion = concesionesMap.get(referencia.concesionId);
+        if (concesion && !esVersionValidaEnCorte(concesion.fuenteId, concesion.revision)) {
+          motivos.add("vision-no-coherente");
+        }
+      }
+    }
+    return primerMotivo(motivos);
+  }
+
   function agregarReferencias(fundamento: Fundamento, referencias: Iterable<string>): void {
     for (const id of referencias) {
       fundamento.referencias.add(id);
@@ -453,12 +482,16 @@ export function evaluarDisponibilidadCancha(
     }
 
     const concesion = concesionesMap.get(acreditacionRef.concesionId);
-    if (!concesion || concesion.estado !== "habilitada") {
+    if (!concesion) {
       return { valido: false, motivo: "insuficiente" };
     }
 
     if (!esVersionValidaEnCorte(concesion.fuenteId, concesion.revision)) {
       return { valido: false, motivo: "vision-no-coherente" };
+    }
+
+    if (concesion.estado !== "habilitada") {
+      return { valido: false, motivo: "insuficiente" };
     }
 
     if (
@@ -876,6 +909,7 @@ export function evaluarDisponibilidadCancha(
     elementosEsperados: readonly string[],
     periodoAcreditado: PeriodoValidado,
     estadoCobertura?: "completa" | "no-aplicable",
+    exigirProyeccionElementos = true,
   ):
     | { valido: true; referenciasPertinentes: ReadonlySet<string> }
     | { valido: false; motivo: MotivoRespaldo } {
@@ -890,112 +924,146 @@ export function evaluarDisponibilidadCancha(
       return { valido: false, motivo: "contradictorio" };
     }
 
+    const motivos = new Set<MotivoRespaldo>();
+    const respaldoEnCorte = esVersionValidaEnCorte(
+      respaldoInventario.fuenteId,
+      respaldoInventario.revision,
+    );
+    if (!respaldoEnCorte) {
+      motivos.add("vision-no-coherente");
+    } else {
+      const checkRespaldo = verificarRespaldo(
+        respaldoInventario,
+        "inventario",
+        periodoAcreditado,
+        "proyeccion-exhaustiva",
+      );
+      if (!checkRespaldo.valido) {
+        if (checkRespaldo.motivo === "contradictorio") {
+          return { valido: false, motivo: "contradictorio" };
+        }
+        motivos.add(checkRespaldo.motivo);
+      }
+    }
+
+    const motivoRespaldo = diagnosticarProcedenciaRespaldo(respaldoInventario);
+    if (motivoRespaldo === "contradictorio") {
+      return { valido: false, motivo: "contradictorio" };
+    }
+    if (motivoRespaldo) motivos.add(motivoRespaldo);
+
+    const hechoInv = hechosMap.get(inventarioId);
+    const datos = hechoInv?.datos;
+    const procedenciaHecho = hechoInv?.procedencia;
+    const motivoProcedenciaHecho = procedenciaHecho && verificarProcedencia(procedenciaHecho);
+    if (motivoProcedenciaHecho) motivos.add(motivoProcedenciaHecho);
+
     if (
-      !esVersionValidaEnCorte(
-        respaldoInventario.fuenteId,
-        respaldoInventario.revision,
+      datos && (datos.clase !== "inventario" || datos.consulta !== consultaEsperada)
+    ) {
+      return { valido: false, motivo: "contradictorio" };
+    }
+
+    if (
+      hechoInv?.vigencia.estado === "retirado" ||
+      paquete.baseSintetica.hechos.some(
+        (h) =>
+          h.hechoId === inventarioId &&
+          h !== hechoInv &&
+          h.vigencia.estado === "retirado",
       )
     ) {
-      return { valido: false, motivo: "vision-no-coherente" };
-    }
-
-    const checkRespaldo = verificarRespaldo(
-      respaldoInventario,
-      "inventario",
-      periodoAcreditado,
-      "proyeccion-exhaustiva",
-    );
-    if (!checkRespaldo.valido) {
-      return {
-        valido: false,
-        motivo: checkRespaldo.motivo,
-      };
-    }
-
-    const hechoInv = checkRespaldo.hecho;
-    if (hechoInv.datos.clase !== "inventario") {
       return { valido: false, motivo: "contradictorio" };
     }
 
-    if (hechoInv.datos.consulta !== consultaEsperada) {
-      return { valido: false, motivo: "contradictorio" };
-    }
-
-    const ambito = hechoInv.ambito;
+    const ambito = hechoInv?.ambito;
     if (
-      ambito.recursoId !== entrada.recursoId ||
-      ambito.uso !== "cancha" ||
-      !fechaIgual(ambito.fecha, entrada.fecha)
+      ambito &&
+      (ambito.recursoId !== entrada.recursoId ||
+        ambito.uso !== "cancha" ||
+        !fechaIgual(ambito.fecha, entrada.fecha))
     ) {
       return { valido: false, motivo: "contradictorio" };
     }
-    if (!esPeriodoValido(ambito.periodo)) {
-      return { valido: false, motivo: "insuficiente" };
-    }
-    const periodoInventario = ambito.periodo.periodo;
+    const periodoInventario = ambito && esPeriodoValido(ambito.periodo)
+      ? ambito.periodo.periodo
+      : undefined;
+    if (!periodoInventario) motivos.add("insuficiente");
     if (
-      !fechaIgual(ambito.fecha, periodoInventario.inicio.fecha) ||
-      !contienePeriodo(periodoInventario, periodoAcreditado)
+      ambito && periodoInventario &&
+      (!fechaIgual(ambito.fecha, periodoInventario.inicio.fecha) ||
+        !contienePeriodo(periodoInventario, periodoAcreditado))
     ) {
       return { valido: false, motivo: "contradictorio" };
-    }
-
-    const universo = universosMap.get(hechoInv.datos.universoRef);
-    if (!universo) {
-      return { valido: false, motivo: "insuficiente" };
     }
 
     function verificarProcedenciaInventario(
       procedencia: HechoSintetico<PeriodoPreparado>["procedencia"],
     ): MotivoRespaldo | undefined {
-      if (
-        procedencia.visionId !== corte.visionId ||
-        !esVersionValidaEnCorte(procedencia.fuenteId, procedencia.revision)
-      ) {
-        return "vision-no-coherente";
+      const motivoBase = verificarProcedencia(procedencia);
+      if (motivoBase) {
+        return motivoBase;
       }
       if (
-        procedencia.naturaleza !== hechoInv.procedencia.naturaleza ||
-        procedencia.conjuntoId !== hechoInv.procedencia.conjuntoId ||
-        procedencia.fuenteId !== hechoInv.procedencia.fuenteId ||
-        procedencia.revision !== hechoInv.procedencia.revision
+        procedenciaHecho && motivoProcedenciaHecho === undefined &&
+        (procedencia.fuenteId !== procedenciaHecho.fuenteId ||
+          procedencia.revision !== procedenciaHecho.revision)
       ) {
         return "contradictorio";
       }
     }
 
-    if (universo.consulta !== consultaEsperada) {
-      return { valido: false, motivo: "contradictorio" };
-    }
-    const motivoUniverso =
-      verificarProcedenciaInventario(universo.procedencia) ??
-      compararAmbitoInventario(universo.ambito, ambito, periodoInventario);
-    if (motivoUniverso) return { valido: false, motivo: motivoUniverso };
-
-    for (const otro of universosMap.values()) {
-      if (
-        otro !== universo && otro.consulta === consultaEsperada &&
-        verificarProcedenciaInventario(otro.procedencia) === undefined &&
-        compararAmbitoInventario(otro.ambito, ambito, periodoInventario) === undefined
-      ) {
-        return { valido: false, motivo: "contradictorio" };
-      }
-    }
-
-    // B1.5 y B3.1: universo, inventario, proyección y afirmación deben concordar.
     if (
-      !conjuntosIguales(universo.miembros, hechoInv.datos.miembros) ||
-      !conjuntosIguales(hechoInv.datos.miembros, elementosEsperados)
+      respaldoEnCorte && procedenciaHecho && motivoProcedenciaHecho === undefined &&
+      (respaldoInventario.fuenteId !== procedenciaHecho.fuenteId ||
+        respaldoInventario.revision !== procedenciaHecho.revision)
     ) {
       return { valido: false, motivo: "contradictorio" };
     }
 
-    const inventarioNoAplicable = hechoInv.datos.estado === "no-aplicable";
-    const universoNoAplicable = universo.aplicabilidad === "no-aplica";
+    const universo = datos && universosMap.get(datos.universoRef);
+    if (universo && ambito) {
+      if (universo.consulta !== consultaEsperada) {
+        return { valido: false, motivo: "contradictorio" };
+      }
+      const motivoProcedencia = verificarProcedenciaInventario(universo.procedencia);
+      const motivoAmbito = compararAmbitoInventario(universo.ambito, ambito, periodoInventario);
+      if (motivoProcedencia) motivos.add(motivoProcedencia);
+      if (motivoAmbito) motivos.add(motivoAmbito);
+
+      for (const otro of universosMap.values()) {
+        if (
+          otro !== universo &&
+          otro.consulta === consultaEsperada &&
+          verificarProcedencia(universo.procedencia) === undefined &&
+          verificarProcedencia(otro.procedencia) === undefined &&
+          otro.procedencia.fuenteId === universo.procedencia.fuenteId &&
+          otro.procedencia.revision === universo.procedencia.revision &&
+          compararAmbitoInventario(otro.ambito, ambito, periodoInventario) === undefined
+        ) {
+          return { valido: false, motivo: "contradictorio" };
+        }
+      }
+    } else {
+      motivos.add("insuficiente");
+    }
+
+    // B1.5 y B3.1: universo, inventario y (cuando se exige compatibilidad) proyección deben concordar.
     if (
-      inventarioNoAplicable !== universoNoAplicable ||
-      (estadoCobertura !== undefined && (estadoCobertura === "no-aplicable") !== inventarioNoAplicable) ||
-      (inventarioNoAplicable && hechoInv.datos.miembros.length > 0)
+      datos &&
+      (new Set(datos.miembros).size !== datos.miembros.length ||
+        (universo && !conjuntosIguales(universo.miembros, datos.miembros)) ||
+        (exigirProyeccionElementos && !conjuntosIguales(datos.miembros, elementosEsperados)))
+    ) {
+      return { valido: false, motivo: "contradictorio" };
+    }
+
+    const inventarioNoAplicable = datos?.estado === "no-aplicable";
+    if (
+      datos &&
+      ((universo && inventarioNoAplicable !== (universo.aplicabilidad === "no-aplica")) ||
+        (estadoCobertura !== undefined && (estadoCobertura === "no-aplicable") !== inventarioNoAplicable) ||
+        (inventarioNoAplicable && datos.miembros.length > 0))
     ) {
       return { valido: false, motivo: "contradictorio" };
     }
@@ -1007,12 +1075,17 @@ export function evaluarDisponibilidadCancha(
     ]);
 
     function verificarReferenciasDelInventario(respaldo: Respaldo): MotivoRespaldo | undefined {
+      const motivosReferencias = new Set<MotivoRespaldo>();
       for (const id of [respaldo.criterioRef, respaldo.acreditacionRef, respaldo.vigenciaRef]) {
         const referencia = referenciasMap.get(id);
-        if (!referencia) return "insuficiente";
+        if (!referencia) {
+          motivosReferencias.add("insuficiente");
+          continue;
+        }
         const motivo = verificarProcedenciaInventario(referencia.procedencia);
-        if (motivo) return motivo;
+        if (motivo) motivosReferencias.add(motivo);
 
+        if (!ambito) continue;
         const alcance = referencia.ambito;
         if (
           alcance.recursoId !== ambito.recursoId ||
@@ -1022,15 +1095,19 @@ export function evaluarDisponibilidadCancha(
           return "contradictorio";
         }
         if (
-          !esPeriodoValido(alcance.periodo) ||
+          !periodoInventario || !esPeriodoValido(alcance.periodo) ||
           !contienePeriodo(alcance.periodo.periodo, periodoInventario)
         ) {
-          return "insuficiente";
+          motivosReferencias.add("insuficiente");
         }
       }
+      return primerMotivo(motivosReferencias);
     }
 
-    const motivos = new Set<MotivoRespaldo>();
+    const elementosReferenciaEsperados = exigirProyeccionElementos
+      ? elementosEsperados
+      : datos?.miembros;
+
     for (const afirmacion of paquete.referencias) {
       if (
         afirmacion.clase !== "cobertura" ||
@@ -1043,18 +1120,16 @@ export function evaluarDisponibilidadCancha(
       if (
         afirmacion.inventarioId !== inventarioId ||
         afirmacion.consulta !== consultaEsperada ||
-        !conjuntosIguales(elementosEsperados, afirmacion.elementosIds)
+        (elementosReferenciaEsperados &&
+          !conjuntosIguales(elementosReferenciaEsperados, afirmacion.elementosIds))
       ) {
         motivos.add("contradictorio");
         continue;
       }
-      const motivoAfirmacion =
-        verificarProcedenciaInventario(afirmacion.procedencia) ??
-        compararAmbitoInventario(afirmacion.ambito, ambito, periodoInventario);
-      if (motivoAfirmacion) {
-        motivos.add(motivoAfirmacion);
-        continue;
-      }
+      const motivoProcedencia = verificarProcedenciaInventario(afirmacion.procedencia);
+      const motivoAmbito = ambito && compararAmbitoInventario(afirmacion.ambito, ambito, periodoInventario);
+      if (motivoProcedencia) motivos.add(motivoProcedencia);
+      if (motivoAmbito) motivos.add(motivoAmbito);
 
       const respaldo = afirmacion.respaldoInventario;
       if (!respaldo) {
@@ -1065,6 +1140,12 @@ export function evaluarDisponibilidadCancha(
         motivos.add("contradictorio");
         continue;
       }
+      const motivoRespaldoAfirmacion = diagnosticarProcedenciaRespaldo(respaldo);
+      const motivoReferencias = verificarReferenciasDelInventario(respaldo);
+      if (motivoRespaldoAfirmacion) motivos.add(motivoRespaldoAfirmacion);
+      if (motivoReferencias) motivos.add(motivoReferencias);
+
+      if (!periodoInventario) continue;
       const verificacion = verificarRespaldo(
         respaldo,
         "inventario",
@@ -1075,11 +1156,7 @@ export function evaluarDisponibilidadCancha(
         motivos.add(verificacion.motivo);
         continue;
       }
-      const motivoReferencias = verificarReferenciasDelInventario(respaldo);
-      if (motivoReferencias) {
-        motivos.add(motivoReferencias);
-        continue;
-      }
+      if (motivoProcedencia || motivoAmbito || motivoRespaldoAfirmacion || motivoReferencias) continue;
       referenciasPertinentes.add(afirmacion.ref);
       referenciasPertinentes.add(respaldo.criterioRef);
       referenciasPertinentes.add(respaldo.acreditacionRef);
@@ -1448,6 +1525,209 @@ export function evaluarDisponibilidadCancha(
     }
   }
 
+  const clasesEfecto: readonly (keyof EvidenciaOcupacionesContenido["cobertura"])[] = [
+    "compromiso-confirmado",
+    "compromiso-externo",
+    "restriccion-operativa",
+    "efecto-de-recurso-relacionado",
+    "tiempo-operativo",
+  ];
+
+  type EvidenciaOcupacionesContenido = Extract<
+    PaqueteEvidencias<PeriodoPreparado>["ocupaciones"],
+    { estado: "conocida" }
+  >["contenido"];
+  type EfectoConocidoEvidencia = Extract<
+    EvidenciaOcupacionesContenido["efectos"][number],
+    { estado: "conocida" }
+  >;
+
+  function verificarEfectoConocido(
+    efectoEvidencia: EfectoConocidoEvidencia,
+    efectosVistos: Set<string>,
+  ):
+    | { valido: true; periodoEfecto: PeriodoValidado; fundIncompRef: string }
+    | { valido: false; motivo: MotivoRespaldo } {
+    const ef = efectoEvidencia.contenido;
+    if (efectosVistos.has(ef.efectoId)) {
+      return { valido: false, motivo: "contradictorio" };
+    }
+    efectosVistos.add(ef.efectoId);
+
+    if (!esPeriodoValido(ef.periodo)) {
+      return { valido: false, motivo: "insuficiente" };
+    }
+
+    const vEf = verificarRespaldo(
+      efectoEvidencia.respaldo,
+      "efecto",
+      ef.periodo.periodo,
+      "cruce-mismo-uso",
+    );
+    if (!vEf.valido) {
+      return { valido: false, motivo: vEf.motivo };
+    }
+
+    const motivoAmbito = verificarAmbitosDelRespaldo(
+      efectoEvidencia.respaldo,
+      vEf.hecho,
+      [ef.periodo.periodo],
+    );
+    if (motivoAmbito) {
+      return { valido: false, motivo: motivoAmbito };
+    }
+
+    const fundIncomp = referenciasMap.get(ef.fundamentoIncompatibilidadRef);
+    if (
+      !fundIncomp ||
+      fundIncomp.clase !== "incompatibilidad" ||
+      fundIncomp.efectoId !== ef.efectoId ||
+      fundIncomp.hechoId !== vEf.hecho.hechoId ||
+      vEf.hecho.datos.clase !== "efecto" ||
+      vEf.hecho.datos.efectoId !== ef.efectoId ||
+      vEf.hecho.datos.claseEfecto !== ef.clase ||
+      vEf.hecho.datos.recursoAfectadoId !== ef.recursoAfectadoId ||
+      vEf.hecho.ambito.recursoId !== ef.recursoAfectadoId ||
+      vEf.hecho.ambito.uso !== "cancha" ||
+      !mismoRecursoUso(fundIncomp.ambito, vEf.hecho.ambito)
+    ) {
+      return { valido: false, motivo: "contradictorio" };
+    }
+
+    const periodoEfecto = ef.periodo.periodo;
+    const periodoTestigo = vEf.hecho.datos.periodo;
+    if (!esPeriodoValido(periodoTestigo)) {
+      return { valido: false, motivo: "insuficiente" };
+    }
+    if (
+      !extremoIgual(periodoEfecto.inicio, periodoTestigo.periodo.inicio) ||
+      !extremoIgual(periodoEfecto.fin, periodoTestigo.periodo.fin)
+    ) {
+      return { valido: false, motivo: "contradictorio" };
+    }
+
+    const motivoProcedencia = verificarProcedencia(fundIncomp.procedencia);
+    if (motivoProcedencia === "vision-no-coherente") {
+      return { valido: false, motivo: "vision-no-coherente" };
+    }
+    if (
+      motivoProcedencia === "contradictorio" ||
+      fundIncomp.procedencia.fuenteId !== vEf.hecho.procedencia.fuenteId
+    ) {
+      return { valido: false, motivo: "contradictorio" };
+    }
+    if (!ambitoCubre(fundIncomp.ambito, periodoEfecto)) {
+      return { valido: false, motivo: "insuficiente" };
+    }
+
+    return { valido: true, periodoEfecto, fundIncompRef: fundIncomp.ref };
+  }
+
+  function diagnosticarEfectoConocido(
+    efecto: EfectoConocidoEvidencia,
+    efectosVistos: Set<string>,
+  ): ReturnType<typeof verificarEfectoConocido> {
+    const verificacion = verificarEfectoConocido(efecto, efectosVistos);
+    if (!verificacion.valido && verificacion.motivo === "contradictorio") return verificacion;
+
+    const motivos = new Set<MotivoRespaldo>();
+    if (!verificacion.valido) motivos.add(verificacion.motivo);
+    const motivoRespaldo = diagnosticarProcedenciaRespaldo(
+      efecto.respaldo,
+      efecto.contenido.fundamentoIncompatibilidadRef,
+    );
+    if (motivoRespaldo) motivos.add(motivoRespaldo);
+    const testigo = hechosMap.get(efecto.respaldo.hechoId);
+    const motivoTestigo = testigo && verificarProcedencia(testigo.procedencia);
+    if (motivoTestigo) motivos.add(motivoTestigo);
+
+    const motivo = primerMotivo(motivos);
+    return motivo ? { valido: false, motivo } : verificacion;
+  }
+
+  function diagnosticarAnomaliasDeOcupaciones(
+    incluirEfectosConocidos: boolean,
+  ): "contradictorio" | "vision-no-coherente" | undefined {
+    if (paquete.ocupaciones.estado !== "conocida") {
+      return undefined;
+    }
+
+    const motivos = new Set<MotivoRespaldo>();
+    const registrarAnomalia = (motivo: MotivoRespaldo | undefined): void => {
+      if (motivo === "contradictorio" || motivo === "vision-no-coherente") {
+        motivos.add(motivo);
+      }
+    };
+
+    const ocupaciones = paquete.ocupaciones.contenido;
+    const respaldoExterior = paquete.ocupaciones.respaldo;
+    if (hayColisionDeEvidencia(respaldoExterior.hechoId, respaldoExterior)) {
+      motivos.add("contradictorio");
+    }
+    registrarAnomalia(diagnosticarProcedenciaRespaldo(respaldoExterior));
+
+    const testigoExterior = hechosMap.get(respaldoExterior.hechoId);
+    if (testigoExterior) {
+      const inventarioExterior = testigoExterior.datos;
+      if (
+        inventarioExterior.clase !== "inventario" ||
+        inventarioExterior.consulta === "bloques" ||
+        inventarioExterior.consulta === "relaciones" ||
+        !mismoRecursoUso(ocupaciones.ambito, testigoExterior.ambito)
+      ) {
+        motivos.add("contradictorio");
+      } else {
+        const verificacionExterior = verificarInventarioCobertura(
+          inventarioExterior.consulta,
+          respaldoExterior.hechoId,
+          respaldoExterior,
+          [],
+          periodoSeleccionado,
+          undefined,
+          false,
+        );
+        if (!verificacionExterior.valido) {
+          registrarAnomalia(verificacionExterior.motivo);
+        }
+      }
+    }
+
+    for (const clase of clasesEfecto) {
+      const cob = ocupaciones.cobertura[clase];
+      if (cob.estado !== "completa" && cob.estado !== "no-aplicable") {
+        continue;
+      }
+      const verificacion = verificarInventarioCobertura(
+        clase,
+        cob.respaldo.hechoId,
+        cob.respaldo,
+        [],
+        periodoSeleccionado,
+        cob.estado,
+        false,
+      );
+      if (!verificacion.valido) {
+        registrarAnomalia(verificacion.motivo);
+      }
+    }
+
+    if (incluirEfectosConocidos) {
+      const efectosVistos = new Set<string>();
+      for (const efectoEvidencia of ocupaciones.efectos) {
+        if (efectoEvidencia.estado !== "conocida") continue;
+        const diagEfecto = diagnosticarEfectoConocido(efectoEvidencia, efectosVistos);
+        if (!diagEfecto.valido) {
+          registrarAnomalia(diagEfecto.motivo);
+        }
+      }
+    }
+
+    const elegido = primerMotivo(motivos);
+    return elegido === "contradictorio" || elegido === "vision-no-coherente"
+      ? elegido
+      : undefined;
+  }
+
   // 8 y 9. Existencia y correspondencia del bloque
   const bloqueElegido = bloquesConfig.find(
     (b) => b.bloqueId === entrada.bloque.bloqueId,
@@ -1521,10 +1801,24 @@ export function evaluarDisponibilidadCancha(
                   obtenerEspacio,
                 ),
             );
-      if (motivoFaltante === "contradictorio" || hayContradiccionEnOcupaciones) {
+      const anomaliaOcupaciones = diagnosticarAnomaliasDeOcupaciones(true);
+      if (
+        motivoFaltante === "contradictorio" ||
+        hayContradiccionEnOcupaciones ||
+        anomaliaOcupaciones === "contradictorio"
+      ) {
         return {
           tipo: "no-determinable",
           motivos: ["evidencia-contradictoria"],
+        };
+      }
+      if (
+        motivoFaltante === "vision-no-coherente" ||
+        anomaliaOcupaciones === "vision-no-coherente"
+      ) {
+        return {
+          tipo: "no-determinable",
+          motivos: ["vision-no-coherente"],
         };
       }
       const hayEfectoDeAmbitoDesconocido =
@@ -1586,9 +1880,10 @@ export function evaluarDisponibilidadCancha(
   }
 
   // Evaluar efectos candidatos de impedimento (independiente del orden de llegada)
+  const anomaliaOcupaciones = diagnosticarAnomaliasDeOcupaciones(false);
   let hayImpedimentoConcluyente = false;
-  let hayContradiccionPertinente = false;
-  let hayVisionIncoherente = false;
+  let hayContradiccionPertinente = anomaliaOcupaciones === "contradictorio";
+  let hayVisionIncoherente = anomaliaOcupaciones === "vision-no-coherente";
   let hayDependenciaFueraDelAlcance = false;
   let hayInsuficienciaEspacial = false;
   let hayInsuficienciaOcupaciones = false;
@@ -1608,91 +1903,17 @@ export function evaluarDisponibilidadCancha(
     }
 
     const ef = efectoEvidencia.contenido;
-    if (efectosVistos.has(ef.efectoId)) {
-      hayContradiccionPertinente = true;
-      continue;
-    }
-    efectosVistos.add(ef.efectoId);
-
-    if (!esPeriodoValido(ef.periodo)) {
-      hayInsuficienciaOcupaciones = true;
-      continue;
-    }
-
-    const vEf = verificarRespaldo(
-      efectoEvidencia.respaldo,
-      "efecto",
-      ef.periodo.periodo,
-      "cruce-mismo-uso",
-    );
-    if (!vEf.valido) {
-      if (vEf.motivo === "contradictorio") hayContradiccionPertinente = true;
-      else if (vEf.motivo === "vision-no-coherente") hayVisionIncoherente = true;
+    const diagEfecto = diagnosticarEfectoConocido(efectoEvidencia, efectosVistos);
+    if (!diagEfecto.valido) {
+      if (diagEfecto.motivo === "contradictorio") hayContradiccionPertinente = true;
+      else if (diagEfecto.motivo === "vision-no-coherente") hayVisionIncoherente = true;
       else hayInsuficienciaOcupaciones = true;
       continue;
     }
-
-    const motivoAmbito = verificarAmbitosDelRespaldo(efectoEvidencia.respaldo, vEf.hecho, [ef.periodo.periodo]);
-    if (motivoAmbito) {
-      if (motivoAmbito === "contradictorio") hayContradiccionPertinente = true;
-      else if (motivoAmbito === "vision-no-coherente") hayVisionIncoherente = true;
-      else hayInsuficienciaOcupaciones = true;
-      continue;
-    }
-
-    const fundIncomp = referenciasMap.get(ef.fundamentoIncompatibilidadRef);
-    if (
-      !fundIncomp ||
-      fundIncomp.clase !== "incompatibilidad" ||
-      fundIncomp.efectoId !== ef.efectoId ||
-      fundIncomp.hechoId !== vEf.hecho.hechoId ||
-      vEf.hecho.datos.clase !== "efecto" ||
-      vEf.hecho.datos.efectoId !== ef.efectoId ||
-      vEf.hecho.datos.claseEfecto !== ef.clase ||
-      vEf.hecho.datos.recursoAfectadoId !== ef.recursoAfectadoId ||
-      vEf.hecho.ambito.recursoId !== ef.recursoAfectadoId ||
-      vEf.hecho.ambito.uso !== "cancha" ||
-      !mismoRecursoUso(fundIncomp.ambito, vEf.hecho.ambito)
-    ) {
-      hayContradiccionPertinente = true;
-      continue;
-    }
-
-    const periodoEfecto = ef.periodo.periodo;
-    const periodoTestigo = vEf.hecho.datos.periodo;
-    if (!esPeriodoValido(periodoTestigo)) {
-      hayInsuficienciaOcupaciones = true;
-      continue;
-    }
-    if (
-      !extremoIgual(periodoEfecto.inicio, periodoTestigo.periodo.inicio) ||
-      !extremoIgual(periodoEfecto.fin, periodoTestigo.periodo.fin)
-    ) {
-      hayContradiccionPertinente = true;
-      continue;
-    }
-
-    const motivoProcedencia = verificarProcedencia(fundIncomp.procedencia);
-    if (motivoProcedencia === "vision-no-coherente") {
-      hayVisionIncoherente = true;
-      continue;
-    }
-    if (
-      motivoProcedencia === "contradictorio" ||
-      fundIncomp.procedencia.fuenteId !== vEf.hecho.procedencia.fuenteId
-    ) {
-      hayContradiccionPertinente = true;
-      continue;
-    }
-    if (!ambitoCubre(fundIncomp.ambito, periodoEfecto)) {
-      hayInsuficienciaOcupaciones = true;
-      continue;
-    }
-
 
     const cruce = interseccionTemporal(
       periodoSeleccionado,
-      ef.periodo.periodo,
+      diagEfecto.periodoEfecto,
     );
     if (cruce.tipo === "sin-cruce") {
       // Adyacente o disjunto en tiempo, no constituye impedimento
@@ -1705,9 +1926,9 @@ export function evaluarDisponibilidadCancha(
       agregarRespaldo(fundamento, paquete.recurso.respaldo);
       agregarRespaldo(fundamento, paquete.configuracion.respaldo);
       agregarRespaldo(fundamento, efectoEvidencia.respaldo);
-      agregarReferencias(fundamento, [fundIncomp.ref, mecanismoRef.ref, coherenciaRef.ref]);
+      agregarReferencias(fundamento, [diagEfecto.fundIncompRef, mecanismoRef.ref, coherenciaRef.ref]);
       const motivoFaltante = examinarFaltantes(
-        fundamento, faltantesDelPaquete, periodoSeleccionado, ef.periodo.periodo,
+        fundamento, faltantesDelPaquete, periodoSeleccionado, diagEfecto.periodoEfecto,
         obtenerEspacio,
       );
       if (motivoFaltante === "contradictorio") hayContradiccionPertinente = true;
@@ -1796,13 +2017,6 @@ export function evaluarDisponibilidadCancha(
   }
 
   const ocupaciones = paquete.ocupaciones.contenido;
-  const clasesEfecto: (keyof typeof ocupaciones.cobertura)[] = [
-    "compromiso-confirmado",
-    "compromiso-externo",
-    "restriccion-operativa",
-    "efecto-de-recurso-relacionado",
-    "tiempo-operativo",
-  ];
 
   const respaldoExterior = paquete.ocupaciones.respaldo;
   const testigoExterior = hechosMap.get(respaldoExterior.hechoId);

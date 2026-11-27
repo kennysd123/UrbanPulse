@@ -5258,3 +5258,1224 @@ describe("REM12 — control adicional de ajenidad acreditada en Dominio", () => 
     assert.deepEqual(evaluarDisponibilidadCancha(entrada, paquete), contradiccionEnFundamentoRem12);
   });
 });
+
+describe("BLQ-2 — Validación puntual de corte y contradicciones de ocupaciones en Etapas 8 y 10", () => {
+  function congelarProfundo(valor: unknown): void {
+    if (valor === null || typeof valor !== "object" || Object.isFrozen(valor)) return;
+    Object.freeze(valor);
+    for (const clave of Reflect.ownKeys(valor)) {
+      congelarProfundo(Reflect.get(valor, clave));
+    }
+  }
+
+  function verificarEvaluacionPura(
+    entrada: EntradaEvaluacionCancha,
+    paquete: PaqueteEvidencias<PeriodoPreparado>,
+    esperado: ReturnType<typeof evaluarDisponibilidadCancha>,
+  ): void {
+    const antes = JSON.stringify({ entrada, paquete });
+    congelarProfundo(entrada);
+    congelarProfundo(paquete);
+
+    const observado = evaluarDisponibilidadCancha(entrada, paquete);
+    const repetido = evaluarDisponibilidadCancha(entrada, paquete);
+
+    assert.deepEqual(repetido, observado);
+    assert.equal(JSON.stringify({ entrada, paquete }), antes);
+    assert.deepEqual(observado, esperado);
+  }
+
+  const infoPorClase: Record<
+    ClaseEfecto,
+    { hechoId: string; universoId: string; acreditacionRef: string; vigenciaRef: string }
+  > = {
+    "compromiso-confirmado": {
+      hechoId: "h-inv-conf",
+      universoId: "u-conf",
+      acreditacionRef: "ref-a-conf",
+      vigenciaRef: "ref-v-conf",
+    },
+    "compromiso-externo": {
+      hechoId: "h-inv-ext",
+      universoId: "u-ext",
+      acreditacionRef: "ref-a-ext",
+      vigenciaRef: "ref-v-ext",
+    },
+    "restriccion-operativa": {
+      hechoId: "h-inv-rest",
+      universoId: "u-rest",
+      acreditacionRef: "ref-a-rest",
+      vigenciaRef: "ref-v-rest",
+    },
+    "efecto-de-recurso-relacionado": {
+      hechoId: "h-inv-reloc",
+      universoId: "u-reloc",
+      acreditacionRef: "ref-a-reloc",
+      vigenciaRef: "ref-v-reloc",
+    },
+    "tiempo-operativo": {
+      hechoId: "h-inv-top",
+      universoId: "u-top",
+      acreditacionRef: "ref-a-top",
+      vigenciaRef: "ref-v-top",
+    },
+  };
+
+  function aislarConcesionDeCobertura(
+    paquete: ReturnType<typeof crearPaqueteBase>["paquete"],
+    clase: ClaseEfecto,
+    opciones: {
+      revision?: string;
+      estado?: "habilitada" | "retirada";
+      clases?: readonly ("inventario" | "efecto")[];
+    } = {},
+  ): string {
+    const info = infoPorClase[clase];
+    const ambito = paquete.baseSintetica.hechos[0].ambito;
+    const concesionId = `conc-dedicada-${clase}`;
+    paquete.baseSintetica.concesiones.push({
+      concesionId,
+      emisorId: "emisor-1",
+      fuenteId: "fuente-1",
+      revision: opciones.revision ?? "r1",
+      clases: [...(opciones.clases ?? ["inventario"])],
+      ambito,
+      estado: opciones.estado ?? "habilitada",
+    });
+    const refAcred = paquete.referencias.find(
+      (r: ReferenciaResuelta<PeriodoPreparado>) => r.ref === info.acreditacionRef,
+    );
+    assert.ok(refAcred?.clase === "acreditacion");
+    refAcred.concesionId = concesionId;
+    return concesionId;
+  }
+
+  function configurarCoberturaNoAplicable(
+    paquete: ReturnType<typeof crearPaqueteBase>["paquete"],
+    clase: ClaseEfecto,
+  ): void {
+    const info = infoPorClase[clase];
+    const hechoInv = paquete.baseSintetica.hechos.find(
+      (h: HechoSintetico<PeriodoPreparado>) => h.hechoId === info.hechoId,
+    );
+    const universo = paquete.baseSintetica.universos.find(
+      (u: UniversoSintetico<PeriodoPreparado>) => u.universoId === info.universoId,
+    );
+    assert.ok(hechoInv?.datos.clase === "inventario" && universo);
+    hechoInv.datos.estado = "no-aplicable";
+    hechoInv.datos.miembros = [];
+    universo.aplicabilidad = "no-aplica";
+    universo.miembros = [];
+    const respActual = paquete.ocupaciones.contenido.cobertura[clase].respaldo;
+    paquete.ocupaciones.contenido.cobertura[clase] = {
+      estado: "no-aplicable",
+      respaldo: { ...respActual },
+    };
+  }
+
+  function aislarRespaldoExteriorOcupaciones(
+    paquete: ReturnType<typeof crearPaqueteBase>["paquete"],
+    opciones: {
+      revisionRespaldo?: string;
+      revisionConcesion?: string;
+      hechoId?: string;
+    } = {},
+  ): void {
+    const ambito = paquete.baseSintetica.hechos[0].ambito;
+    const procBase = paquete.baseSintetica.hechos[0].procedencia;
+    const hechoId = opciones.hechoId ?? "h-inv-conf";
+    const concesionId = "conc-ocu-exterior";
+    paquete.baseSintetica.concesiones.push({
+      concesionId,
+      emisorId: "emisor-1",
+      fuenteId: "fuente-1",
+      revision: opciones.revisionConcesion ?? "r1",
+      clases: ["inventario"],
+      ambito,
+      estado: "habilitada",
+    });
+    paquete.referencias.push(
+      {
+        ref: "ref-a-ocu-ext",
+        ambito,
+        procedencia: procBase,
+        clase: "acreditacion",
+        hechoId,
+        concesionId,
+      },
+      {
+        ref: "ref-v-ocu-ext",
+        ambito,
+        procedencia: procBase,
+        clase: "vigencia",
+        hechoId,
+      },
+    );
+    paquete.ocupaciones.respaldo = respaldo(
+      "ev-ocu-exterior",
+      hechoId,
+      "ref-c-proy",
+      "ref-a-ocu-ext",
+      "ref-v-ocu-ext",
+      opciones.revisionRespaldo ?? "r1",
+    );
+  }
+
+  function agregarEfectoPersonalizado(
+    paquete: ReturnType<typeof crearPaqueteBase>["paquete"],
+    opciones: {
+      sufijo: string;
+      recursoAfectadoId?: string;
+      periodo?: PeriodoPreparado;
+      revisionEfecto?: string;
+      revisionConcesion?: string;
+      vigenciaEstado?: "vigente" | "retirado";
+      efectoIdExplicito?: string;
+    },
+  ): void {
+    const recursoAfectadoId = opciones.recursoAfectadoId ?? "C1";
+    const periodo = opciones.periodo ?? pSeleccion;
+    const revisionEfecto = opciones.revisionEfecto ?? "r1";
+    const revisionConcesion = opciones.revisionConcesion ?? revisionEfecto;
+    const procEfecto = {
+      naturaleza: "sintetica" as const,
+      conjuntoId: "conj-1",
+      visionId: "vis-1",
+      fuenteId: "fuente-1",
+      revision: revisionEfecto,
+    };
+    const ambito = {
+      recursoId: recursoAfectadoId,
+      uso: "cancha" as const,
+      fecha: { anio: 2026, mes: 11, dia: 18 },
+      periodo: pDiaCompleto,
+    };
+    const hechoId = `h-ef-${opciones.sufijo}`;
+    const efectoId = opciones.efectoIdExplicito ?? `ef-${opciones.sufijo}`;
+    const concesionId = `conc-ef-${opciones.sufijo}`;
+
+    paquete.baseSintetica.concesiones.push({
+      concesionId,
+      emisorId: "emisor-1",
+      fuenteId: "fuente-1",
+      revision: revisionConcesion,
+      clases: ["efecto"],
+      ambito,
+      estado: "habilitada",
+    });
+    paquete.baseSintetica.hechos.push({
+      hechoId,
+      procedencia: procEfecto,
+      ambito,
+      emisorId: "emisor-1",
+      vigencia: { estado: opciones.vigenciaEstado ?? "vigente", periodo: pDiaCompleto },
+      datos: {
+        clase: "efecto",
+        efectoId,
+        claseEfecto: "compromiso-confirmado",
+        recursoAfectadoId,
+        periodo,
+      },
+    });
+    paquete.referencias.push(
+      {
+        ref: `ref-c-${opciones.sufijo}`,
+        ambito,
+        procedencia: procEfecto,
+        clase: "criterio",
+        regla: "cruce-mismo-uso",
+      },
+      {
+        ref: `ref-a-${opciones.sufijo}`,
+        ambito,
+        procedencia: procEfecto,
+        clase: "acreditacion",
+        hechoId,
+        concesionId,
+      },
+      {
+        ref: `ref-v-${opciones.sufijo}`,
+        ambito,
+        procedencia: procEfecto,
+        clase: "vigencia",
+        hechoId,
+      },
+      {
+        ref: `ref-i-${opciones.sufijo}`,
+        ambito,
+        procedencia: procEfecto,
+        clase: "incompatibilidad",
+        hechoId,
+        efectoId,
+      },
+    );
+    paquete.ocupaciones.contenido.efectos.push({
+      estado: "conocida",
+      respaldo: respaldo(
+        `ev-ef-${opciones.sufijo}`,
+        hechoId,
+        `ref-c-${opciones.sufijo}`,
+        `ref-a-${opciones.sufijo}`,
+        `ref-v-${opciones.sufijo}`,
+        revisionEfecto,
+      ),
+      contenido: {
+        efectoId,
+        clase: "compromiso-confirmado",
+        recursoAfectadoId,
+        periodo,
+        fundamentoIncompatibilidadRef: `ref-i-${opciones.sufijo}`,
+      },
+    });
+  }
+
+  describe("Caso 1 — Selección desactualizada (Etapa 6) prevalece sobre corte incoherente en ocupaciones", () => {
+    it("conserva seleccion-desactualizada frente a desfase r2 en contenedor, cobertura o efecto", () => {
+      for (const mutarDesfase of [
+        (paquete: any) => aislarRespaldoExteriorOcupaciones(paquete, { revisionRespaldo: "r2" }),
+        (paquete: any) => {
+          paquete.ocupaciones.contenido.cobertura["compromiso-confirmado"].respaldo.revision = "r2";
+        },
+        (paquete: any) => {
+          paquete.ocupaciones.contenido.cobertura["tiempo-operativo"].respaldo.revision = "r2";
+        },
+        (paquete: any) => agregarEfectoPersonalizado(paquete, { sufijo: "c1-r2", revisionEfecto: "r2" }),
+        (paquete: any) => {
+          aislarRespaldoExteriorOcupaciones(paquete, { revisionRespaldo: "r2" });
+          paquete.ocupaciones.contenido.cobertura["tiempo-operativo"].respaldo.revision = "r2";
+          agregarEfectoPersonalizado(paquete, { sufijo: "c1-all", revisionEfecto: "r2" });
+        },
+      ]) {
+        const { entrada, paquete } = crearPaqueteBase();
+        const entradaDesactualizada: EntradaEvaluacionCancha = {
+          ...entrada,
+          bloque: { bloqueId: "B1", revisionSeleccionada: "r0" },
+        };
+        mutarDesfase(paquete);
+
+        verificarEvaluacionPura(entradaDesactualizada, paquete, {
+          tipo: "no-determinable",
+          motivos: ["seleccion-desactualizada"],
+        });
+      }
+    });
+  });
+
+  describe("Caso 2 — Extremos distintos del bloque existente (Etapa 9) prevalecen sobre corte incoherente en ocupaciones", () => {
+    it("conserva seleccion-no-corresponde-al-bloque frente a desfase r2 en contenedor, cobertura o efecto", () => {
+      for (const mutarDesfase of [
+        (paquete: any) => aislarRespaldoExteriorOcupaciones(paquete, { revisionRespaldo: "r2" }),
+        (paquete: any) => {
+          paquete.ocupaciones.contenido.cobertura["compromiso-confirmado"].respaldo.revision = "r2";
+        },
+        (paquete: any) => agregarEfectoPersonalizado(paquete, { sufijo: "c2-r2", revisionEfecto: "r2" }),
+      ]) {
+        const { entrada, paquete } = crearPaqueteBase();
+        const periodoBloqueCorto = prep(extremo(9, 0), extremo(10, 0));
+        paquete.configuracion.contenido.bloques = [{ bloqueId: "B1", periodo: periodoBloqueCorto }];
+        const hechoCfg = paquete.baseSintetica.hechos.find(
+          (h: HechoSintetico<PeriodoPreparado>) => h.hechoId === "h-cfg",
+        );
+        hechoCfg.datos.bloques = [{ bloqueId: "B1", periodo: periodoBloqueCorto }];
+        mutarDesfase(paquete);
+
+        verificarEvaluacionPura(entrada, paquete, {
+          tipo: "entrada-invalida",
+          causas: ["seleccion-no-corresponde-al-bloque"],
+        });
+      }
+    });
+  });
+
+  describe("Caso 3 — Configuración ausente o contradictoria (Etapas 5 y 7) prevalece sobre corte incoherente en ocupaciones", () => {
+    it("(a) conserva configuracion-desconocida cuando configuracion está ausente o sin acreditación", () => {
+      for (const mutarConfiguracion of [
+        (paquete: any) => {
+          paquete.configuracion = { estado: "desconocida", causa: "no-inicializada" };
+        },
+        (paquete: any) => {
+          paquete.configuracion.respaldo.acreditacionRef = "ref-a-cfg-inexistente";
+        },
+      ]) {
+        const { entrada, paquete } = crearPaqueteBase();
+        aislarRespaldoExteriorOcupaciones(paquete, { revisionRespaldo: "r2" });
+        paquete.ocupaciones.contenido.cobertura["tiempo-operativo"].respaldo.revision = "r2";
+        mutarConfiguracion(paquete);
+
+        verificarEvaluacionPura(entrada, paquete, {
+          tipo: "no-determinable",
+          motivos: ["configuracion-desconocida"],
+        });
+      }
+    });
+
+    it("(b) conserva evidencia-contradictoria en Etapa 5 (configuracion contradictoria) y Etapa 7 (bloqueId repetido)", () => {
+      for (const mutarConfiguracion of [
+        (paquete: any) => {
+          paquete.configuracion = { estado: "contradictoria", referencias: ["ref-a-cfg"] };
+        },
+        (paquete: any) => {
+          const dup = [
+            { bloqueId: "B1", periodo: pSeleccion },
+            { bloqueId: "B1", periodo: prep(extremo(11, 0), extremo(12, 0)) },
+          ];
+          paquete.configuracion.contenido.bloques = dup;
+          const hechoCfg = paquete.baseSintetica.hechos.find(
+            (h: HechoSintetico<PeriodoPreparado>) => h.hechoId === "h-cfg",
+          );
+          hechoCfg.datos.bloques = dup;
+        },
+      ]) {
+        const { entrada, paquete } = crearPaqueteBase();
+        aislarRespaldoExteriorOcupaciones(paquete, { revisionRespaldo: "r2" });
+        paquete.ocupaciones.contenido.cobertura["compromiso-confirmado"].respaldo.revision = "r2";
+        mutarConfiguracion(paquete);
+
+        verificarEvaluacionPura(entrada, paquete, {
+          tipo: "no-determinable",
+          motivos: ["evidencia-contradictoria"],
+        });
+      }
+    });
+  });
+
+  describe("Caso 4 — Efecto contradictorio, retirado o duplicado prevalece en ambos órdenes sobre desfase de cobertura", () => {
+    it("prioriza evidencia-contradictoria sobre vision-no-coherente independientemente del orden de efectos y clases", () => {
+      for (const invertirOrden of [false, true]) {
+        for (const varianteContradiccion of ["estado-contradictoria", "vigencia-retirado", "efecto-duplicado"] as const) {
+          const { entrada, paquete } = crearPaqueteBase();
+          paquete.espacial = { estado: "desconocida", causa: "no-inicializada" };
+          aislarRespaldoExteriorOcupaciones(paquete, { revisionRespaldo: "r2" });
+          paquete.ocupaciones.contenido.cobertura["tiempo-operativo"].respaldo.revision = "r2";
+
+          agregarEfectoPersonalizado(paquete, { sufijo: "fuera-corte", revisionEfecto: "r2" });
+          agregarEfectoPersonalizado(paquete, { sufijo: "valido-c1", revisionEfecto: "r1" });
+
+          if (varianteContradiccion === "estado-contradictoria") {
+            paquete.ocupaciones.contenido.efectos.push({
+              estado: "contradictoria",
+              referencias: ["ref-a-conf"],
+            });
+          } else if (varianteContradiccion === "vigencia-retirado") {
+            agregarEfectoPersonalizado(paquete, {
+              sufijo: "retirado",
+              vigenciaEstado: "retirado",
+            });
+          } else {
+            agregarEfectoPersonalizado(paquete, {
+              sufijo: "dup-1",
+              efectoIdExplicito: "ef-repetido-blq2",
+            });
+            agregarEfectoPersonalizado(paquete, {
+              sufijo: "dup-2",
+              efectoIdExplicito: "ef-repetido-blq2",
+            });
+          }
+
+          if (invertirOrden) {
+            paquete.ocupaciones.contenido.efectos.reverse();
+          }
+
+          verificarEvaluacionPura(entrada, paquete, {
+            tipo: "no-determinable",
+            motivos: ["evidencia-contradictoria"],
+          });
+        }
+      }
+    });
+  });
+
+  describe("Caso 5 — Bloque ausente con evidencias de ocupación fuera de corte se detiene en Etapa 8 con vision-no-coherente", () => {
+    it("(a) detecta revisión r2 en respaldo, hecho, universo o concesión de cobertura completa o no-aplicable", () => {
+      for (const estadoCob of ["completa", "no-aplicable"] as const) {
+        for (const clase of ["compromiso-confirmado", "tiempo-operativo"] as const) {
+          for (const componenteFueraDeCorte of ["respaldo", "hecho", "universo", "concesion"] as const) {
+            const { entrada, paquete } = crearPaqueteBase();
+            const entradaAusente: EntradaEvaluacionCancha = {
+              ...entrada,
+              bloque: { bloqueId: "B_AUSENTE", revisionSeleccionada: "r1" },
+            };
+            paquete.espacial = { estado: "desconocida", causa: "no-inicializada" };
+            if (estadoCob === "no-aplicable") {
+              configurarCoberturaNoAplicable(paquete, clase);
+            }
+
+            const info = infoPorClase[clase];
+            if (componenteFueraDeCorte === "respaldo") {
+              paquete.ocupaciones.contenido.cobertura[clase].respaldo.revision = "r2";
+            } else if (componenteFueraDeCorte === "hecho") {
+              const hechoInv = paquete.baseSintetica.hechos.find(
+                (h: HechoSintetico<PeriodoPreparado>) => h.hechoId === info.hechoId,
+              );
+              hechoInv.procedencia = { ...hechoInv.procedencia, revision: "r2" };
+            } else if (componenteFueraDeCorte === "universo") {
+              const univ = paquete.baseSintetica.universos.find(
+                (u: UniversoSintetico<PeriodoPreparado>) => u.universoId === info.universoId,
+              );
+              univ.procedencia = { ...univ.procedencia, revision: "r2" };
+            } else {
+              aislarConcesionDeCobertura(paquete, clase, { revision: "r2" });
+            }
+
+            verificarEvaluacionPura(entradaAusente, paquete, {
+              tipo: "no-determinable",
+              motivos: ["vision-no-coherente"],
+            });
+          }
+        }
+      }
+    });
+
+    it("(b) detecta revisión r2 en el respaldo exterior de ocupaciones o en su concesión (incluso con hechoId ausente)", () => {
+      for (const variante of [
+        { revisionRespaldo: "r2", revisionConcesion: "r1", hechoId: "h-inv-conf" },
+        { revisionRespaldo: "r1", revisionConcesion: "r2", hechoId: "h-inv-conf" },
+        { revisionRespaldo: "r2", revisionConcesion: "r1", hechoId: "h-inexistente" },
+        { revisionRespaldo: "r1", revisionConcesion: "r2", hechoId: "h-inexistente" },
+      ]) {
+        const { entrada, paquete } = crearPaqueteBase();
+        const entradaAusente: EntradaEvaluacionCancha = {
+          ...entrada,
+          bloque: { bloqueId: "B_AUSENTE", revisionSeleccionada: "r1" },
+        };
+        paquete.espacial = { estado: "desconocida", causa: "no-inicializada" };
+        aislarRespaldoExteriorOcupaciones(paquete, variante);
+
+        verificarEvaluacionPura(entradaAusente, paquete, {
+          tipo: "no-determinable",
+          motivos: ["vision-no-coherente"],
+        });
+      }
+    });
+
+    it("(c) detecta revisión r2 en un efecto conocida o en su concesión (con o sin cruce temporal)", () => {
+      for (const periodo of [pSeleccion, prep(extremo(14, 0), extremo(15, 0))]) {
+        for (const variante of [
+          { revisionEfecto: "r2", revisionConcesion: "r2" },
+          { revisionEfecto: "r1", revisionConcesion: "r2" },
+        ]) {
+          const { entrada, paquete } = crearPaqueteBase();
+          const entradaAusente: EntradaEvaluacionCancha = {
+            ...entrada,
+            bloque: { bloqueId: "B_AUSENTE", revisionSeleccionada: "r1" },
+          };
+          paquete.espacial = { estado: "desconocida", causa: "no-inicializada" };
+          agregarEfectoPersonalizado(paquete, {
+            sufijo: "c5-ef",
+            periodo,
+            revisionEfecto: variante.revisionEfecto,
+            revisionConcesion: variante.revisionConcesion,
+          });
+
+          verificarEvaluacionPura(entradaAusente, paquete, {
+            tipo: "no-determinable",
+            motivos: ["vision-no-coherente"],
+          });
+        }
+      }
+    });
+
+    it("respeta precedencia interna en Etapa 8: evidencia-contradictoria > vision-no-coherente > configuracion-desconocida", () => {
+      // Contradicción de cobertura prevalece sobre desfase r2 en Etapa 8
+      {
+        const { entrada, paquete } = crearPaqueteBase();
+        const entradaAusente: EntradaEvaluacionCancha = {
+          ...entrada,
+          bloque: { bloqueId: "B_AUSENTE", revisionSeleccionada: "r1" },
+        };
+        paquete.ocupaciones.contenido.cobertura["compromiso-confirmado"].respaldo.revision = "r2";
+        const univTop = paquete.baseSintetica.universos.find(
+          (u: UniversoSintetico<PeriodoPreparado>) => u.universoId === "u-top",
+        );
+        univTop.miembros = ["h-contradictorio"];
+
+        verificarEvaluacionPura(entradaAusente, paquete, {
+          tipo: "no-determinable",
+          motivos: ["evidencia-contradictoria"],
+        });
+      }
+
+      // Desfase r2 prevalece sobre cobertura desconocida (configuracion-desconocida) en Etapa 8
+      {
+        const { entrada, paquete } = crearPaqueteBase();
+        const entradaAusente: EntradaEvaluacionCancha = {
+          ...entrada,
+          bloque: { bloqueId: "B_AUSENTE", revisionSeleccionada: "r1" },
+        };
+        paquete.ocupaciones.contenido.cobertura["compromiso-confirmado"] = {
+          estado: "desconocida",
+          causa: "no-acreditada",
+        };
+        paquete.ocupaciones.contenido.cobertura["tiempo-operativo"].respaldo.revision = "r2";
+
+        verificarEvaluacionPura(entradaAusente, paquete, {
+          tipo: "no-determinable",
+          motivos: ["vision-no-coherente"],
+        });
+      }
+    });
+  });
+
+  describe("Caso 6 — Efecto coincidente válido en C1 junto a cobertura o contenedor fuera de corte devuelve vision-no-coherente", () => {
+    it("impide uso-incompatible en Etapa 11 cuando otra cobertura completa/no-aplicable o el respaldo exterior está en r2", () => {
+      for (const espacialDesconocida of [false, true]) {
+        for (const mutarDesfase of [
+          (paquete: any) => {
+            paquete.ocupaciones.contenido.cobertura["tiempo-operativo"].respaldo.revision = "r2";
+          },
+          (paquete: any) => {
+            configurarCoberturaNoAplicable(paquete, "restriccion-operativa");
+            aislarConcesionDeCobertura(paquete, "restriccion-operativa", { revision: "r2" });
+          },
+          (paquete: any) => {
+            const univExt = paquete.baseSintetica.universos.find(
+              (u: UniversoSintetico<PeriodoPreparado>) => u.universoId === "u-ext",
+            );
+            univExt.procedencia = { ...univExt.procedencia, revision: "r2" };
+          },
+          (paquete: any) => aislarRespaldoExteriorOcupaciones(paquete, { revisionRespaldo: "r2" }),
+          (paquete: any) => aislarRespaldoExteriorOcupaciones(paquete, { revisionConcesion: "r2" }),
+        ]) {
+          const { entrada, paquete } = crearPaqueteBase();
+          if (espacialDesconocida) {
+            paquete.espacial = { estado: "desconocida", causa: "no-inicializada" };
+          }
+          agregarEfectoSeleccionado(paquete, "c6-valido");
+          mutarDesfase(paquete);
+
+          verificarEvaluacionPura(entrada, paquete, {
+            tipo: "no-determinable",
+            motivos: ["vision-no-coherente"],
+          });
+        }
+      }
+    });
+  });
+
+  describe("Caso 7 — Efecto coincidente en otra cancha C2 sin evidencia espacial junto a desfase de cobertura o contenedor", () => {
+    it("devuelve vision-no-coherente en Etapa 10 antes de clasificar evidencia-espacial-insuficiente en Etapa 12", () => {
+      for (const mutarDesfase of [
+        (paquete: any) => {
+          paquete.ocupaciones.contenido.cobertura["tiempo-operativo"].respaldo.revision = "r2";
+        },
+        (paquete: any) => {
+          configurarCoberturaNoAplicable(paquete, "compromiso-externo");
+          paquete.ocupaciones.contenido.cobertura["compromiso-externo"].respaldo.revision = "r2";
+        },
+        (paquete: any) => aislarRespaldoExteriorOcupaciones(paquete, { revisionRespaldo: "r2" }),
+      ]) {
+        const { entrada, paquete } = crearPaqueteBase();
+        paquete.espacial = { estado: "desconocida", causa: "no-inicializada" };
+        agregarEfectoPersonalizado(paquete, {
+          sufijo: "c7-c2",
+          recursoAfectadoId: "C2",
+          periodo: pSeleccion,
+          revisionEfecto: "r1",
+        });
+        mutarDesfase(paquete);
+
+        verificarEvaluacionPura(entrada, paquete, {
+          tipo: "no-determinable",
+          motivos: ["vision-no-coherente"],
+        });
+      }
+    });
+  });
+
+  describe("Caso 8 — Cobertura contradictoria prevalece sobre desfase del contenedor en primera y última ClaseEfecto", () => {
+    it("prioriza evidencia-contradictoria sobre vision-no-coherente en las seis clases de contradicción intrínseca", () => {
+      for (const clase of ["compromiso-confirmado", "tiempo-operativo"] as const) {
+        const info = infoPorClase[clase];
+        for (const varianteContradiccion of [
+          "discordancia-miembros",
+          "miembros-duplicados",
+          "discordancia-aplicabilidad",
+          "ambito-corto",
+          "vigencia-retirada",
+          "colision-evidencia",
+        ] as const) {
+          const { entrada, paquete } = crearPaqueteBase();
+          paquete.espacial = { estado: "desconocida", causa: "no-inicializada" };
+          // El inventario exterior ya existe y pertenece a una clase distinta de las dos bajo prueba.
+          aislarRespaldoExteriorOcupaciones(paquete, {
+            hechoId: "h-inv-ext",
+            revisionRespaldo: "r2",
+          });
+          verificarEvaluacionPura(structuredClone(entrada), structuredClone(paquete), {
+            tipo: "no-determinable",
+            motivos: ["vision-no-coherente"],
+          });
+
+          const hechoInv = paquete.baseSintetica.hechos.find(
+            (h: HechoSintetico<PeriodoPreparado>) => h.hechoId === info.hechoId,
+          );
+          const universo = paquete.baseSintetica.universos.find(
+            (u: UniversoSintetico<PeriodoPreparado>) => u.universoId === info.universoId,
+          );
+          assert.ok(hechoInv?.datos.clase === "inventario" && universo);
+
+          if (varianteContradiccion === "discordancia-miembros") {
+            universo.miembros = ["h-ef-fantasma"];
+            hechoInv.datos.miembros = [];
+          } else if (varianteContradiccion === "miembros-duplicados") {
+            universo.miembros = ["h-dup", "h-dup"];
+            hechoInv.datos.miembros = ["h-dup", "h-dup"];
+          } else if (varianteContradiccion === "discordancia-aplicabilidad") {
+            universo.aplicabilidad = "no-aplica";
+            hechoInv.datos.estado = "no-aplicable";
+            // La cobertura permanece declarada "completa" -> contradicción contra inventario no-aplicable
+          } else if (varianteContradiccion === "ambito-corto") {
+            const corto = prep(extremo(9, 0), extremo(10, 0));
+            hechoInv.ambito = { ...hechoInv.ambito, periodo: corto };
+            universo.ambito = { ...universo.ambito, periodo: corto };
+          } else if (varianteContradiccion === "vigencia-retirada") {
+            hechoInv.vigencia = { estado: "retirado", periodo: pDiaCompleto };
+          } else {
+            // Colisión de evidenciaId con distinto respaldo apuntando al mismo inventario
+            paquete.referencias.push({
+              ref: `ref-colision-${clase}`,
+              ambito: hechoInv.ambito,
+              procedencia: hechoInv.procedencia,
+              clase: "cobertura",
+              inventarioId: info.hechoId,
+              consulta: clase,
+              elementosIds: [],
+              respaldoInventario: respaldo(
+                paquete.ocupaciones.contenido.cobertura[clase].respaldo.evidenciaId,
+                info.hechoId,
+                "ref-c-igualdad",
+                info.acreditacionRef,
+                info.vigenciaRef,
+              ),
+            });
+          }
+
+          verificarEvaluacionPura(entrada, paquete, {
+            tipo: "no-determinable",
+            motivos: ["evidencia-contradictoria"],
+          });
+        }
+      }
+    });
+  });
+
+  describe("Remediación R2 — Anomalías resolubles aunque falte parte del respaldo", () => {
+    for (const bloqueAusente of [true, false]) {
+      const seleccion = bloqueAusente ? "bloque ausente" : "bloque existente con otro efecto válido";
+      for (const componente of ["concesion", "referencia", "ninguno"] as const) {
+        it(`efecto con criterio ausente y desfase en ${componente}: ${seleccion}`, () => {
+          const { entrada, paquete } = crearPaqueteBase();
+          const entradaEvaluada = bloqueAusente
+            ? { ...entrada, bloque: { ...entrada.bloque, bloqueId: "B_AUSENTE" } }
+            : entrada;
+          if (!bloqueAusente) agregarEfectoSeleccionado(paquete, "r2-ef-valido");
+          agregarEfectoPersonalizado(paquete, {
+            sufijo: "r2-ef-incompleto",
+            revisionConcesion: componente === "concesion" ? "r2" : "r1",
+          });
+          const efecto = paquete.ocupaciones.contenido.efectos.at(-1);
+          assert.ok(efecto?.estado === "conocida");
+          efecto.respaldo.criterioRef = "ref-criterio-efecto-ausente";
+          if (componente === "referencia") {
+            const fundamento = paquete.referencias.find(
+              (r: ReferenciaResuelta<PeriodoPreparado>) => r.ref === efecto.contenido.fundamentoIncompatibilidadRef,
+            );
+            assert.ok(fundamento?.clase === "incompatibilidad");
+            fundamento.procedencia = { ...fundamento.procedencia, revision: "r2" };
+          }
+
+          verificarEvaluacionPura(entradaEvaluada, paquete, componente === "ninguno"
+            ? { tipo: "impedido", motivo: bloqueAusente ? "bloque-no-configurado" : "uso-incompatible" }
+            : { tipo: "no-determinable", motivos: ["vision-no-coherente"] });
+        });
+      }
+
+      for (const componente of ["concesion", "referencia"] as const) {
+        it(`afirmación con criterio ausente y ${componente} fuera de corte: ${seleccion}`, () => {
+          const { entrada, paquete } = crearPaqueteBase();
+          const entradaEvaluada = bloqueAusente
+            ? { ...entrada, bloque: { ...entrada.bloque, bloqueId: "B_AUSENTE" } }
+            : entrada;
+          if (!bloqueAusente) agregarEfectoSeleccionado(paquete, "r2-af-valido");
+          agregarAfirmacionDeTiempoOperativo(paquete, componente);
+
+          verificarEvaluacionPura(entradaEvaluada, paquete, {
+            tipo: "no-determinable",
+            motivos: ["vision-no-coherente"],
+          });
+        });
+      }
+    }
+
+    function agregarAfirmacionDeTiempoOperativo(
+      paquete: ReturnType<typeof crearPaqueteBase>["paquete"],
+      variante: "valida" | "ausente" | "concesion" | "referencia" | "contradictoria",
+    ) {
+      const clase = "tiempo-operativo";
+      const respaldoPrincipal = paquete.ocupaciones.contenido.cobertura[clase].respaldo;
+      const hecho = paquete.baseSintetica.hechos.find(
+        (h: HechoSintetico<PeriodoPreparado>) => h.hechoId === respaldoPrincipal.hechoId,
+      );
+      const acreditacion = paquete.referencias.find(
+        (r: ReferenciaResuelta<PeriodoPreparado>) => r.ref === respaldoPrincipal.acreditacionRef,
+      );
+      assert.ok(hecho?.datos.clase === "inventario" && acreditacion?.clase === "acreditacion");
+      const concesion = paquete.baseSintetica.concesiones.find(
+        (c: ConcesionSintetica<PeriodoPreparado>) => c.concesionId === acreditacion.concesionId,
+      );
+      assert.ok(concesion);
+
+      const concesionId = "conc-afirmacion-r2";
+      if (variante !== "ausente") {
+        paquete.baseSintetica.concesiones.push({
+          ...concesion,
+          concesionId,
+          revision: variante === "concesion" || variante === "contradictoria" ? "r2" : "r1",
+        });
+      }
+      const refAcreditacion = "ref-acreditacion-afirmacion-r2";
+      const afirmacion: Extract<ReferenciaResuelta<PeriodoPreparado>, { clase: "cobertura" }> = {
+        ref: "ref-cobertura-r2",
+        clase: "cobertura",
+        inventarioId: hecho.hechoId,
+        consulta: clase,
+        ambito: variante === "contradictoria" ? { ...hecho.ambito, recursoId: "C2" } : hecho.ambito,
+        procedencia: variante === "contradictoria" ? { ...hecho.procedencia, revision: "r2" } : hecho.procedencia,
+        elementosIds: [...hecho.datos.miembros],
+        respaldoInventario: {
+          ...respaldoPrincipal,
+          evidenciaId: "ev-afirmacion-r2",
+          criterioRef: variante === "valida" ? respaldoPrincipal.criterioRef : "ref-criterio-afirmacion-ausente",
+          acreditacionRef: refAcreditacion,
+        },
+      };
+      paquete.referencias.push({
+        ...acreditacion,
+        ref: refAcreditacion,
+        concesionId,
+        procedencia: variante === "referencia"
+          ? { ...acreditacion.procedencia, revision: "r2" }
+          : acreditacion.procedencia,
+      }, afirmacion);
+    }
+
+    it("una afirmación válida conserva la compatibilidad", () => {
+      const { entrada, paquete } = crearPaqueteBase();
+      agregarAfirmacionDeTiempoOperativo(paquete, "valida");
+      verificarEvaluacionPura(entrada, paquete, {
+        tipo: "compatible-segun-evidencia",
+        recursoId: "C1",
+        bloqueId: "B1",
+      });
+    });
+
+    it("una afirmación sin criterio ni concesión resoluble sigue siendo insuficiente", () => {
+      const { entrada, paquete } = crearPaqueteBase();
+      agregarAfirmacionDeTiempoOperativo(paquete, "ausente");
+      verificarEvaluacionPura(entrada, paquete, {
+        tipo: "no-determinable",
+        motivos: ["cobertura-de-ocupaciones-insuficiente"],
+      });
+    });
+
+    it("una afirmación con ámbito contradictorio y fuera de corte conserva la contradicción", () => {
+      const { entrada, paquete } = crearPaqueteBase();
+      agregarAfirmacionDeTiempoOperativo(paquete, "contradictoria");
+      verificarEvaluacionPura(entrada, paquete, {
+        tipo: "no-determinable",
+        motivos: ["evidencia-contradictoria"],
+      });
+    });
+
+    for (const variante of ["solo-corte", "solo-ambito", "corte-y-ambito"] as const) {
+      it(`clasifica independientemente las anomalías del universo: ${variante}`, () => {
+        const { entrada, paquete } = crearPaqueteBase();
+        const universo = paquete.baseSintetica.universos.find(
+          (u: UniversoSintetico<PeriodoPreparado>) => u.universoId === "u-top",
+        );
+        assert.ok(universo);
+        if (variante !== "solo-ambito") {
+          universo.procedencia = { ...universo.procedencia, revision: "r2" };
+        }
+        if (variante !== "solo-corte") {
+          universo.ambito = { ...universo.ambito, recursoId: "C2" };
+        }
+        verificarEvaluacionPura(entrada, paquete, {
+          tipo: "no-determinable",
+          motivos: [variante === "solo-corte" ? "vision-no-coherente" : "evidencia-contradictoria"],
+        });
+      });
+    }
+  });
+
+  describe("Caso 9 — Concesión insuficiente o retirada junto a desfase de corte en coberturas", () => {
+    it("(a) en una misma cobertura completa, prioriza vision-no-coherente aunque la concesión esté retirada o sin capacidad", () => {
+      for (const conEfectoCoincidente of [false, true]) {
+        for (const anomaliaConcesion of [
+          { estado: "retirada" as const, clases: ["inventario"] as const },
+          { estado: "habilitada" as const, clases: ["efecto"] as const },
+        ]) {
+          for (const origenDesfase of ["concesion-r2", "respaldo-r2", "vigencia-ref-r2"] as const) {
+            const { entrada, paquete } = crearPaqueteBase();
+            paquete.espacial = { estado: "desconocida", causa: "no-inicializada" };
+            if (conEfectoCoincidente) {
+              agregarEfectoSeleccionado(paquete, "c9a");
+            }
+
+            aislarConcesionDeCobertura(paquete, "tiempo-operativo", {
+              revision: origenDesfase === "concesion-r2" ? "r2" : "r1",
+              estado: anomaliaConcesion.estado,
+              clases: anomaliaConcesion.clases,
+            });
+            if (origenDesfase === "respaldo-r2") {
+              paquete.ocupaciones.contenido.cobertura["tiempo-operativo"].respaldo.revision = "r2";
+            } else if (origenDesfase === "vigencia-ref-r2") {
+              const refVig = paquete.referencias.find(
+                (r: ReferenciaResuelta<PeriodoPreparado>) => r.ref === "ref-v-top",
+              );
+              refVig.procedencia = { ...refVig.procedencia, revision: "r2" };
+            }
+
+            verificarEvaluacionPura(entrada, paquete, {
+              tipo: "no-determinable",
+              motivos: ["vision-no-coherente"],
+            });
+          }
+        }
+      }
+    });
+
+    it("(b) entre dos coberturas distintas en cualquier orden, prioriza vision-no-coherente sobre concesión sin autoridad o cobertura desconocida", () => {
+      const paresDeClases: readonly [ClaseEfecto, ClaseEfecto][] = [
+        ["compromiso-confirmado", "tiempo-operativo"],
+        ["tiempo-operativo", "compromiso-confirmado"],
+      ];
+      for (const conEfectoCoincidente of [false, true]) {
+        for (const [claseFueraDeCorte, claseInsuficiente] of paresDeClases) {
+          for (const tipoInsuficiencia of ["concesion-retirada", "concesion-sin-inventario", "cobertura-desconocida"] as const) {
+            const { entrada, paquete } = crearPaqueteBase();
+            paquete.espacial = { estado: "desconocida", causa: "no-inicializada" };
+            if (conEfectoCoincidente) {
+              agregarEfectoSeleccionado(paquete, "c9b");
+            }
+
+            // Aislar el contenedor cuando compromiso-confirmado se vuelve desconocida
+            aislarRespaldoExteriorOcupaciones(paquete, { hechoId: "h-inv-ext", revisionRespaldo: "r1" });
+
+            paquete.ocupaciones.contenido.cobertura[claseFueraDeCorte].respaldo.revision = "r2";
+            if (tipoInsuficiencia === "concesion-retirada") {
+              aislarConcesionDeCobertura(paquete, claseInsuficiente, { estado: "retirada" });
+            } else if (tipoInsuficiencia === "concesion-sin-inventario") {
+              aislarConcesionDeCobertura(paquete, claseInsuficiente, { clases: ["efecto"] });
+            } else {
+              paquete.ocupaciones.contenido.cobertura[claseInsuficiente] = {
+                estado: "desconocida",
+                causa: "no-acreditada",
+              };
+            }
+
+            verificarEvaluacionPura(entrada, paquete, {
+              tipo: "no-determinable",
+              motivos: ["vision-no-coherente"],
+            });
+          }
+        }
+      }
+    });
+  });
+
+  describe("Caso 10 y controles transversales — Comportamiento coherente en corte r1 e invariantes de regresión", () => {
+    it("(10a) sin efectos y con espacial desconocida devuelve evidencia-espacial-insuficiente en Etapa 12", () => {
+      const { entrada, paquete } = crearPaqueteBase();
+      paquete.espacial = { estado: "desconocida", causa: "no-inicializada" };
+
+      verificarEvaluacionPura(entrada, paquete, {
+        tipo: "no-determinable",
+        motivos: ["evidencia-espacial-insuficiente"],
+      });
+    });
+
+    it("(10b) con efecto válido en C1 devuelve uso-incompatible incluso con inventario de clase vacío (R2 A1) o hecho exterior ausente (H5.4)", () => {
+      // Inventario de clase vacío sin enumerar el efecto proyectado (no adelanta igualdad exhaustiva a Etapa 10)
+      {
+        const { entrada, paquete } = crearPaqueteBase();
+        paquete.espacial = { estado: "desconocida", causa: "no-inicializada" };
+        agregarEfectoSeleccionado(paquete, "c10b-r2a1");
+
+        verificarEvaluacionPura(entrada, paquete, {
+          tipo: "impedido",
+          motivo: "uso-incompatible",
+        });
+      }
+
+      // Respaldo exterior apuntando a hechoId inexistente en corte r1 (H5.4): no se vuelve contradicción en Etapa 10
+      {
+        const { entrada, paquete } = crearPaqueteBase();
+        paquete.espacial = { estado: "desconocida", causa: "no-inicializada" };
+        paquete.ocupaciones.respaldo = {
+          ...paquete.ocupaciones.respaldo,
+          hechoId: "h-inexistente-blq2",
+        };
+        agregarEfectoSeleccionado(paquete, "c10b-h54");
+
+        verificarEvaluacionPura(entrada, paquete, {
+          tipo: "impedido",
+          motivo: "uso-incompatible",
+        });
+      }
+
+      // En bloque ausente tampoco se adelanta la proyección exhaustiva del efecto ajeno al inventario de clase
+      {
+        const { entrada, paquete } = crearPaqueteBase();
+        const entradaAusente: EntradaEvaluacionCancha = {
+          ...entrada,
+          bloque: { bloqueId: "B_AUSENTE", revisionSeleccionada: "r1" },
+        };
+        agregarEfectoPersonalizado(paquete, {
+          sufijo: "c10b-ajeno",
+          periodo: prep(extremo(15, 0), extremo(16, 0)),
+        });
+
+        verificarEvaluacionPura(entradaAusente, paquete, {
+          tipo: "impedido",
+          motivo: "bloque-no-configurado",
+        });
+      }
+    });
+
+    it("(10c) con evidencia espacial válida y coberturas coherentes devuelve compatible-segun-evidencia, y en Etapa 12 sí exige proyección exhaustiva", () => {
+      {
+        const { entrada, paquete } = crearPaqueteBase();
+        configurarCoberturaNoAplicable(paquete, "tiempo-operativo");
+
+        verificarEvaluacionPura(entrada, paquete, {
+          tipo: "compatible-segun-evidencia",
+          recursoId: "C1",
+          bloqueId: "B1",
+        });
+      }
+
+      // Si hay un efecto no solapado omitido en el inventario de su clase, Etapa 12 mantiene evidencia-contradictoria
+      {
+        const { entrada, paquete } = crearPaqueteBase();
+        agregarEfectoPersonalizado(paquete, {
+          sufijo: "c10c-omitido",
+          periodo: prep(extremo(15, 0), extremo(16, 0)),
+        });
+
+        verificarEvaluacionPura(entrada, paquete, {
+          tipo: "no-determinable",
+          motivos: ["evidencia-contradictoria"],
+        });
+      }
+    });
+
+    it("invariante transversal verificarRespaldo: concesión retirada en corte sigue siendo insuficiente en identidad, configuración y espacial, y fuera de corte es vision-no-coherente", () => {
+      // Identidad (Etapa 3)
+      {
+        const { entrada, paquete } = crearPaqueteBase();
+        const concId = paquete.baseSintetica.concesiones.find(
+          (c: ConcesionSintetica<PeriodoPreparado>) => c.concesionId === "conc-id",
+        );
+        concId.estado = "retirada";
+        verificarEvaluacionPura(entrada, paquete, {
+          tipo: "no-determinable",
+          motivos: ["recurso-sin-acreditar"],
+        });
+      }
+      {
+        const { entrada, paquete } = crearPaqueteBase();
+        const concId = paquete.baseSintetica.concesiones.find(
+          (c: ConcesionSintetica<PeriodoPreparado>) => c.concesionId === "conc-id",
+        );
+        concId.estado = "retirada";
+        concId.revision = "r2";
+        verificarEvaluacionPura(entrada, paquete, {
+          tipo: "no-determinable",
+          motivos: ["vision-no-coherente"],
+        });
+      }
+
+      // Configuración (Etapa 5)
+      {
+        const { entrada, paquete } = crearPaqueteBase();
+        const concCfg = paquete.baseSintetica.concesiones.find(
+          (c: ConcesionSintetica<PeriodoPreparado>) => c.concesionId === "conc-cfg",
+        );
+        concCfg.estado = "retirada";
+        verificarEvaluacionPura(entrada, paquete, {
+          tipo: "no-determinable",
+          motivos: ["configuracion-desconocida"],
+        });
+      }
+      {
+        const { entrada, paquete } = crearPaqueteBase();
+        const concCfg = paquete.baseSintetica.concesiones.find(
+          (c: ConcesionSintetica<PeriodoPreparado>) => c.concesionId === "conc-cfg",
+        );
+        concCfg.estado = "retirada";
+        concCfg.revision = "r2";
+        verificarEvaluacionPura(entrada, paquete, {
+          tipo: "no-determinable",
+          motivos: ["vision-no-coherente"],
+        });
+      }
+
+      // Espacial (Etapa 12)
+      {
+        const { entrada, paquete } = crearPaqueteBase();
+        const concEsp = paquete.baseSintetica.concesiones.find(
+          (c: ConcesionSintetica<PeriodoPreparado>) => c.concesionId === "conc-esp",
+        );
+        concEsp.estado = "retirada";
+        verificarEvaluacionPura(entrada, paquete, {
+          tipo: "no-determinable",
+          motivos: ["evidencia-espacial-insuficiente"],
+        });
+      }
+      {
+        const { entrada, paquete } = crearPaqueteBase();
+        const concEsp = paquete.baseSintetica.concesiones.find(
+          (c: ConcesionSintetica<PeriodoPreparado>) => c.concesionId === "conc-esp",
+        );
+        concEsp.estado = "retirada";
+        concEsp.revision = "r2";
+        verificarEvaluacionPura(entrada, paquete, {
+          tipo: "no-determinable",
+          motivos: ["vision-no-coherente"],
+        });
+      }
+    });
+  });
+
+  describe("BLQ-2 R3 Etapa 8.2 y 8.3 — Guarda previa de insuficiencia del inventario de bloques", () => {
+    function aislarConcesionInventarioBloques(
+      paquete: ReturnType<typeof crearPaqueteBase>["paquete"],
+      estado: "habilitada" | "retirada",
+    ): ConcesionSintetica<PeriodoPreparado> {
+      const concBase = paquete.baseSintetica.concesiones.find(
+        (c: ConcesionSintetica<PeriodoPreparado>) => c.concesionId === "conc-inv",
+      );
+      assert.ok(concBase);
+      const concesionBloques: ConcesionSintetica<PeriodoPreparado> = {
+        ...concBase,
+        concesionId: "conc-inv-bloques-r3",
+        revision: "r1",
+        estado,
+      };
+      paquete.baseSintetica.concesiones.push(concesionBloques);
+      const refAInv = paquete.referencias.find(
+        (r: ReferenciaResuelta<PeriodoPreparado>) => r.ref === "ref-a-inv",
+      );
+      assert.ok(refAInv?.clase === "acreditacion");
+      refAInv.concesionId = concesionBloques.concesionId;
+      return concesionBloques;
+    }
+
+    // Correspondencia normativa Spec R3 (D5 — Conclusiones y precedencia):
+    // Scenario: BLQ-2 R3 Etapa 8.2 — Inventario insuficiente y ocupación fuera de corte
+    // - WHEN se alcanza la Etapa 8 por bloque ausente, el inventario de bloques solo presenta
+    //   insuficiencia de respaldo y una evidencia pertinente de ocupación está fuera de corte
+    // - THEN la guarda previa devuelve no-determinable con motivos: ["configuracion-desconocida"]
+    //   antes del diagnóstico de ocupaciones
+    it("Scenario: BLQ-2 R3 Etapa 8.2 — Inventario insuficiente y ocupación fuera de corte", () => {
+      for (const mutarOcupacionFueraDeCorte of [
+        (paquete: any) => {
+          paquete.ocupaciones.contenido.cobertura["tiempo-operativo"].respaldo.revision = "r2";
+        },
+        (paquete: any) => {
+          aislarRespaldoExteriorOcupaciones(paquete, {
+            hechoId: "h-inv-ext",
+            revisionRespaldo: "r2",
+          });
+        },
+        (paquete: any) => {
+          agregarEfectoPersonalizado(paquete, {
+            sufijo: "r3-82-ef-r2",
+            revisionEfecto: "r2",
+          });
+        },
+      ]) {
+        const { entrada, paquete } = crearPaqueteBase();
+        const entradaAusente: EntradaEvaluacionCancha = {
+          ...entrada,
+          bloque: { bloqueId: "B_AUSENTE", revisionSeleccionada: "r1" },
+        };
+        paquete.espacial = { estado: "desconocida", causa: "no-inicializada" };
+        const concesionBloques = aislarConcesionInventarioBloques(paquete, "habilitada");
+        mutarOcupacionFueraDeCorte(paquete);
+
+        // Control previo: con concesión habilitada en corte r1, el desfase r2 de ocupaciones produce vision-no-coherente
+        verificarEvaluacionPura(structuredClone(entradaAusente), structuredClone(paquete), {
+          tipo: "no-determinable",
+          motivos: ["vision-no-coherente"],
+        });
+
+        // Escenario 8.2: al retirar la concesión del inventario de bloques dentro del corte r1, la guarda previa prevalece
+        (concesionBloques as { estado: "habilitada" | "retirada" }).estado = "retirada";
+        verificarEvaluacionPura(entradaAusente, paquete, {
+          tipo: "no-determinable",
+          motivos: ["configuracion-desconocida"],
+        });
+      }
+    });
+
+    // Correspondencia normativa Spec R3 (D5 — Conclusiones y precedencia):
+    // Scenario: BLQ-2 R3 Etapa 8.3 — Inventario insuficiente y ocupación contradictoria
+    // - WHEN se alcanza la Etapa 8 por bloque ausente, el inventario de bloques solo presenta
+    //   insuficiencia de respaldo y las ocupaciones presentan una contradicción pertinente
+    // - THEN la guarda previa devuelve no-determinable con motivos: ["configuracion-desconocida"]
+    //   antes del diagnóstico de ocupaciones
+    it("Scenario: BLQ-2 R3 Etapa 8.3 — Inventario insuficiente y ocupación contradictoria", () => {
+      for (const mutarOcupacionContradictoria of [
+        (paquete: any) => {
+          const univTop = paquete.baseSintetica.universos.find(
+            (u: UniversoSintetico<PeriodoPreparado>) => u.universoId === "u-top",
+          );
+          assert.ok(univTop);
+          univTop.miembros = ["h-ef-fantasma-r3"];
+        },
+        (paquete: any) => {
+          const univConf = paquete.baseSintetica.universos.find(
+            (u: UniversoSintetico<PeriodoPreparado>) => u.universoId === "u-conf",
+          );
+          const hechoConf = paquete.baseSintetica.hechos.find(
+            (h: HechoSintetico<PeriodoPreparado>) => h.hechoId === "h-inv-conf",
+          );
+          assert.ok(univConf && hechoConf?.datos.clase === "inventario");
+          univConf.miembros = ["h-dup-r3", "h-dup-r3"];
+          hechoConf.datos.miembros = ["h-dup-r3", "h-dup-r3"];
+        },
+        (paquete: any) => {
+          const hechoTop = paquete.baseSintetica.hechos.find(
+            (h: HechoSintetico<PeriodoPreparado>) => h.hechoId === "h-inv-top",
+          );
+          assert.ok(hechoTop);
+          hechoTop.vigencia = { estado: "retirado", periodo: pDiaCompleto };
+        },
+      ]) {
+        const { entrada, paquete } = crearPaqueteBase();
+        const entradaAusente: EntradaEvaluacionCancha = {
+          ...entrada,
+          bloque: { bloqueId: "B_AUSENTE", revisionSeleccionada: "r1" },
+        };
+        paquete.espacial = { estado: "desconocida", causa: "no-inicializada" };
+        const concesionBloques = aislarConcesionInventarioBloques(paquete, "habilitada");
+        mutarOcupacionContradictoria(paquete);
+
+        // Control previo: con concesión habilitada en corte r1, la contradicción pertenece a ocupaciones
+        verificarEvaluacionPura(structuredClone(entradaAusente), structuredClone(paquete), {
+          tipo: "no-determinable",
+          motivos: ["evidencia-contradictoria"],
+        });
+
+        // Escenario 8.3: al retirar la concesión del inventario de bloques dentro del corte r1, la guarda previa prevalece
+        (concesionBloques as { estado: "habilitada" | "retirada" }).estado = "retirada";
+        verificarEvaluacionPura(entradaAusente, paquete, {
+          tipo: "no-determinable",
+          motivos: ["configuracion-desconocida"],
+        });
+      }
+    });
+  });
+});
