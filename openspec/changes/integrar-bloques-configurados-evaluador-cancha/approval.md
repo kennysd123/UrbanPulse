@@ -22,3 +22,14 @@
 
 - 26/11/2026: Definición inicial R1 creada bajo mandato `URBANPULSE — G7-F11-PROPOSE-01`.
 - 26/11/2026: Correcciones previas aplicadas bajo `URBANPULSE — G7-F11-R1-CORRECTION-AND-APPLY-01`: unificada la representación de `configuracion` para `modalidad: "otra"` (`no-inicializada`, distinta de `ausente` y `sin-acreditacion`), explicitados los marcadores estructurales no acreditados en `baseSintetica.corte` y reforzada la validación de `revisiones` inválidas o duplicadas como `contrato-de-evidencia-invalido`. Huellas recalculadas antes de iniciar Apply.
+
+
+## Cierre humano G7-F11-HUMAN-CLOSURE-AND-COMMIT-01
+
+- **Mandato y fecha efectiva:** `G7-F11-HUMAN-CLOSURE-AND-COMMIT-01`, 26/11/2026, `America/Lima`.
+- **Commit técnico aprobado:** `50663ea029c1c374e8e301558698b9b995391744`.
+- **Alcance aprobado:** Limitado exclusivamente a la integración interna de solo lectura de G7-F10 con G7-F9 (`AdaptadorEvidenciasBloquesCanchaSql` en `naturaleza: "sintetica"`), sin garantías de disponibilidad real, concurrencia productiva, reservas ni pagos.
+- **Estado de verificación:** 6/6 tareas completadas y Verify conforme. Compilación TypeScript 5.9.3 sin errores; suite G7-F11: 8/8 PASS; disponibilidad: 486/486 PASS; backend general en Windows: 818 PASS, 0 FAIL, 4 SKIP (enlaces simbólicos).
+- **Contratos y límites conservados:** Contratos existentes de G7-F9, G7-F10 y `confirmacion-consistente` preservados intactos. Se conservan las limitaciones `L-G7-F11-01` a `L-G7-F11-04`.
+- **Pendientes del proyecto:** **PC-04**, **P04-05**, **PC-05**, **PC-11**, **RF13** y **ADR-012** permanecen sin resolver.
+- **Operaciones posteriores:** `Sync`, `Archive` y `git push` permanecen pendientes de autorizaciones independientes.
