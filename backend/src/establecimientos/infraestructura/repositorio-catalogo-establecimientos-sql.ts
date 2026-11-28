@@ -32,13 +32,13 @@ const conexionesConBusqueda = new WeakSet<DatabaseSync>();
 
 function registrarBusqueda(db: DatabaseSync): void {
   if (conexionesConBusqueda.has(db)) return;
-  db.function("urbanpulse_catalogo_contiene", { deterministic: true }, (nombre, descripcion, clave) => {
-    if (typeof nombre !== "string" ||
-        (descripcion !== null && typeof descripcion !== "string") || typeof clave !== "string") {
+  db.function("urbanpulse_catalogo_contiene", { deterministic: true }, (texto, textoOpcional, clave) => {
+    if (typeof texto !== "string" ||
+        (textoOpcional !== null && typeof textoOpcional !== "string") || typeof clave !== "string") {
       throw new TypeError("Tipos inesperados en búsqueda de catálogo");
     }
-    return crearClaveBusquedaCatalogo(nombre).includes(clave) ||
-      (descripcion !== null && crearClaveBusquedaCatalogo(descripcion).includes(clave)) ? 1 : 0;
+    return crearClaveBusquedaCatalogo(texto).includes(clave) ||
+      (textoOpcional !== null && crearClaveBusquedaCatalogo(textoOpcional).includes(clave)) ? 1 : 0;
   });
   conexionesConBusqueda.add(db);
 }
@@ -77,7 +77,7 @@ export class RepositorioCatalogoEstablecimientosSql
   async leerPagina(
     parametros: ParametrosConsultaCatalogo,
   ): Promise<PaginaLeidaEstablecimientos> {
-    const { limite, desplazamiento, categoria, distrito, q, servicio } = parametros;
+    const { limite, desplazamiento, categoria, distrito, q, servicio, ubicacion } = parametros;
 
     const condicionesWhere: string[] = ["estado_publicacion = 'publicado'"];
     const valoresParams: (string | number)[] = [];
@@ -102,6 +102,12 @@ export class RepositorioCatalogoEstablecimientosSql
       registrarBusquedaServicio(this.db);
       condicionesWhere.push("urbanpulse_catalogo_servicio_contiene(servicios_json, ?) = 1");
       valoresParams.push(servicio);
+    }
+
+    if (ubicacion !== undefined) {
+      registrarBusqueda(this.db);
+      condicionesWhere.push("urbanpulse_catalogo_contiene(direccion_civil, referencia_ubicacion, ?) = 1");
+      valoresParams.push(ubicacion);
     }
 
     valoresParams.push(limite + 1);

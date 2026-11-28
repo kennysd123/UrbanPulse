@@ -11,9 +11,9 @@ import { RepositorioFichaEstablecimientoSql } from "../../../src/establecimiento
 import { ControladorCatalogoEstablecimientos } from "../../../src/establecimientos/presentacion/controlador-catalogo-establecimientos.js";
 import { ControladorFichaEstablecimiento } from "../../../src/establecimientos/presentacion/controlador-ficha-establecimiento.js";
 
-function get(puerto: number, path: string): Promise<{ codigo: number; texto: string; headers: import("node:http").IncomingHttpHeaders }> {
+function get(puerto: number, path: string, method = "GET"): Promise<{ codigo: number; texto: string; headers: import("node:http").IncomingHttpHeaders }> {
   return new Promise((resolve, reject) => {
-    const req = request({ host: "127.0.0.1", port: puerto, path, method: "GET", agent: false }, (res) => {
+    const req = request({ host: "127.0.0.1", port: puerto, path, method, agent: false }, (res) => {
       const chunks: Buffer[] = [];
       res.on("data", (d) => chunks.push(Buffer.from(d)));
       res.on("end", () => resolve({ codigo: res.statusCode!, texto: Buffer.concat(chunks).toString("utf-8"), headers: res.headers }));
@@ -23,6 +23,113 @@ function get(puerto: number, path: string): Promise<{ codigo: number; texto: str
     req.end();
   });
 }
+
+test("Ubicación en OpenAPI y HTTP real (U01, U06–U07, U09–U10, U12–U14)", async (t) => {
+  const db = new DatabaseSync(":memory:");
+  t.after(() => db.close());
+  db.exec(DDL_ESTABLECIMIENTOS);
+  const insertar = db.prepare(`
+    INSERT INTO demo_establecimientos (
+      establecimiento_id, nombre_publico, categoria, distrito, direccion_civil,
+      referencia_ubicacion, estado_publicacion, servicios_json, tarifas_json
+    ) VALUES (?,?,'cancha','ayacucho',?,?,'publicado',?,?)
+  `);
+  const tarifas = [{ concepto: "Cancha por hora", montoCentimos: 3500, moneda: "PEN", criterio: "por_hora" }];
+  insertar.run("a", "Cancha Norte", "Av. Demostración 101, Jirón Mayor", "Frente al parque sintético",
+    '["Estacionamiento"]', JSON.stringify(tarifas));
+  insertar.run("b", "Cancha Sur", "Vía 100%_", null, '[]', '[]');
+  const repo = new RepositorioCatalogoEstablecimientosSql(db, new RepositorioRecursosPublicosSql(db));
+  let respuestaInvalida = false;
+  const servidor = new ServidorDemoSolicitudesHttp({
+    registro: { async guardarNueva() { assert.fail(); } },
+    catalogoEstablecimientos: new ControladorCatalogoEstablecimientos({
+      async leerPagina(parametros) {
+        const pagina = await repo.leerPagina(parametros);
+        if (respuestaInvalida) {
+          Object.assign(pagina.establecimientos[0], { referenciaCircular: pagina });
+        }
+        return pagina;
+      },
+    }),
+    conEstablecimientos: true,
+  });
+  const { puerto } = await servidor.iniciar();
+  t.after(() => servidor.detener());
+  const ruta = "/api/v1/demo/establecimientos";
+  const contrato = await get(puerto, "/openapi.json");
+  assert.equal(contrato.codigo, 200);
+  const documento = JSON.parse(contrato.texto);
+  assert.deepEqual(Object.keys(documento.paths[ruta]), ["get"]);
+  const operacion = documento.paths[ruta].get;
+  const ubicacion = operacion.parameters.find((p: { name: string }) => p.name === "ubicacion");
+  assert.equal(ubicacion.in, "query");
+  assert.equal(ubicacion.required, false);
+  assert.deepEqual(ubicacion.schema, { type: "string" });
+  assert.match(ubicacion.description, /NFC.*1–100.*AND/);
+  const respuestas = operacion.responses;
+  for (const [ejemplo, ids] of [
+    [ubicacion.examples.direccion.value, ["a"]], [ubicacion.examples.referencia.value, ["a"]],
+    [ubicacion.examples.literal.value, ["b"]], ["jirón", ["a"]],
+  ]) {
+    const resultado = await get(puerto, ruta + "?ubicacion=" + encodeURIComponent(ejemplo));
+    assert.equal(resultado.codigo, 200);
+    const json = JSON.parse(resultado.texto);
+    assert.equal(json.estado, "consultada");
+    assert.deepEqual(json.establecimientos.map((e: { establecimientoId: string }) => e.establecimientoId), ids);
+    assert.equal(resultado.headers["cache-control"], "no-store");
+    assert.equal(Number(resultado.headers["content-length"]), Buffer.byteLength(resultado.texto));
+  }
+  const combinada = await get(puerto, ruta +
+    "?ubicacion=parque+sint%C3%A9tico&q=norte&servicio=estacionamiento&categoria=cancha&distrito=ayacucho");
+  assert.equal(combinada.codigo, 200);
+  assert.deepEqual(JSON.parse(combinada.texto).establecimientos.map((e: { establecimientoId: string }) => e.establecimientoId), ["a"]);
+  const vacia = await get(puerto, ruta + "?ubicacion=parque+sint%C3%A9tico&q=sur");
+  assert.equal(vacia.codigo, 200);
+  assert.deepEqual(JSON.parse(vacia.texto), respuestas["200"].content["application/json"].examples.vacia.value);
+  assert.equal(respuestas["200"].content["application/json"].schema.$ref, "#/components/schemas/ColeccionEstablecimientos");
+  for (const caso of ["?ubicacion=", "?ubicacion=a&ubicacion=b", "?ubicacion=%C3"]) {
+    assert.ok(ubicacion.description.includes(caso));
+    const invalida = await get(puerto, ruta + caso);
+    assert.equal(invalida.codigo, 400);
+    assert.deepEqual(JSON.parse(invalida.texto), respuestas["400"].content["application/json"].examples.parametros.value);
+  }
+  const sinFiltro = await get(puerto, ruta + "?limite=1");
+  assert.equal(sinFiltro.codigo, 200);
+  const pagina = JSON.parse(sinFiltro.texto);
+  assert.equal(pagina.establecimientos[0].establecimientoId, "a");
+  assert.deepEqual(pagina.establecimientos[0].tarifaDesde, tarifas[0]);
+  assert.deepEqual(pagina.navegacion, {
+    limite: 1, desplazamiento: 0, hayMas: true, siguienteDesplazamiento: 1, limiteNavegacionAlcanzado: false,
+  });
+  assert.equal(sinFiltro.headers["cache-control"], "no-store");
+  const legado = await get(puerto, ruta + "?q=sur&categoria=cancha");
+  assert.equal(legado.codigo, 200);
+  assert.deepEqual(JSON.parse(legado.texto).establecimientos.map((e: { establecimientoId: string }) => e.establecimientoId), ["b"]);
+  const head = await get(puerto, ruta + "?ubicacion=parque", "HEAD");
+  assert.equal(head.codigo, 405);
+  assert.equal(head.texto, "");
+  assert.equal(head.headers.allow, respuestas["405"].headers.Allow.schema.enum[0]);
+  const servidorSinCatalogo = new ServidorDemoSolicitudesHttp({
+    registro: { async guardarNueva() { assert.fail(); } },
+  });
+  const sinCatalogo = await servidorSinCatalogo.iniciar();
+  t.after(() => servidorSinCatalogo.detener());
+  const contratoSinCatalogo = await get(sinCatalogo.puerto, "/openapi.json");
+  assert.equal(contratoSinCatalogo.codigo, 200);
+  const rutasSinCatalogo = JSON.parse(contratoSinCatalogo.texto).paths;
+  assert.equal(Object.hasOwn(rutasSinCatalogo, ruta), false);
+  for (const otro of Object.keys(rutasSinCatalogo)) {
+    assert.deepEqual(rutasSinCatalogo[otro], documento.paths[otro]);
+  }
+  respuestaInvalida = true;
+  const interno = await get(puerto, ruta + "?ubicacion=parque");
+  assert.equal(interno.codigo, 500);
+  assert.deepEqual(JSON.parse(interno.texto), respuestas["500"].content["application/json"].example);
+  db.exec("DROP TABLE demo_recursos_establecimiento");
+  const fallo = await get(puerto, ruta + "?ubicacion=parque");
+  assert.equal(fallo.codigo, 503);
+  assert.deepEqual(JSON.parse(fallo.texto), respuestas["503"].content["application/json"].example);
+});
 
 test("Swagger/OpenAPI Establecimientos: correspondencia de esquemas, retrocompatibilidad y recursos locales", async () => {
   // 1. Capacidad inactiva por defecto (retrocompatibilidad G7-F3 a G7-F5)
