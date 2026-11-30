@@ -22,7 +22,7 @@ La variante habilitada SHALL atender GET `/api/v1/propietario/establecimientos/{
 
 ### Requirement: Precedencia y errores de la ficha
 
-La ficha SHALL devolver 401 con desafío Bearer para credenciales inválidas o ausentes, 403 cuando falte rol o permiso, 400 ante petición inválida de un principal autorizado y 503 saneado si falla identidad o persistencia. SHALL incluir Cache-Control no-store. Los métodos no admitidos SHALL devolver 405 con Allow GET y HEAD SHALL carecer de cuerpo.
+La ficha SHALL devolver 401 con desafío Bearer para credenciales inválidas o ausentes, 403 cuando falte rol o permiso, 400 ante petición inválida de un principal autorizado y 503 saneado si falla identidad o persistencia. SHALL incluir Cache-Control no-store. Los métodos no admitidos SHALL devolver 405 con Allow GET, PATCH cuando la edición esté habilitada y Allow GET cuando solo se componga la ficha. HEAD SHALL carecer de cuerpo.
 
 #### Scenario: F03 — Credencial, permiso y petición
 
