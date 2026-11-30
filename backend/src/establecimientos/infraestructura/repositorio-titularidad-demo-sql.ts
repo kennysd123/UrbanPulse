@@ -1,4 +1,5 @@
 import type { DatabaseSync } from "node:sqlite";
+import type { PuertoLecturaBorradoresPropios } from "../aplicacion/consultar-borradores-propietario-demo.js";
 import type { PuertoElegibilidadPropietario } from "../../usuarios/aplicacion/puerto-identidad.js";
 import type {
   BorradorRegistrado,
@@ -25,7 +26,8 @@ CREATE TABLE IF NOT EXISTS demo_establecimientos_titularidad (
 `;
 
 export class RepositorioTitularidadDemoSql implements
-  RepositorioTitularidad, UnidadTrabajoTitularidad, PuertoEscrituraRegistroEstablecimiento {
+  RepositorioTitularidad, UnidadTrabajoTitularidad, PuertoEscrituraRegistroEstablecimiento,
+  PuertoLecturaBorradoresPropios {
   constructor(
     private readonly db: DatabaseSync,
     private readonly vincularElegibilidad: (conexion: DatabaseSync) => PuertoElegibilidadPropietario,
@@ -46,6 +48,44 @@ export class RepositorioTitularidadDemoSql implements
       throw new Error("Proyección de establecimiento inválida");
     }
     return { establecimientoId: fila.establecimiento_id, nombrePublico: fila.nombre_publico };
+  }
+
+  leerBorradoresPropios(titularId: string, cantidad: number, desplazamiento: number): BorradorRegistrado[] {
+    const filas = this.db.prepare(`
+      SELECT e.establecimiento_id, e.nombre_publico, e.categoria, e.descripcion_publica,
+             e.distrito, e.direccion_civil, e.referencia_ubicacion, e.latitud, e.longitud
+      FROM demo_establecimientos_titularidad t
+      JOIN demo_establecimientos e ON e.establecimiento_id = t.establecimiento_id
+      WHERE t.titular_id = ? AND e.estado_publicacion = 'borrador'
+      ORDER BY e.establecimiento_id COLLATE BINARY ASC
+      LIMIT ? OFFSET ?
+    `).all(titularId, cantidad, desplazamiento) as {
+      establecimiento_id: string;
+      nombre_publico: string;
+      categoria: BorradorRegistrado["categoria"];
+      descripcion_publica: string | null;
+      distrito: BorradorRegistrado["ubicacion"]["distrito"];
+      direccion_civil: string;
+      referencia_ubicacion: string | null;
+      latitud: number | null;
+      longitud: number | null;
+    }[];
+
+    return filas.map((fila) => ({
+      establecimientoId: fila.establecimiento_id,
+      nombrePublico: fila.nombre_publico,
+      categoria: fila.categoria,
+      estadoPublicacion: "borrador",
+      ...(fila.descripcion_publica !== null ? { descripcionPublica: fila.descripcion_publica } : {}),
+      ubicacion: {
+        distrito: fila.distrito,
+        direccionCivil: fila.direccion_civil,
+        ...(fila.referencia_ubicacion !== null ? { referencia: fila.referencia_ubicacion } : {}),
+        ...(fila.latitud !== null && fila.longitud !== null
+          ? { coordenadas: { latitud: fila.latitud, longitud: fila.longitud } }
+          : {}),
+      },
+    }));
   }
 
   existeEstablecimiento(establecimientoId: string): boolean {

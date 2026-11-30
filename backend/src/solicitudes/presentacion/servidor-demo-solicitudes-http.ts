@@ -23,6 +23,7 @@ import {
 import {
   type ControladorRegistroEstablecimientoDemo,
   esDestinoRegistroEstablecimiento,
+  esDestinoListadoBorradores,
 } from "../../establecimientos/presentacion/controlador-registro-establecimiento-demo.js";
 
 export const HOST_LOCAL_SEGURO = "127.0.0.1";
@@ -62,6 +63,7 @@ export class ServidorDemoSolicitudesHttp {
       Boolean(dependencias.lecturaColeccion),
       conEstablecimientos,
       Boolean(registroEstablecimiento),
+      registroEstablecimiento?.conListado,
     );
 
     this.servidor = createServer((req, res) => {
@@ -72,7 +74,8 @@ export class ServidorDemoSolicitudesHttp {
         manejarPeticion(req: IncomingMessage, res: ServerResponse): Promise<void>;
       };
 
-      if (registroEstablecimiento && esDestinoRegistroEstablecimiento(url)) {
+      if (registroEstablecimiento && (esDestinoRegistroEstablecimiento(url)
+        || (req.method === "GET" && registroEstablecimiento.conListado && esDestinoListadoBorradores(url)))) {
         controladorActivo = registroEstablecimiento;
       } else if (catalogo && esDestinoCatalogoDemo(url)) {
         controladorActivo = catalogo;

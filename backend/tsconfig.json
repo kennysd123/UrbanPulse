@@ -76,6 +76,7 @@
     "test/establecimientos/infraestructura/titularidad-demo-sql.test.ts",
     "test/establecimientos/presentacion/autorizacion-propietario-http.test.ts",
     "test/establecimientos/infraestructura/registro-privado-demo-sql.test.ts",
-    "test/establecimientos/presentacion/registro-privado-demo-http.test.ts"
+    "test/establecimientos/presentacion/registro-privado-demo-http.test.ts",
+    "test/establecimientos/presentacion/listado-privado-demo-http.test.ts"
   ]
 }

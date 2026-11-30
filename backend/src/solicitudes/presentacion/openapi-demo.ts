@@ -1,7 +1,8 @@
 import { RUTA_SOLICITUDES_EVENTO } from "./controlador-solicitud-evento.js";
 import { RUTA_REGISTRO_ESTABLECIMIENTO } from "../../establecimientos/presentacion/controlador-registro-establecimiento-demo.js";
 import {
-  esquemasRegistroEstablecimientoDemo, operacionRegistroEstablecimientoDemo,
+  esquemasListadoBorradoresDemo, esquemasRegistroEstablecimientoDemo,
+  operacionListadoBorradoresDemo, operacionRegistroEstablecimientoDemo,
 } from "../../establecimientos/presentacion/openapi-registro-establecimiento-demo.js";
 
 const ref = (nombre: string) => ({ $ref: `#/components/schemas/${nombre}` });
@@ -101,6 +102,7 @@ export function crearOpenApiDemo(
   conColeccion = false,
   conEstablecimientos = false,
   conRegistroEstablecimiento = false,
+  conListadoBorradores = false,
 ) {
   const paths: Record<string, unknown> = {
     [RUTA_SOLICITUDES_EVENTO]: {
@@ -234,7 +236,10 @@ export function crearOpenApiDemo(
   }
 
   if (conRegistroEstablecimiento) {
-    paths[RUTA_REGISTRO_ESTABLECIMIENTO] = { post: operacionRegistroEstablecimientoDemo() };
+    paths[RUTA_REGISTRO_ESTABLECIMIENTO] = {
+      post: operacionRegistroEstablecimientoDemo(conListadoBorradores),
+      ...(conListadoBorradores ? { get: operacionListadoBorradoresDemo() } : {}),
+    };
   }
 
   return {
@@ -253,6 +258,7 @@ export function crearOpenApiDemo(
       } : {}),
       schemas: {
         ...(conRegistroEstablecimiento ? esquemasRegistroEstablecimientoDemo : {}),
+        ...(conRegistroEstablecimiento && conListadoBorradores ? esquemasListadoBorradoresDemo : {}),
         ...(conColeccion ? esquemasColeccion() : {}),
         ...(conEstablecimientos ? esquemasEstablecimientos() : {}),
         FechaCivil: {

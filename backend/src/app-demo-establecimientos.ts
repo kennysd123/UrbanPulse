@@ -14,6 +14,7 @@ import { RepositorioFichaEstablecimientoSql } from "./establecimientos/infraestr
 import { RepositorioCatalogoEstablecimientosSql } from "./establecimientos/infraestructura/repositorio-catalogo-establecimientos-sql.js";
 import { ControladorCatalogoEstablecimientos } from "./establecimientos/presentacion/controlador-catalogo-establecimientos.js";
 import { ControladorFichaEstablecimiento } from "./establecimientos/presentacion/controlador-ficha-establecimiento.js";
+import { ConsultarBorradoresPropietarioDemo } from "./establecimientos/aplicacion/consultar-borradores-propietario-demo.js";
 import { RegistrarEstablecimientoDemo } from "./establecimientos/aplicacion/registrar-establecimiento-demo.js";
 import {
   DDL_TITULARIDAD_DEMO, RepositorioTitularidadDemoSql,
@@ -52,8 +53,9 @@ export function componerRegistroPrivadoDemo(db: DatabaseSync) {
   });
   // La variante habilitada concede el permiso de alta a los propietarios de su base sintética.
   const registro = new RegistrarEstablecimientoDemo(identidad, repo, () => true);
+  const consulta = new ConsultarBorradoresPropietarioDemo(identidad, repo, () => true);
   return {
-    controlador: new ControladorRegistroEstablecimientoDemo(registro),
+    controlador: new ControladorRegistroEstablecimientoDemo(registro, consulta),
     emitir: (rol: keyof typeof cuentas) => identidad.emitir(operador, cuentas[rol]),
     revocar: (credencialId: string) => identidad.revocar(operador, credencialId),
   };

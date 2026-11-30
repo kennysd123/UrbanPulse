@@ -42,6 +42,7 @@ export function crearDocumentacionDemo(
   conColeccion = false,
   conEstablecimientos = false,
   conRegistroEstablecimiento = false,
+  conListadoBorradores = false,
 ) {
   // Lista cerrada: ningún segmento de la petición llega al sistema de archivos.
   const recursos = new Map<string, { tipo: string; contenido: Buffer }>();
@@ -52,7 +53,9 @@ export function crearDocumentacionDemo(
   agregar(
     "/openapi.json",
     "application/json; charset=utf-8",
-    JSON.stringify(crearOpenApiDemo(conLectura, conColeccion, conEstablecimientos, conRegistroEstablecimiento)),
+    JSON.stringify(crearOpenApiDemo(
+      conLectura, conColeccion, conEstablecimientos, conRegistroEstablecimiento, conListadoBorradores,
+    )),
   );
   agregar("/docs/swagger-initializer.js", "text/javascript; charset=utf-8", crearInicializador(conRegistroEstablecimiento));
   for (const [nombre, tipo] of [

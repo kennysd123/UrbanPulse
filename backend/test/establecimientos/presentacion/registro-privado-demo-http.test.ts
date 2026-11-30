@@ -204,9 +204,9 @@ test("R04: datos protegidos, coordenadas, JSON y transporte se rechazan sin escr
   assert.equal((await f.post(credencial, JSON.stringify(valido), { "x-owner-id": "otro" })).status, 400);
   assert.equal((await f.post(credencial, "{}", { "Content-Type": "text/plain" })).status, 415);
   assert.equal((await f.post(credencial, " ".repeat(65_537))).status, 413);
-  const metodo = await fetch(f.url + RUTA_REGISTRO_ESTABLECIMIENTO);
+  const metodo = await fetch(f.url + RUTA_REGISTRO_ESTABLECIMIENTO, { method: "PUT" });
   assert.equal(metodo.status, 405);
-  assert.equal(metodo.headers.get("allow"), "POST");
+  assert.equal(metodo.headers.get("allow"), "GET, POST");
   assert.deepEqual(f.totales(), [1, 0]);
 });
 
