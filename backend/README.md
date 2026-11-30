@@ -84,6 +84,11 @@ y `desplazamiento` (0–10000, predeterminado 0). Si hay otra página disponible
 `siguienteDesplazamiento`. El borrador aparece en la colección del propietario y queda
 fuera de `GET /api/v1/demo/establecimientos`.
 
+Para consultar el mismo borrador, abra `GET /api/v1/propietario/establecimientos/{establecimientoId}`
+en Swagger, copie el identificador de la colección y ejecute con la misma autorización.
+La ficha devuelve `200` con la proyección del alta. Otro propietario recibe `404`,
+igual que al consultar un identificador fuera de su colección de borradores.
+
 La consola privada y el navegador local mantienen la credencial fuera de archivos,
 registros y capturas. El comando
 `node dist/src/app-demo-establecimientos.js --revocar-credencial <CredencialId>`

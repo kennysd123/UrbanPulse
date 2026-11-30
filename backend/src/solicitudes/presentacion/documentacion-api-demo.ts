@@ -18,7 +18,9 @@ function crearInicializador(conRegistro: boolean): string {
       function envolver(Original, sistema) {
         return function (props) {
           const url = props.request && props.request.get("url");
-          if (url && new URL(url, window.location.origin).pathname === ${JSON.stringify(RUTA_REGISTRO_ESTABLECIMIENTO)}) {
+          const rutaPrivada = ${JSON.stringify(RUTA_REGISTRO_ESTABLECIMIENTO)};
+          const ruta = url && new URL(url, window.location.origin).pathname;
+          if (ruta && (ruta === rutaPrivada || ruta.startsWith(rutaPrivada + "/"))) {
             return null;
           }
           return sistema.React.createElement(Original, props);

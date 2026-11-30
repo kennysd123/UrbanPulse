@@ -12,7 +12,7 @@ import { RepositorioTitularidadDemoSql } from "../../../src/establecimientos/inf
 import { ControladorCatalogoEstablecimientos } from "../../../src/establecimientos/presentacion/controlador-catalogo-establecimientos.js";
 import { ControladorFichaEstablecimiento } from "../../../src/establecimientos/presentacion/controlador-ficha-establecimiento.js";
 import {
-  ControladorRegistroEstablecimientoDemo, RUTA_REGISTRO_ESTABLECIMIENTO,
+  ControladorRegistroEstablecimientoDemo, RUTA_FICHA_BORRADOR, RUTA_REGISTRO_ESTABLECIMIENTO,
 } from "../../../src/establecimientos/presentacion/controlador-registro-establecimiento-demo.js";
 import { RepositorioRecursosPublicosSql } from "../../../src/recursos/infraestructura/repositorio-recursos-publicos-sql.js";
 import { ServidorDemoSolicitudesHttp } from "../../../src/solicitudes/presentacion/servidor-demo-solicitudes-http.js";
@@ -43,7 +43,8 @@ async function preparar(t: TestContext, modo: "normal" | "denegado" | "publico" 
     controlador = new ControladorRegistroEstablecimientoDemo(
       new RegistrarEstablecimientoDemo(identidad, repo, () => true),
       new ConsultarBorradoresPropietarioDemo(identidad, {
-        leerBorradoresPropios() { throw new Error("La lectura denegada no debe alcanzarse"); },
+        leerBorradoresPropios() { assert.fail("Lectura de listado denegada"); },
+        leerBorradorPropio() { assert.fail("Lectura individual denegada"); },
       }, () => false),
     );
   }
@@ -226,6 +227,11 @@ test("L05: POST y GET comparten ruta y proyección sin publicar los borradores",
   const borrador = await alta.json() as BorradorRegistrado;
   assert.deepEqual(borrador, { establecimientoId: borrador.establecimientoId, estadoPublicacion: "borrador", ...entrada });
   assert.deepEqual((await pagina(await f.get(credencial))).establecimientos, [borrador]);
+  f.db.exec("PRAGMA query_only = ON");
+  const ficha = await f.get(credencial, "/" + borrador.establecimientoId);
+  assert.equal(ficha.status, 200);
+  assert.equal(ficha.headers.get("cache-control"), "no-store");
+  assert.deepEqual(await ficha.json(), borrador);
   const catalogo = await pagina(await fetch(f.url + rutaPublica));
   assert.deepEqual(catalogo.establecimientos, []);
   assert.equal((await fetch(f.url + rutaPublica + "/" + borrador.establecimientoId)).status, 404);
@@ -247,11 +253,116 @@ test("L06: OpenAPI comparte GET y POST y la variante pública omite ambos", asyn
   }
   assert.deepEqual(Object.keys(ruta.get.responses), ["200", "400", "401", "403", "405", "503"]);
   assert.deepEqual(ruta.get.parameters.map((p) => p.name), ["limite", "desplazamiento"]);
+  const ficha = doc.paths[RUTA_FICHA_BORRADOR];
+  assert.deepEqual(Object.keys(ficha), ["get"]);
+  assert.deepEqual(ficha.get.security, [{ bearerPropietarioDemo: [] }]);
+  assert.deepEqual(Object.keys(ficha.get.responses), ["200", "400", "401", "403", "404", "405", "503"]);
+  assert.deepEqual(ficha.get.responses["405"].headers.Allow.schema.enum, ["GET"]);
+  assert.deepEqual(ficha.get.parameters.map((parametro) => parametro.name), ["establecimientoId"]);
   const publico = await preparar(t, "publico");
   publico.sembrar("establecimiento-visible", "publicado");
   const docPublico = await (await fetch(publico.url + "/openapi.json")).json() as typeof doc;
   assert.equal(docPublico.paths[RUTA_REGISTRO_ESTABLECIMIENTO], undefined);
+  assert.equal(docPublico.paths[RUTA_FICHA_BORRADOR], undefined);
   assert.equal((await publico.get()).status, 404);
+  assert.equal((await publico.get(undefined, "/establecimiento-visible")).status, 404);
   const catalogo = await pagina(await fetch(publico.url + rutaPublica));
   assert.deepEqual(catalogo.establecimientos.map((e) => e.establecimientoId), ["establecimiento-visible"]);
+});
+
+test("F02: ficha privada devuelve el mismo 404 para todos los identificadores fuera del alcance", async (t) => {
+  const f = await preparar(t);
+  f.sembrar("propio-a", "borrador", titularA);
+  f.sembrar("propio-b", "borrador", titularB);
+  f.sembrar("publicado", "publicado", titularA);
+  f.sembrar("retirado", "retirado", titularA);
+  f.sembrar("legado", "borrador");
+  const a = f.emitir(titularA).credencial;
+  const b = f.emitir(titularB).credencial;
+  const ficha = await f.get(b, "/propio-b");
+  assert.equal(ficha.status, 200);
+  assert.deepEqual(await ficha.json(), {
+    establecimientoId: "propio-b", nombrePublico: "Cancha sintética", categoria: "cancha",
+    estadoPublicacion: "borrador", ubicacion: { distrito: "ayacucho", direccionCivil: "Av. Prueba" },
+  });
+
+  const ausente = await f.get(a, "/inexistente");
+  const encabezados = ["cache-control", "content-type", "content-length", "www-authenticate", "allow"];
+  const cabecerasDe = (r: Response) => encabezados.map((nombre) => r.headers.get(nombre));
+  assert.equal(ausente.status, 404);
+  assert.equal(ausente.headers.get("cache-control"), "no-store");
+  const cuerpo = await ausente.text();
+  assert.equal(JSON.parse(cuerpo).error, "establecimiento_no_encontrado");
+  for (const [token, id] of [[a, "propio-b"], [b, "propio-a"], [a, "publicado"], [a, "retirado"], [a, "legado"]]) {
+    const respuesta = await f.get(token, "/" + id);
+    assert.equal(respuesta.status, 404);
+    assert.deepEqual(cabecerasDe(respuesta), cabecerasDe(ausente));
+    assert.equal(await respuesta.text(), cuerpo);
+  }
+});
+
+test("F03: la ficha acredita identidad y permiso antes de validar el destino", async (t) => {
+  const f = await preparar(t);
+  const revocada = f.emitir();
+  assert.equal(f.demo?.revocar(revocada.credencialId), "revocada");
+  const vencida = f.emitir(titularA, 1);
+  f.db.exec("ALTER TABLE demo_establecimientos_titularidad RENAME TO titularidad_fuera_de_servicio");
+  for (const credencial of [undefined, "invalida", vencida.credencial, revocada.credencial]) {
+    const respuesta = await f.get(credencial, "/%2F");
+    assert.equal(respuesta.status, 401);
+    assert.equal(respuesta.headers.get("www-authenticate"), "Bearer");
+    assert.equal(respuesta.headers.get("cache-control"), "no-store");
+    await respuesta.arrayBuffer();
+  }
+  const cliente = f.demo?.emitir("cliente");
+  assert.ok(cliente?.estado === "emitida");
+  assert.equal((await f.get(cliente.credencial, "/%2F")).status, 403);
+  const denegado = await preparar(t, "denegado");
+  assert.equal((await denegado.get(denegado.emitir().credencial, "/%2F")).status, 403);
+  assert.equal((await f.get(f.emitir().credencial, "/%2F")).status, 400);
+});
+
+test("F03: ficha privada rechaza identificadores, transporte y métodos fuera de contrato", async (t) => {
+  const f = await preparar(t);
+  const { credencial } = f.emitir();
+  for (const destino of ["/", "/a/b", "/%5C", "/%ZZ", "/%00", "/%0A", "/" + "a".repeat(65), "/a?propietarioId=otro"]) {
+    const respuesta = await f.get(credencial, destino);
+    assert.equal(respuesta.status, 400, destino);
+    assert.equal(respuesta.headers.get("cache-control"), "no-store");
+    await respuesta.arrayBuffer();
+  }
+  assert.equal((await f.get(credencial, "/a", { "x-owner-id": titularB })).status, 400);
+  const conCuerpo = await new Promise<number | undefined>((resolve, reject) => {
+    const peticion = request(f.ruta + "/a", {
+      method: "GET", headers: { Authorization: "Bearer " + credencial, "Content-Length": "2" },
+    }, (respuesta) => {
+      respuesta.resume();
+      respuesta.once("end", () => resolve(respuesta.statusCode));
+    });
+    peticion.once("error", reject);
+    peticion.end("{}");
+  });
+  assert.equal(conCuerpo, 400);
+  for (const method of ["POST", "HEAD"]) {
+    const respuesta = await fetch(f.ruta + "/a", { method });
+    assert.equal(respuesta.status, 405);
+    assert.equal(respuesta.headers.get("allow"), "GET");
+    assert.equal(respuesta.headers.get("cache-control"), "no-store");
+    if (method === "HEAD") assert.equal(await respuesta.text(), "");
+  }
+});
+
+test("F04: la ficha responde 503 saneado si falla identidad o SQLite", async (t) => {
+  const f = await preparar(t);
+  const { credencial } = f.emitir();
+  f.db.exec("ALTER TABLE demo_establecimientos_titularidad RENAME TO titularidad_fuera_de_servicio");
+  const lectura = await f.get(credencial, "/borrador");
+  assert.equal(lectura.status, 503);
+  assert.equal(lectura.headers.get("cache-control"), "no-store");
+  const esperado = { error: "servicio_no_disponible", mensaje: "La ficha privada no está disponible." };
+  assert.deepEqual(await lectura.json(), esperado);
+  f.db.exec("ALTER TABLE demo_usuarios_credenciales RENAME TO credenciales_fuera_de_servicio");
+  const identidad = await f.get(credencial, "/%2F");
+  assert.equal(identidad.status, 503);
+  assert.deepEqual(await identidad.json(), esperado);
 });

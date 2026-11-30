@@ -8,6 +8,8 @@ import type {
 } from "../aplicacion/consultar-borradores-propietario-demo.js";
 
 export const RUTA_REGISTRO_ESTABLECIMIENTO = "/api/v1/propietario/establecimientos";
+const PREFIJO_FICHA_BORRADOR = RUTA_REGISTRO_ESTABLECIMIENTO + "/";
+export const RUTA_FICHA_BORRADOR = PREFIJO_FICHA_BORRADOR + "{establecimientoId}";
 export const LIMITE_REGISTRO_ESTABLECIMIENTO = 64 * 1024;
 
 export const ERRORES_REGISTRO_ESTABLECIMIENTO = {
@@ -29,6 +31,14 @@ export const ERRORES_LISTADO_BORRADORES = {
   "metodo-no-permitido": [405, "metodo_no_permitido", "Utilice GET o POST."],
 } as const;
 
+export const ERRORES_FICHA_BORRADOR = {
+  ...ERRORES_LISTADO_BORRADORES,
+  "entrada-invalida": [400, "entrada_invalida", "La ficha requiere un identificador válido y una petición sin consulta ni cuerpo."],
+  "no-encontrada": [404, "establecimiento_no_encontrado", "No se encontró el borrador solicitado."],
+  "fallo-tecnico": [503, "servicio_no_disponible", "La ficha privada no está disponible."],
+  "metodo-no-permitido": [405, "metodo_no_permitido", "Utilice GET."],
+} as const;
+
 const cabecerasIdentidad = [
   "x-usuario-id", "x-user-id", "x-propietario-id", "x-owner-id", "x-titular-id",
   "x-rol", "x-role", "x-roles", "x-privilegios",
@@ -43,12 +53,34 @@ export function esDestinoListadoBorradores(destino: string): boolean {
     || /^https?:\/\/[^/?#]+\/api\/v1\/propietario\/establecimientos(?:[?#]|$)/i.test(destino);
 }
 
+export function esDestinoFichaBorrador(destino: string): boolean {
+  return destino.startsWith(PREFIJO_FICHA_BORRADOR)
+    || /^https?:\/\/[^/?#]+\/api\/v1\/propietario\/establecimientos\//i.test(destino);
+}
+
+function cuerpoDeclarado(req: IncomingMessage): boolean {
+  return req.headers["transfer-encoding"] !== undefined || Number(req.headers["content-length"] ?? 0) > 0;
+}
+
+function leerIdentificadorFicha(req: IncomingMessage): string | undefined {
+  const destino = req.url ?? "";
+  if (!destino.startsWith(PREFIJO_FICHA_BORRADOR) || /[?#]/.test(destino)
+    || cuerpoDeclarado(req) || cabecerasIdentidad.some((nombre) => nombre in req.headersDistinct)) {
+    return undefined;
+  }
+
+  try {
+    return decodeURIComponent(destino.slice(PREFIJO_FICHA_BORRADOR.length));
+  } catch {
+    return undefined;
+  }
+}
+
 function leerPaginacion(req: IncomingMessage): EntradaPaginacionBorradores | undefined {
   const destino = req.url ?? "";
   const [ruta] = destino.split("?", 1);
   if (ruta !== RUTA_REGISTRO_ESTABLECIMIENTO || destino.includes("#")
-    || req.headers["transfer-encoding"] !== undefined
-    || Number(req.headers["content-length"] ?? 0) > 0
+    || cuerpoDeclarado(req)
     || cabecerasIdentidad.some((nombre) => nombre in req.headersDistinct)) {
     return undefined;
   }
@@ -105,8 +137,8 @@ function responder(
     "Cache-Control": "no-store",
     ...(estado === 401 ? { "WWW-Authenticate": "Bearer" } : {}),
     ...(permitir ? { Allow: permitir } : {}),
-    ...(estado === 413 || (req.method === "GET"
-      && (req.headers["transfer-encoding"] !== undefined || Number(req.headers["content-length"] ?? 0) > 0))
+    ...(estado === 413 || (cuerpoDeclarado(req)
+      && (req.method === "GET" || esDestinoFichaBorrador(req.url ?? "")))
       ? { Connection: "close" } : {}),
   });
   res.end(req.method === "HEAD" ? undefined : cuerpo);
@@ -125,6 +157,22 @@ export class ControladorRegistroEstablecimientoDemo {
   async manejarPeticion(req: IncomingMessage, res: ServerResponse): Promise<void> {
     const valores = req.headersDistinct.authorization;
     const credencial = valores?.length === 1 ? /^Bearer ([^\s]+)$/i.exec(valores[0])?.[1] : undefined;
+
+    if (this.consulta && esDestinoFichaBorrador(req.url ?? "")) {
+      if (req.method !== "GET") {
+        const [estado, error, mensaje] = ERRORES_FICHA_BORRADOR["metodo-no-permitido"];
+        responder(req, res, estado, { error, mensaje }, "GET");
+        return;
+      }
+      const resultado = this.consulta.consultarFicha(credencial, () => leerIdentificadorFicha(req));
+      if (resultado.estado === "encontrada") {
+        responder(req, res, 200, resultado.borrador);
+      } else {
+        const [estado, error, mensaje] = ERRORES_FICHA_BORRADOR[resultado.estado];
+        responder(req, res, estado, { error, mensaje });
+      }
+      return;
+    }
 
     if (req.method === "GET" && this.consulta) {
       const resultado = this.consulta.consultar(credencial, () => leerPaginacion(req));

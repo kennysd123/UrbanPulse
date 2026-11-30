@@ -1,6 +1,6 @@
 import { CATEGORIAS_VALIDAS, DISTRITOS_DEMO_VALIDOS } from "../dominio/establecimiento.js";
 import {
-  ERRORES_LISTADO_BORRADORES, ERRORES_REGISTRO_ESTABLECIMIENTO, LIMITE_REGISTRO_ESTABLECIMIENTO,
+  ERRORES_FICHA_BORRADOR, ERRORES_LISTADO_BORRADORES, ERRORES_REGISTRO_ESTABLECIMIENTO, LIMITE_REGISTRO_ESTABLECIMIENTO,
 } from "./controlador-registro-establecimiento-demo.js";
 
 import { PAGINACION_BORRADORES } from "../aplicacion/consultar-borradores-propietario-demo.js";
@@ -51,6 +51,11 @@ const ejemplo = {
   nombrePublico: "Cancha Norte",
   categoria: "cancha",
   ubicacion: { distrito: "ayacucho", direccionCivil: "Av. Demostración 101" },
+};
+const ejemploBorrador = {
+  establecimientoId: "demo-est-00000000-0000-4000-8000-000000000001",
+  estadoPublicacion: "borrador",
+  ...ejemplo,
 };
 const noStore = { schema: { type: "string", enum: ["no-store"] } };
 
@@ -103,11 +108,7 @@ export function operacionRegistroEstablecimientoDemo(conListado = false) {
         content: {
           "application/json": {
             schema: { $ref: "#/components/schemas/BorradorEstablecimientoRegistrado" },
-            example: {
-              establecimientoId: "demo-est-00000000-0000-4000-8000-000000000001",
-              estadoPublicacion: "borrador",
-              ...ejemplo,
-            },
+            example: ejemploBorrador,
           },
         },
       },
@@ -167,11 +168,7 @@ export function operacionListadoBorradoresDemo() {
           "application/json": {
             schema: { $ref: "#/components/schemas/ColeccionBorradoresPropietario" },
             example: {
-              establecimientos: [{
-                establecimientoId: "demo-est-00000000-0000-4000-8000-000000000001",
-                estadoPublicacion: "borrador",
-                ...ejemplo,
-              }],
+              establecimientos: [ejemploBorrador],
               navegacion: {
                 limite: 20, desplazamiento: 0, hayMas: false,
                 siguienteDesplazamiento: null, limiteNavegacionAlcanzado: false,
@@ -181,6 +178,34 @@ export function operacionListadoBorradoresDemo() {
         },
       },
       ...respuestasError(ERRORES_LISTADO_BORRADORES, "GET, POST"),
+    },
+  };
+}
+
+export function operacionFichaBorradorDemo() {
+  return {
+    operationId: "consultarBorradorPropietarioDemo",
+    tags: ["Establecimientos del propietario"],
+    summary: "Consultar un borrador propio por identificador",
+    description: "Requiere permiso de consulta. La ficha solo admite el identificador de ruta y no admite cuerpo.",
+    security: [{ bearerPropietarioDemo: [] }],
+    parameters: [{
+      name: "establecimientoId", in: "path", required: true,
+      schema: { type: "string", minLength: 1, maxLength: 64, pattern: "^[a-zA-Z0-9_-]{1,64}$" },
+      example: ejemploBorrador.establecimientoId,
+    }],
+    responses: {
+      "200": {
+        description: "Borrador propio encontrado",
+        headers: { "Cache-Control": noStore },
+        content: {
+          "application/json": {
+            schema: { $ref: "#/components/schemas/BorradorEstablecimientoRegistrado" },
+            example: ejemploBorrador,
+          },
+        },
+      },
+      ...respuestasError(ERRORES_FICHA_BORRADOR, "GET"),
     },
   };
 }

@@ -1,8 +1,8 @@
 import { RUTA_SOLICITUDES_EVENTO } from "./controlador-solicitud-evento.js";
-import { RUTA_REGISTRO_ESTABLECIMIENTO } from "../../establecimientos/presentacion/controlador-registro-establecimiento-demo.js";
+import { RUTA_FICHA_BORRADOR, RUTA_REGISTRO_ESTABLECIMIENTO } from "../../establecimientos/presentacion/controlador-registro-establecimiento-demo.js";
 import {
   esquemasListadoBorradoresDemo, esquemasRegistroEstablecimientoDemo,
-  operacionListadoBorradoresDemo, operacionRegistroEstablecimientoDemo,
+  operacionFichaBorradorDemo, operacionListadoBorradoresDemo, operacionRegistroEstablecimientoDemo,
 } from "../../establecimientos/presentacion/openapi-registro-establecimiento-demo.js";
 
 const ref = (nombre: string) => ({ $ref: `#/components/schemas/${nombre}` });
@@ -240,6 +240,7 @@ export function crearOpenApiDemo(
       post: operacionRegistroEstablecimientoDemo(conListadoBorradores),
       ...(conListadoBorradores ? { get: operacionListadoBorradoresDemo() } : {}),
     };
+    if (conListadoBorradores) paths[RUTA_FICHA_BORRADOR] = { get: operacionFichaBorradorDemo() };
   }
 
   return {

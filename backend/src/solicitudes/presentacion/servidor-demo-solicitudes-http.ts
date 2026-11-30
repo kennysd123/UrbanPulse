@@ -24,6 +24,7 @@ import {
   type ControladorRegistroEstablecimientoDemo,
   esDestinoRegistroEstablecimiento,
   esDestinoListadoBorradores,
+  esDestinoFichaBorrador,
 } from "../../establecimientos/presentacion/controlador-registro-establecimiento-demo.js";
 
 export const HOST_LOCAL_SEGURO = "127.0.0.1";
@@ -75,7 +76,8 @@ export class ServidorDemoSolicitudesHttp {
       };
 
       if (registroEstablecimiento && (esDestinoRegistroEstablecimiento(url)
-        || (req.method === "GET" && registroEstablecimiento.conListado && esDestinoListadoBorradores(url)))) {
+        || (registroEstablecimiento.conListado
+          && (esDestinoFichaBorrador(url) || (req.method === "GET" && esDestinoListadoBorradores(url)))))) {
         controladorActivo = registroEstablecimiento;
       } else if (catalogo && esDestinoCatalogoDemo(url)) {
         controladorActivo = catalogo;

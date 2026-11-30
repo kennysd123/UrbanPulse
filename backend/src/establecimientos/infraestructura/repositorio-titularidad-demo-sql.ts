@@ -13,6 +13,26 @@ import type {
   VinculoTitularidad,
 } from "../aplicacion/autorizacion-propietario.js";
 
+const SELECCION_BORRADORES_PROPIOS = `
+  SELECT e.establecimiento_id, e.nombre_publico, e.categoria, e.descripcion_publica,
+         e.distrito, e.direccion_civil, e.referencia_ubicacion, e.latitud, e.longitud
+  FROM demo_establecimientos_titularidad t
+  JOIN demo_establecimientos e ON e.establecimiento_id = t.establecimiento_id
+  WHERE t.titular_id = ? AND e.estado_publicacion = 'borrador'
+`;
+
+type FilaBorrador = {
+  establecimiento_id: string;
+  nombre_publico: string;
+  categoria: BorradorRegistrado["categoria"];
+  descripcion_publica: string | null;
+  distrito: BorradorRegistrado["ubicacion"]["distrito"];
+  direccion_civil: string;
+  referencia_ubicacion: string | null;
+  latitud: number | null;
+  longitud: number | null;
+};
+
 export const DDL_TITULARIDAD_DEMO = `
 CREATE TABLE IF NOT EXISTS demo_establecimientos_titularidad (
   establecimiento_id TEXT PRIMARY KEY NOT NULL
@@ -52,26 +72,23 @@ export class RepositorioTitularidadDemoSql implements
 
   leerBorradoresPropios(titularId: string, cantidad: number, desplazamiento: number): BorradorRegistrado[] {
     const filas = this.db.prepare(`
-      SELECT e.establecimiento_id, e.nombre_publico, e.categoria, e.descripcion_publica,
-             e.distrito, e.direccion_civil, e.referencia_ubicacion, e.latitud, e.longitud
-      FROM demo_establecimientos_titularidad t
-      JOIN demo_establecimientos e ON e.establecimiento_id = t.establecimiento_id
-      WHERE t.titular_id = ? AND e.estado_publicacion = 'borrador'
+      ${SELECCION_BORRADORES_PROPIOS}
       ORDER BY e.establecimiento_id COLLATE BINARY ASC
       LIMIT ? OFFSET ?
-    `).all(titularId, cantidad, desplazamiento) as {
-      establecimiento_id: string;
-      nombre_publico: string;
-      categoria: BorradorRegistrado["categoria"];
-      descripcion_publica: string | null;
-      distrito: BorradorRegistrado["ubicacion"]["distrito"];
-      direccion_civil: string;
-      referencia_ubicacion: string | null;
-      latitud: number | null;
-      longitud: number | null;
-    }[];
+    `).all(titularId, cantidad, desplazamiento) as FilaBorrador[];
+    return filas.map((fila) => this.proyectarBorrador(fila));
+  }
 
-    return filas.map((fila) => ({
+  leerBorradorPropio(establecimientoId: string, titularId: string): BorradorRegistrado | undefined {
+    const fila = this.db.prepare(`
+      ${SELECCION_BORRADORES_PROPIOS}
+      AND e.establecimiento_id = ?
+    `).get(titularId, establecimientoId) as FilaBorrador | undefined;
+    return fila && this.proyectarBorrador(fila);
+  }
+
+  private proyectarBorrador(fila: FilaBorrador): BorradorRegistrado {
+    return {
       establecimientoId: fila.establecimiento_id,
       nombrePublico: fila.nombre_publico,
       categoria: fila.categoria,
@@ -85,7 +102,7 @@ export class RepositorioTitularidadDemoSql implements
           ? { coordenadas: { latitud: fila.latitud, longitud: fila.longitud } }
           : {}),
       },
-    }));
+    };
   }
 
   existeEstablecimiento(establecimientoId: string): boolean {

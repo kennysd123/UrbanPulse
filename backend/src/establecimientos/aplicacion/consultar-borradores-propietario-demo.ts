@@ -1,5 +1,6 @@
 import type { PuertoIdentidad } from "../../usuarios/aplicacion/puerto-identidad.js";
 import type { ColeccionEstablecimientosDto } from "../dominio/establecimiento.js";
+import { esIdentificadorEstablecimientoValido } from "./consultar-ficha-establecimiento.js";
 import type { BorradorRegistrado } from "./registrar-establecimiento-demo.js";
 
 export const PAGINACION_BORRADORES = {
@@ -13,7 +14,14 @@ export interface PuertoLecturaBorradoresPropios {
   leerBorradoresPropios(
     titularId: string, cantidad: number, desplazamiento: number,
   ): readonly BorradorRegistrado[];
+  leerBorradorPropio(establecimientoId: string, titularId: string): BorradorRegistrado | undefined;
 }
+
+type AccesoDenegado = { estado: "sin-credencial" | "prohibida" | "fallo-tecnico" };
+type ResultadoFicha =
+  | { estado: "encontrada"; borrador: BorradorRegistrado }
+  | { estado: "entrada-invalida" | "no-encontrada" }
+  | AccesoDenegado;
 
 type Resultado = {
   estado: "consultada";
@@ -21,7 +29,7 @@ type Resultado = {
     establecimientos: readonly BorradorRegistrado[];
     navegacion: ColeccionEstablecimientosDto["navegacion"];
   };
-} | { estado: "sin-credencial" | "prohibida" | "entrada-invalida" | "fallo-tecnico" };
+} | { estado: "entrada-invalida" } | AccesoDenegado;
 
 export class ConsultarBorradoresPropietarioDemo {
   constructor(
@@ -34,15 +42,7 @@ export class ConsultarBorradoresPropietarioDemo {
     credencial: string | undefined,
     leerEntrada: () => EntradaPaginacionBorradores | undefined,
   ): Resultado {
-    try {
-      const identidad = this.identidad.resolverPrincipal(credencial);
-      if (identidad.estado === "credencial-invalida") return { estado: "sin-credencial" };
-      if (identidad.estado === "fallo-tecnico") return { estado: "fallo-tecnico" };
-      const { usuarioId, roles } = identidad.principal;
-      if (!roles.includes("propietario") || !this.permisoConsulta(usuarioId)) {
-        return { estado: "prohibida" };
-      }
-
+    return this.conPropietario<Resultado>(credencial, (usuarioId) => {
       const entrada = leerEntrada();
       if (!entrada) return { estado: "entrada-invalida" };
       const reglas = PAGINACION_BORRADORES;
@@ -69,6 +69,31 @@ export class ConsultarBorradoresPropietarioDemo {
           },
         },
       };
+    });
+  }
+
+  consultarFicha(credencial: string | undefined, leerIdentificador: () => string | undefined): ResultadoFicha {
+    return this.conPropietario<ResultadoFicha>(credencial, (usuarioId) => {
+      const identificador = leerIdentificador();
+      if (!esIdentificadorEstablecimientoValido(identificador)) return { estado: "entrada-invalida" };
+
+      const borrador = this.lectura.leerBorradorPropio(identificador, usuarioId);
+      return borrador ? { estado: "encontrada", borrador } : { estado: "no-encontrada" };
+    });
+  }
+
+  private conPropietario<T>(
+    credencial: string | undefined, consultar: (usuarioId: string) => T,
+  ): T | AccesoDenegado {
+    try {
+      const identidad = this.identidad.resolverPrincipal(credencial);
+      if (identidad.estado === "credencial-invalida") return { estado: "sin-credencial" };
+      if (identidad.estado === "fallo-tecnico") return { estado: "fallo-tecnico" };
+      const { usuarioId, roles } = identidad.principal;
+      if (!roles.includes("propietario") || !this.permisoConsulta(usuarioId)) {
+        return { estado: "prohibida" };
+      }
+      return consultar(usuarioId);
     } catch {
       return { estado: "fallo-tecnico" };
     }
