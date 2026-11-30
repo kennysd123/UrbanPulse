@@ -189,3 +189,24 @@
 | [tasks.md](tasks.md) | `a637844d69f36df111a38f0eb7f0008614c7c51d251ee0eca61657d1f95d5fde` | `9a00b94a3855e690f82ce134b6653f7254e57717837dd7ebf242b974e566b83f` | Remediado (`F-04`, `9/9` `[x]`) |
 
 - **Puerta vigente:** remediación técnica y documental completada y verificada; **pendiente de aceptación técnica humana**. Permanecen sin autorización `staging` (`git add`), `git commit`, `git push`, Pull Request, `Sync`, `Archive` e inicio de `G7-F14`.
+
+## Aceptación técnica humana — G7-F13 (`G7-F13-HUMAN-TECHNICAL-ACCEPTANCE-01`)
+
+- **Identificador del mandato:** `G7-F13-HUMAN-TECHNICAL-ACCEPTANCE-01`
+- **Fecha de aceptación:** `2026-11-30` (`America/Lima`)
+- **Estado:** **`Aceptación técnica humana registrada`**
+- **Rama y commits de referencia:**
+  - Rama: `codex/modelo-reservas-confirmacion-consistente`
+  - Commit técnico auditado (`G7-F13`): `91bcebef1b6161fa36188439432e76581de64ebc` (`91bcebef`)
+  - Segundo padre del merge (catálogo R1): `f01f7aa2d6e623bb0a40af1683c5d02e826a8b52`
+  - Commit de integración (`HEAD` vigente): `c8604c334ed2baf2b94e7e04ec241ea3ac58588f` (`c8604c3`)
+- **Auditorías y verificaciones de respaldo:**
+  - `G7-F13-POST-REMEDIATION-AUDIT-RESULT-01` (`CONFORME` — `APTO PARA AUTORIZAR STAGING`)
+  - `G7-F13-PRE-STAGING-RECONCILIATION-RESULT-01` (`LISTO PARA SOLICITAR AUTORIZACIÓN DE STAGING`)
+  - `G7-F13-CONTROLLED-STAGING-RESULT-01` (`STAGING CONFORME — LISTO PARA REVISIÓN HUMANA PREVIA AL COMMIT`)
+  - `G7-F13-TECHNICAL-COMMIT-RESULT-01` (commit local `91bcebef` sobre `4d28f575`)
+  - `G7-F13-CONTROLLED-MERGE-RESULT-01` (`MERGE CONFORME — LISTO PARA REVISIÓN HUMANA`)
+- **Alcance exacto de la aceptación:** se limita exclusivamente a la implementación sintética SQLite de `G7-F13` ([repositorio-ocupaciones-sinteticas-cancha-sql.ts](../../../backend/src/disponibilidad/infraestructura/repositorio-ocupaciones-sinteticas-cancha-sql.ts), [repositorio-ocupaciones-sinteticas-cancha-sql.test.ts](../../../backend/test/disponibilidad/infraestructura/repositorio-ocupaciones-sinteticas-cancha-sql.test.ts), registro en [tsconfig.json](../../../backend/tsconfig.json)) y sus contratos aprobados en `Propose R3` (`9/9` tareas completadas).
+- **Limitaciones de evidencia espacial sintética:** la implementación opera exclusivamente sobre tablas sintéticas `demo_*_sinteticas_cancha` con `naturaleza: "sintetica"` y estado `espacial: desconocida (no-inicializada)`; no acredita reservas reales, concurrencia productiva, restricciones operativas reales, endpoints HTTP ni despliegue.
+- **Decisiones abiertas sin resolver:** permanecen abiertas **`PC-04`**, **`P04-05`**, **`PC-05`**, **`PC-11`**, **`RF13`** y **`ADR-012`**.
+- **Puerta vigente y operaciones sin autorización:** esta aceptación técnica no autoriza `Sync`, `Archive`, `git push`, Pull Request, despliegue ni `Apply` de ningún otro change (incluido `consultar-disponibilidad-publica-cancha-demo`). Cualquier staging, commit o cierre posterior requiere autorización humana independiente.
