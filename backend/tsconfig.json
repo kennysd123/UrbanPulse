@@ -71,6 +71,9 @@
     "src/disponibilidad/infraestructura/adaptador-evidencias-bloques-cancha-sql.ts",
     "test/disponibilidad/infraestructura/adaptador-evidencias-bloques-cancha-sql.test.ts",
     "src/disponibilidad/infraestructura/repositorio-evidencias-sinteticas-cancha-sql.ts",
-    "test/disponibilidad/infraestructura/repositorio-evidencias-sinteticas-cancha-sql.test.ts"
+    "test/disponibilidad/infraestructura/repositorio-evidencias-sinteticas-cancha-sql.test.ts",
+    "test/usuarios/infraestructura/identidad-demo-sql.test.ts",
+    "test/establecimientos/infraestructura/titularidad-demo-sql.test.ts",
+    "test/establecimientos/presentacion/autorizacion-propietario-http.test.ts"
   ]
 }
