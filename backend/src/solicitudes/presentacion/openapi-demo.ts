@@ -1,4 +1,9 @@
 import { RUTA_SOLICITUDES_EVENTO } from "./controlador-solicitud-evento.js";
+import { RUTA_FICHA_BORRADOR, RUTA_REGISTRO_ESTABLECIMIENTO } from "../../establecimientos/presentacion/controlador-registro-establecimiento-demo.js";
+import {
+  esquemaEdicionBorradorDemo, esquemasListadoBorradoresDemo, esquemasRegistroEstablecimientoDemo,
+  operacionEdicionBorradorDemo, operacionFichaBorradorDemo, operacionListadoBorradoresDemo, operacionRegistroEstablecimientoDemo,
+} from "../../establecimientos/presentacion/openapi-registro-establecimiento-demo.js";
 
 const ref = (nombre: string) => ({ $ref: `#/components/schemas/${nombre}` });
 const identificador = { type: "string", minLength: 1, pattern: "\\S" };
@@ -96,6 +101,9 @@ export function crearOpenApiDemo(
   conLectura: boolean,
   conColeccion = false,
   conEstablecimientos = false,
+  conRegistroEstablecimiento = false,
+  conListadoBorradores = false,
+  conEdicionBorrador = false,
 ) {
   const paths: Record<string, unknown> = {
     [RUTA_SOLICITUDES_EVENTO]: {
@@ -228,6 +236,19 @@ export function crearOpenApiDemo(
     };
   }
 
+  if (conRegistroEstablecimiento) {
+    paths[RUTA_REGISTRO_ESTABLECIMIENTO] = {
+      post: operacionRegistroEstablecimientoDemo(conListadoBorradores),
+      ...(conListadoBorradores ? { get: operacionListadoBorradoresDemo() } : {}),
+    };
+    if (conListadoBorradores) {
+      paths[RUTA_FICHA_BORRADOR] = {
+        get: operacionFichaBorradorDemo(conEdicionBorrador),
+        ...(conEdicionBorrador ? { patch: operacionEdicionBorradorDemo() } : {}),
+      };
+    }
+  }
+
   return {
     openapi: "3.0.3",
     info: {
@@ -239,7 +260,13 @@ export function crearOpenApiDemo(
     servers: [{ url: "/", description: "Servidor local actual" }],
     paths,
     components: {
+      ...(conRegistroEstablecimiento ? {
+        securitySchemes: { bearerPropietarioDemo: { type: "http", scheme: "bearer" } },
+      } : {}),
       schemas: {
+        ...(conRegistroEstablecimiento ? esquemasRegistroEstablecimientoDemo : {}),
+        ...(conRegistroEstablecimiento && conListadoBorradores ? esquemasListadoBorradoresDemo : {}),
+        ...(conRegistroEstablecimiento && conListadoBorradores && conEdicionBorrador ? esquemaEdicionBorradorDemo : {}),
         ...(conColeccion ? esquemasColeccion() : {}),
         ...(conEstablecimientos ? esquemasEstablecimientos() : {}),
         FechaCivil: {

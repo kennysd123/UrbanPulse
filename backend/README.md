@@ -59,6 +59,49 @@ En Swagger UI (`/docs`), se habilitan los endpoints:
 
 Ambos endpoints rechazan cuerpos declarados (`400 Bad Request`), admiten únicamente `GET` y devuelven `405 Method Not Allowed` con cabecera `Allow: GET` sin cuerpo ante solicitudes `HEAD`. Las tarifas son referenciales en céntimos enteros (PEN) y los horarios comerciales no constituyen disponibilidad de turnos reservables.
 
+## Registro privado de establecimientos en la demo
+
+Use una base sintética externa al checkout y active la variante privada en dos consolas locales.
+
+```powershell
+$env:URBANPULSE_SQLITE_PATH = Join-Path $env:TEMP 'urbanpulse-registro-demo.sqlite'
+$env:URBANPULSE_REGISTRO_PRIVADO = '1'
+node dist/src/app-demo-establecimientos.js
+```
+
+En la segunda consola privada, con las mismas variables y desde `backend`, ejecute
+`node dist/src/app-demo-establecimientos.js --emitir-credencial propietario`. La emisión
+requiere una consola interactiva sin redirección y entrega el valor temporal una sola vez.
+En `http://127.0.0.1:3000/docs`, use **Authorize** e introduzca el valor del bearer. En
+`POST /api/v1/propietario/establecimientos`, seleccione **Try it out** y ejecute el ejemplo
+válido para obtener `201` con el borrador confirmado. El ejemplo de campo protegido
+devuelve `400`. Tras retirar **Authorize**, el mismo POST devuelve `401`. El perfil
+`cliente` emitido por el mismo comando permite comprobar `403`.
+
+Con la misma autorización, ejecute `GET /api/v1/propietario/establecimientos` en Swagger.
+Devuelve `200` con `establecimientos` y `navegacion`. Puede indicar `limite` (1–50, predeterminado 20)
+y `desplazamiento` (0–10000, predeterminado 0). Si hay otra página disponible, use
+`siguienteDesplazamiento`. El borrador aparece en la colección del propietario y queda
+fuera de `GET /api/v1/demo/establecimientos`.
+
+Para consultar el mismo borrador, abra `GET /api/v1/propietario/establecimientos/{establecimientoId}`
+en Swagger, copie el identificador de la colección y ejecute con la misma autorización.
+La ficha devuelve `200` con la proyección del alta. Otro propietario recibe `404`,
+igual que al consultar un identificador fuera de su colección de borradores.
+
+Para editar un borrador propio, use `PATCH /api/v1/propietario/establecimientos/{establecimientoId}`
+con `application/json`. Por ejemplo, `{"nombrePublico":"Cancha Norte","ubicacion":{"referencia":null}}`
+cambia el nombre y elimina la referencia. Los campos omitidos se conservan. Puede
+eliminar descripción, referencia o el par de coordenadas con `null`. Una actualización
+de coordenadas debe incluir latitud y longitud. La respuesta `200` devuelve la ficha
+confirmada, que puede volver a consultar con GET.
+
+La consola privada y el navegador local mantienen la credencial fuera de archivos,
+registros y capturas. El comando
+`node dist/src/app-demo-establecimientos.js --revocar-credencial <CredencialId>`
+usa el identificador mostrado al emitir. Retire **Authorize** y revoque las credenciales al
+concluir. La variante pública conserva sus rutas y la visibilidad de publicados.
+
 ## Verificaciones
 
 ```powershell

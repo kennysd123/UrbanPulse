@@ -73,6 +73,12 @@
     "src/disponibilidad/infraestructura/repositorio-evidencias-sinteticas-cancha-sql.ts",
     "test/disponibilidad/infraestructura/repositorio-evidencias-sinteticas-cancha-sql.test.ts",
     "src/disponibilidad/infraestructura/repositorio-ocupaciones-sinteticas-cancha-sql.ts",
-    "test/disponibilidad/infraestructura/repositorio-ocupaciones-sinteticas-cancha-sql.test.ts"
+    "test/disponibilidad/infraestructura/repositorio-ocupaciones-sinteticas-cancha-sql.test.ts",
+    "test/usuarios/infraestructura/identidad-demo-sql.test.ts",
+    "test/establecimientos/infraestructura/titularidad-demo-sql.test.ts",
+    "test/establecimientos/presentacion/autorizacion-propietario-http.test.ts",
+    "test/establecimientos/infraestructura/registro-privado-demo-sql.test.ts",
+    "test/establecimientos/presentacion/registro-privado-demo-http.test.ts",
+    "test/establecimientos/presentacion/listado-privado-demo-http.test.ts"
   ]
 }

@@ -14,6 +14,54 @@ import { RepositorioFichaEstablecimientoSql } from "./establecimientos/infraestr
 import { RepositorioCatalogoEstablecimientosSql } from "./establecimientos/infraestructura/repositorio-catalogo-establecimientos-sql.js";
 import { ControladorCatalogoEstablecimientos } from "./establecimientos/presentacion/controlador-catalogo-establecimientos.js";
 import { ControladorFichaEstablecimiento } from "./establecimientos/presentacion/controlador-ficha-establecimiento.js";
+import { ConsultarBorradoresPropietarioDemo } from "./establecimientos/aplicacion/consultar-borradores-propietario-demo.js";
+import { EditarBorradorPropietarioDemo } from "./establecimientos/aplicacion/editar-borrador-propietario-demo.js";
+import { RegistrarEstablecimientoDemo } from "./establecimientos/aplicacion/registrar-establecimiento-demo.js";
+import {
+  DDL_TITULARIDAD_DEMO, RepositorioTitularidadDemoSql,
+} from "./establecimientos/infraestructura/repositorio-titularidad-demo-sql.js";
+import { ControladorRegistroEstablecimientoDemo } from "./establecimientos/presentacion/controlador-registro-establecimiento-demo.js";
+import { ServicioIdentidadDemo } from "./usuarios/aplicacion/servicio-identidad-demo.js";
+import {
+  DDL_IDENTIDAD_DEMO, RepositorioIdentidadDemoSql,
+} from "./usuarios/infraestructura/repositorio-identidad-demo-sql.js";
+
+export function componerRegistroPrivadoDemo(db: DatabaseSync) {
+  const cuentas = { propietario: "demo-propietario-rf08", cliente: "demo-cliente-rf08" };
+  const operador = Symbol("operador del registro sintético");
+  const repoUsuarios = new RepositorioIdentidadDemoSql(db);
+  db.exec(DDL_IDENTIDAD_DEMO);
+  db.exec(DDL_TITULARIDAD_DEMO);
+  db.exec("BEGIN IMMEDIATE");
+  try {
+    const cuenta = db.prepare(`
+      INSERT INTO demo_usuarios (usuario_id, habilitada) VALUES (?, 1)
+      ON CONFLICT(usuario_id) DO NOTHING
+    `);
+    const agregarRol = db.prepare("INSERT INTO demo_usuarios_roles (usuario_id, rol) VALUES (?, ?)");
+    for (const [rol, usuario] of Object.entries(cuentas)) {
+      if (cuenta.run(usuario).changes === 1) agregarRol.run(usuario, rol);
+    }
+    db.exec("COMMIT");
+  } catch (error) {
+    if (db.isTransaction) db.exec("ROLLBACK");
+    throw error;
+  }
+  const identidad = new ServicioIdentidadDemo(repoUsuarios, operador);
+  const repo = new RepositorioTitularidadDemoSql(db, (conexion) => {
+    repoUsuarios.verificarParticipacion(conexion);
+    return repoUsuarios;
+  });
+  // La variante habilitada concede el permiso de alta a los propietarios de su base sintética.
+  const registro = new RegistrarEstablecimientoDemo(identidad, repo, () => true);
+  const consulta = new ConsultarBorradoresPropietarioDemo(identidad, repo, () => true);
+  const edicion = new EditarBorradorPropietarioDemo(identidad, repo, () => true);
+  return {
+    controlador: new ControladorRegistroEstablecimientoDemo(registro, consulta, edicion),
+    emitir: (rol: keyof typeof cuentas) => identidad.emitir(operador, cuentas[rol]),
+    revocar: (credencialId: string) => identidad.revocar(operador, credencialId),
+  };
+}
 
 async function iniciar(): Promise<void> {
   const ruta = validarRutaSqlite(process.env["URBANPULSE_SQLITE_PATH"]);
@@ -44,6 +92,9 @@ async function iniciar(): Promise<void> {
       catalogoEstablecimientos: controladorCatalogo,
       fichaEstablecimiento: controladorFicha,
       conEstablecimientos: true,
+      registroEstablecimiento: process.env["URBANPULSE_REGISTRO_PRIVADO"] === "1"
+        ? componerRegistroPrivadoDemo(db).controlador
+        : undefined,
     });
 
     const info = await servidor.iniciar(Number(process.env["URBANPULSE_PUERTO"]) || 3000);
@@ -56,7 +107,7 @@ async function iniciar(): Promise<void> {
       if (cerrando) return;
       cerrando = true;
       await servidor.detener();
-      db.close();
+      if (db.isOpen) db.close();
     };
 
     process.once("SIGINT", () => {
@@ -66,14 +117,49 @@ async function iniciar(): Promise<void> {
       void cerrar();
     });
   } catch (error) {
-    db.close();
+    if (db.isOpen) db.close();
     throw error;
   }
 }
 
+function administrarCredencial(args: string[]): void {
+  const [accion, argumento] = args;
+  const emitir = accion === "--emitir-credencial" && (argumento === "propietario" || argumento === "cliente");
+  const revocar = accion === "--revocar-credencial" && !!argumento;
+  if (args.length !== 2 || (!emitir && !revocar)
+    || process.env["URBANPULSE_REGISTRO_PRIVADO"] !== "1"
+    || !process.stdin.isTTY || !process.stdout.isTTY) {
+    throw new Error("Use la variante de registro en una consola local privada e interactiva.");
+  }
+  const db = new DatabaseSync(validarRutaSqlite(process.env["URBANPULSE_SQLITE_PATH"]));
+  try {
+    db.exec(DDL_ESTABLECIMIENTOS);
+    const demo = componerRegistroPrivadoDemo(db);
+    if (emitir && (argumento === "propietario" || argumento === "cliente")) {
+      const resultado = demo.emitir(argumento);
+      if (resultado.estado !== "emitida") throw new Error("Emisión denegada.");
+      process.stdout.write(`CredencialId: ${resultado.credencialId}\nBearer temporal (introducir en Authorize): ${resultado.credencial}\n`);
+    } else {
+      if (demo.revocar(argumento) !== "revocada") throw new Error("Revocación denegada.");
+      process.stdout.write("Credencial revocada.\n");
+    }
+  } finally {
+    if (db.isOpen) db.close();
+  }
+}
+
 if (process.argv[1] && resolve(process.argv[1]) === resolve(fileURLToPath(import.meta.url))) {
-  void iniciar().catch((error) => {
-    console.error(error);
-    process.exitCode = 1;
-  });
+  if (process.argv.length > 2) {
+    try {
+      administrarCredencial(process.argv.slice(2));
+    } catch {
+      console.error("Operación de credencial no disponible. Consulte el README de la demo.");
+      process.exitCode = 1;
+    }
+  } else {
+    void iniciar().catch((error) => {
+      console.error(error);
+      process.exitCode = 1;
+    });
+  }
 }

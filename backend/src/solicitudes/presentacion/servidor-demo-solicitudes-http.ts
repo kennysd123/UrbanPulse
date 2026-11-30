@@ -20,6 +20,12 @@ import {
   ControladorFichaEstablecimiento,
   esDestinoFichaDemo,
 } from "../../establecimientos/presentacion/controlador-ficha-establecimiento.js";
+import {
+  type ControladorRegistroEstablecimientoDemo,
+  esDestinoRegistroEstablecimiento,
+  esDestinoListadoBorradores,
+  esDestinoFichaBorrador,
+} from "../../establecimientos/presentacion/controlador-registro-establecimiento-demo.js";
 
 export const HOST_LOCAL_SEGURO = "127.0.0.1";
 
@@ -29,6 +35,7 @@ export type DependenciasServidorDemo = Readonly<{
   lecturaColeccion?: PuertoLecturaColeccionSolicitudesEvento;
   catalogoEstablecimientos?: ControladorCatalogoEstablecimientos;
   fichaEstablecimiento?: ControladorFichaEstablecimiento;
+  registroEstablecimiento?: ControladorRegistroEstablecimientoDemo;
   conEstablecimientos?: boolean;
 }>;
 
@@ -49,12 +56,16 @@ export class ServidorDemoSolicitudesHttp {
       : undefined;
     const catalogo = dependencias.catalogoEstablecimientos;
     const ficha = dependencias.fichaEstablecimiento;
+    const registroEstablecimiento = dependencias.registroEstablecimiento;
     const conEstablecimientos = Boolean(dependencias.conEstablecimientos);
 
     const documentacion = crearDocumentacionDemo(
       Boolean(puertoLectura),
       Boolean(dependencias.lecturaColeccion),
       conEstablecimientos,
+      Boolean(registroEstablecimiento),
+      registroEstablecimiento?.conListado,
+      registroEstablecimiento?.conEdicion,
     );
 
     this.servidor = createServer((req, res) => {
@@ -65,7 +76,11 @@ export class ServidorDemoSolicitudesHttp {
         manejarPeticion(req: IncomingMessage, res: ServerResponse): Promise<void>;
       };
 
-      if (catalogo && esDestinoCatalogoDemo(url)) {
+      if (registroEstablecimiento && (esDestinoRegistroEstablecimiento(url)
+        || (registroEstablecimiento.conListado
+          && (esDestinoFichaBorrador(url) || (req.method === "GET" && esDestinoListadoBorradores(url)))))) {
+        controladorActivo = registroEstablecimiento;
+      } else if (catalogo && esDestinoCatalogoDemo(url)) {
         controladorActivo = catalogo;
       } else if (ficha && esDestinoFichaDemo(url)) {
         controladorActivo = ficha;
