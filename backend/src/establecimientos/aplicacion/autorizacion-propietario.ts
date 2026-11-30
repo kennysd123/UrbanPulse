@@ -4,6 +4,21 @@ import type {
   PuertoIdentidad,
 } from "../../usuarios/aplicacion/puerto-identidad.js";
 
+export type AccesoPropietarioDenegado = { estado: "sin-credencial" | "prohibida" | "fallo-tecnico" };
+
+export function autorizarPropietario(
+  identidad: PuertoIdentidad,
+  credencial: string | undefined,
+  permiso: (usuarioId: string) => boolean,
+): { estado: "permitida"; usuarioId: string } | AccesoPropietarioDenegado {
+  const resultado = identidad.resolverPrincipal(credencial);
+  if (resultado.estado === "credencial-invalida") return { estado: "sin-credencial" };
+  if (resultado.estado === "fallo-tecnico") return { estado: "fallo-tecnico" };
+  const { usuarioId, roles } = resultado.principal;
+  if (!roles.includes("propietario") || !permiso(usuarioId)) return { estado: "prohibida" };
+  return { estado: "permitida", usuarioId };
+}
+
 export type OperacionPrivada = "leer" | "escribir";
 
 export interface ProyeccionAutorizada {

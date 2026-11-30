@@ -4,6 +4,7 @@ import { DatabaseSync } from "node:sqlite";
 import { test, type TestContext } from "node:test";
 import { componerRegistroPrivadoDemo } from "../../../src/app-demo-establecimientos.js";
 import { ConsultarBorradoresPropietarioDemo } from "../../../src/establecimientos/aplicacion/consultar-borradores-propietario-demo.js";
+import { EditarBorradorPropietarioDemo } from "../../../src/establecimientos/aplicacion/editar-borrador-propietario-demo.js";
 import { RegistrarEstablecimientoDemo, type BorradorRegistrado } from "../../../src/establecimientos/aplicacion/registrar-establecimiento-demo.js";
 import { DDL_ESTABLECIMIENTOS } from "../../../src/establecimientos/infraestructura/esquema-establecimientos-sql.js";
 import { RepositorioCatalogoEstablecimientosSql } from "../../../src/establecimientos/infraestructura/repositorio-catalogo-establecimientos-sql.js";
@@ -46,6 +47,7 @@ async function preparar(t: TestContext, modo: "normal" | "denegado" | "publico" 
         leerBorradoresPropios() { assert.fail("Lectura de listado denegada"); },
         leerBorradorPropio() { assert.fail("Lectura individual denegada"); },
       }, () => false),
+      new EditarBorradorPropietarioDemo(identidad, repo, () => false),
     );
   }
 
@@ -77,6 +79,16 @@ async function preparar(t: TestContext, modo: "normal" | "denegado" | "publico" 
       headers: { ...headers, ...(credencial ? { Authorization: "Bearer " + credencial } : {}) },
     });
   }
+  function patch(
+    consulta: string, credencial: string | undefined, body: string,
+    headers: Record<string, string> = {},
+  ) {
+    return fetch(ruta + consulta, {
+      method: "PATCH", body,
+      headers: { "Content-Type": "application/json", ...headers, ...(credencial ? { Authorization: "Bearer " + credencial } : {}) },
+    });
+  }
+
   function sembrar(id: string, estado: string, titular?: string) {
     db.prepare(`
       INSERT INTO demo_establecimientos
@@ -90,7 +102,7 @@ async function preparar(t: TestContext, modo: "normal" | "denegado" | "publico" 
       `).run(id, titular);
     }
   }
-  return { db, demo, emitir, get, sembrar, ruta, url };
+  return { db, demo, emitir, get, patch, sembrar, ruta, url };
 }
 
 async function pagina(respuesta: Response) {
@@ -254,10 +266,14 @@ test("L06: OpenAPI comparte GET y POST y la variante pública omite ambos", asyn
   assert.deepEqual(Object.keys(ruta.get.responses), ["200", "400", "401", "403", "405", "503"]);
   assert.deepEqual(ruta.get.parameters.map((p) => p.name), ["limite", "desplazamiento"]);
   const ficha = doc.paths[RUTA_FICHA_BORRADOR];
-  assert.deepEqual(Object.keys(ficha), ["get"]);
+  assert.deepEqual(Object.keys(ficha).sort(), ["get", "patch"]);
+  assert.deepEqual(ficha.patch.security, [{ bearerPropietarioDemo: [] }]);
+  assert.deepEqual(Object.keys(ficha.patch.responses), ["200", "400", "401", "403", "404", "405", "413", "415", "503"]);
+  assert.deepEqual(ficha.patch.responses["405"].headers.Allow.schema.enum, ["GET, PATCH"]);
+  assert.deepEqual(ficha.patch.parameters, ficha.get.parameters);
   assert.deepEqual(ficha.get.security, [{ bearerPropietarioDemo: [] }]);
   assert.deepEqual(Object.keys(ficha.get.responses), ["200", "400", "401", "403", "404", "405", "503"]);
-  assert.deepEqual(ficha.get.responses["405"].headers.Allow.schema.enum, ["GET"]);
+  assert.deepEqual(ficha.get.responses["405"].headers.Allow.schema.enum, ["GET, PATCH"]);
   assert.deepEqual(ficha.get.parameters.map((parametro) => parametro.name), ["establecimientoId"]);
   const publico = await preparar(t, "publico");
   publico.sembrar("establecimiento-visible", "publicado");
@@ -266,6 +282,7 @@ test("L06: OpenAPI comparte GET y POST y la variante pública omite ambos", asyn
   assert.equal(docPublico.paths[RUTA_FICHA_BORRADOR], undefined);
   assert.equal((await publico.get()).status, 404);
   assert.equal((await publico.get(undefined, "/establecimiento-visible")).status, 404);
+  assert.equal((await publico.patch("/establecimiento-visible", undefined, "{}")).status, 404);
   const catalogo = await pagina(await fetch(publico.url + rutaPublica));
   assert.deepEqual(catalogo.establecimientos.map((e) => e.establecimientoId), ["establecimiento-visible"]);
 });
@@ -346,7 +363,7 @@ test("F03: ficha privada rechaza identificadores, transporte y métodos fuera de
   for (const method of ["POST", "HEAD"]) {
     const respuesta = await fetch(f.ruta + "/a", { method });
     assert.equal(respuesta.status, 405);
-    assert.equal(respuesta.headers.get("allow"), "GET");
+    assert.equal(respuesta.headers.get("allow"), "GET, PATCH");
     assert.equal(respuesta.headers.get("cache-control"), "no-store");
     if (method === "HEAD") assert.equal(await respuesta.text(), "");
   }
@@ -365,4 +382,114 @@ test("F04: la ficha responde 503 saneado si falla identidad o SQLite", async (t)
   const identidad = await f.get(credencial, "/%2F");
   assert.equal(identidad.status, 503);
   assert.deepEqual(await identidad.json(), esperado);
+});
+
+test("E01: PATCH conserva campos omitidos, combina ubicación y elimina opcionales", async (t) => {
+  const f = await preparar(t);
+  const { credencial } = f.emitir();
+  const destino = "/borrador-a";
+  f.sembrar(destino.slice(1), "borrador", titularA);
+  f.db.exec("UPDATE demo_establecimientos SET descripcion_publica='Anterior', referencia_ubicacion='Esquina', latitud=-13, longitud=-74");
+  const evidencia = f.db.prepare("SELECT * FROM demo_establecimientos_titularidad").get();
+  const primero = await f.patch(destino, credencial, JSON.stringify({
+    nombrePublico: " Cancha remodelada ", ubicacion: { distrito: "quinua", coordenadas: { latitud: 0, longitud: -75 } },
+  }));
+  assert.equal(primero.status, 200);
+  assert.equal(primero.headers.get("cache-control"), "no-store");
+  assert.deepEqual(await primero.json(), {
+    establecimientoId: "borrador-a", categoria: "cancha", estadoPublicacion: "borrador",
+    nombrePublico: "Cancha remodelada", descripcionPublica: "Anterior",
+    ubicacion: { distrito: "quinua", direccionCivil: "Av. Prueba", referencia: "Esquina", coordenadas: { latitud: 0, longitud: -75 } },
+  });
+  const segundo = await f.patch(destino, credencial, JSON.stringify({
+    descripcionPublica: null, ubicacion: { referencia: null, coordenadas: null, direccionCivil: " Vía Norte " },
+  }));
+  assert.equal(segundo.status, 200);
+  const esperado = {
+    establecimientoId: "borrador-a", categoria: "cancha", estadoPublicacion: "borrador",
+    nombrePublico: "Cancha remodelada", ubicacion: { distrito: "quinua", direccionCivil: "Vía Norte" },
+  };
+  assert.deepEqual(await segundo.json(), esperado);
+  assert.deepEqual(await (await f.get(credencial, destino)).json(), esperado);
+  assert.deepEqual((await pagina(await f.get(credencial))).establecimientos, [esperado]);
+  assert.deepEqual(f.db.prepare("SELECT * FROM demo_establecimientos_titularidad").get(), evidencia);
+  assert.deepEqual((await pagina(await fetch(f.url + rutaPublica))).establecimientos, []);
+});
+
+test("E02: aplica precedencia y 404 neutral antes de leer el contenido de PATCH", async (t) => {
+  const f = await preparar(t);
+  f.sembrar("propio", "borrador", titularA);
+  f.sembrar("ajeno", "borrador", titularB);
+  f.sembrar("publicado", "publicado", titularA);
+  f.sembrar("retirado", "retirado", titularA);
+  f.sembrar("legado", "borrador");
+  const a = f.emitir(titularA).credencial;
+  const b = f.emitir(titularB).credencial;
+  const sinCredencial = await f.patch("/%2F", undefined, "{");
+  assert.equal(sinCredencial.status, 401);
+  assert.equal(sinCredencial.headers.get("www-authenticate"), "Bearer");
+  assert.equal((await f.patch("/%2F", "invalida", "{")).status, 401);
+  const cliente = f.demo?.emitir("cliente");
+  assert.ok(cliente?.estado === "emitida");
+  assert.equal((await f.patch("/%2F", cliente.credencial, "{")).status, 403);
+  const denegado = await preparar(t, "denegado");
+  assert.equal((await denegado.patch("/%2F", denegado.emitir().credencial, "{")).status, 403);
+  assert.equal((await f.patch("/%2F", a, "{")).status, 400);
+  assert.equal((await f.patch("/propio?limite=1", a, "{")).status, 400);
+  const ausente = await f.get(a, "/ausente");
+  const neutral = await ausente.text();
+  assert.equal(ausente.status, 404);
+  for (const [token, id] of [[a, "ajeno"], [b, "propio"], [a, "ausente"], [a, "publicado"], [a, "retirado"], [a, "legado"]]) {
+    const r = await f.patch("/" + id, token, "{", { "Content-Type": "text/plain", "x-owner-id": titularB });
+    assert.equal(r.status, 404);
+    for (const nombre of ["cache-control", "content-type", "content-length", "www-authenticate", "allow"]) {
+      assert.equal(r.headers.get(nombre), ausente.headers.get(nombre));
+    }
+    assert.equal(await r.text(), neutral);
+  }
+});
+
+test("E03: PATCH rechaza contenido protegido, vacío o inválido sin tocar el borrador", async (t) => {
+  const f = await preparar(t);
+  f.sembrar("borrador-a", "borrador", titularA);
+  const { credencial } = f.emitir();
+  const destino = "/borrador-a";
+  const antes = f.db.prepare("SELECT * FROM demo_establecimientos").get();
+  const invalidos = [
+    {}, [], null, { ubicacion: {} }, { ubicacion: null }, { nombrePublico: " " }, { nombrePublico: null },
+    { descripcionPublica: 5 }, { ubicacion: { distrito: "invalido" } }, { ubicacion: { direccionCivil: null } },
+    { ubicacion: { referencia: [] } }, { ubicacion: { coordenadas: { latitud: 0 } } },
+    { ubicacion: { coordenadas: { latitud: 91, longitud: 0 } } }, { ubicacion: { evidencia: "ajena" } },
+    ...["establecimientoId", "categoria", "titularId", "roles", "estadoPublicacion", "recursos", "tarifas",
+      "condicionesPago", "evidencia"].map((campo) => ({ nombrePublico: "No debe persistir", [campo]: "valor" })),
+  ];
+  for (const cuerpo of ["", "{", ...invalidos.map((entrada) => JSON.stringify(entrada))]) {
+    const r = await f.patch(destino, credencial, cuerpo);
+    assert.equal(r.status, 400);
+    assert.equal(r.headers.get("cache-control"), "no-store");
+    await r.arrayBuffer();
+  }
+  assert.equal((await f.patch(destino, credencial, "{}", { "x-owner-id": titularB })).status, 400);
+  assert.equal((await f.patch(destino, credencial, "{}", { "Content-Type": "text/plain" })).status, 415);
+  assert.equal((await f.patch(destino, credencial, " ".repeat(65_537))).status, 413);
+  assert.deepEqual(f.db.prepare("SELECT * FROM demo_establecimientos").get(), antes);
+});
+
+test("E04: un fallo de COMMIT devuelve 503 y revierte toda la edición", async (t) => {
+  const f = await preparar(t);
+  f.sembrar("borrador-a", "borrador", titularA);
+  const { credencial } = f.emitir();
+  const antes = f.db.prepare("SELECT * FROM demo_establecimientos").get();
+  f.db.exec(`
+    CREATE TABLE padre_edicion (id TEXT PRIMARY KEY);
+    CREATE TABLE hijo_edicion (id TEXT REFERENCES padre_edicion(id) DEFERRABLE INITIALLY DEFERRED);
+    CREATE TRIGGER falla_edicion AFTER UPDATE ON demo_establecimientos
+    BEGIN INSERT INTO hijo_edicion VALUES ('sin-padre'); END;
+  `);
+  const resultado = await f.patch("/borrador-a", credencial, '{"nombrePublico":"No persiste","ubicacion":{"distrito":"quinua"}}');
+  assert.equal(resultado.status, 503);
+  assert.deepEqual(await resultado.json(), { error: "servicio_no_disponible", mensaje: "La edición no está disponible." });
+  assert.deepEqual(f.db.prepare("SELECT * FROM demo_establecimientos").get(), antes);
+  assert.equal(f.db.prepare("SELECT count(*) AS n FROM hijo_edicion").get()?.n, 0);
+  assert.equal(f.db.isTransaction, false);
 });

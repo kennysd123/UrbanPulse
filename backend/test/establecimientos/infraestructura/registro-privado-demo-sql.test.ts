@@ -4,6 +4,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { test, type TestContext } from "node:test";
+import { EditarBorradorPropietarioDemo } from "../../../src/establecimientos/aplicacion/editar-borrador-propietario-demo.js";
+import { ServicioIdentidadDemo } from "../../../src/usuarios/aplicacion/servicio-identidad-demo.js";
 import type { BorradorRegistrado } from "../../../src/establecimientos/aplicacion/registrar-establecimiento-demo.js";
 import { DDL_ESTABLECIMIENTOS } from "../../../src/establecimientos/infraestructura/esquema-establecimientos-sql.js";
 import {
@@ -141,4 +143,33 @@ test("H01/R09: un rollback fallido cierra la conexión después del borrador pre
   assert.throws(() => repositorio.buscarPropio(dato.establecimientoId, "propietario-fixture"));
   assert.deepEqual(contar(), [0, 0]);
   assert.equal(observador.isOpen, true);
+});
+
+test("E04: revalida elegibilidad, titularidad y estado si cambian después de autorizar el borrador", async (t) => {
+  const { observador, usuarios, repositorio } = preparar(t);
+  const titular = "propietario-fixture";
+  assert.equal(repositorio.registrarBorrador(dato, titular, 123), "registrado");
+  const operador = Symbol("credencial sintética para edición");
+  const identidad = new ServicioIdentidadDemo(usuarios, operador);
+  const credencial = identidad.emitir(operador, titular);
+  assert.ok(credencial.estado === "emitida");
+  const editor = new EditarBorradorPropietarioDemo(identidad, repositorio, () => true);
+  const casos = [
+    ["UPDATE demo_establecimientos_titularidad SET titular_id='cliente-fixture'",
+      "UPDATE demo_establecimientos_titularidad SET titular_id='propietario-fixture'", "no-encontrada"],
+    ["UPDATE demo_establecimientos SET estado_publicacion='publicado'",
+      "UPDATE demo_establecimientos SET estado_publicacion='borrador'", "no-encontrada"],
+    ["DELETE FROM demo_usuarios_roles WHERE usuario_id='propietario-fixture'",
+      "INSERT INTO demo_usuarios_roles VALUES ('propietario-fixture', 'propietario')", "prohibida"],
+  ];
+  for (const [alterar, restaurar, estado] of casos) {
+    const resultado = await editor.editar(credencial.credencial, () => dato.establecimientoId, async () => {
+      // El cuerpo se solicita después del control preliminar, sin mantener abierta la transacción.
+      observador.exec(alterar);
+      return { estado: "recibida", contenido: { nombrePublico: "Edición obsoleta" } };
+    });
+    assert.deepEqual(resultado, { estado });
+    assert.equal(observador.prepare("SELECT nombre_publico FROM demo_establecimientos").get()?.nombre_publico, dato.nombrePublico);
+    observador.exec(restaurar);
+  }
 });

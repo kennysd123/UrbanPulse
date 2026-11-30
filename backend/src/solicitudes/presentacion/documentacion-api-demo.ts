@@ -11,7 +11,7 @@ const html = `<!doctype html>
 <link rel="stylesheet" href="/docs/swagger-ui.css"></head>
 <body><div id="swagger-ui"></div><script src="/docs/swagger-ui-bundle.js"></script>
 <script src="/docs/swagger-initializer.js"></script></body></html>`;
-function crearInicializador(conRegistro: boolean): string {
+function crearInicializador(conRegistro: boolean, conEdicion: boolean): string {
   const privacidad = conRegistro ? `
     persistAuthorization: false,
     plugins: [function ocultarSolicitudPrivada() {
@@ -32,7 +32,7 @@ function crearInicializador(conRegistro: boolean): string {
   return `window.onload = function () {
   window.ui = SwaggerUIBundle({
     url: "/openapi.json", dom_id: "#swagger-ui", deepLinking: true,
-    validatorUrl: null, supportedSubmitMethods: ["get", "post"],
+    validatorUrl: null, supportedSubmitMethods: ${JSON.stringify(conEdicion ? ["get", "post", "patch"] : ["get", "post"])},
     ${privacidad}
     presets: [SwaggerUIBundle.presets.apis], layout: "BaseLayout"
   });
@@ -45,6 +45,7 @@ export function crearDocumentacionDemo(
   conEstablecimientos = false,
   conRegistroEstablecimiento = false,
   conListadoBorradores = false,
+  conEdicionBorrador = false,
 ) {
   // Lista cerrada: ningún segmento de la petición llega al sistema de archivos.
   const recursos = new Map<string, { tipo: string; contenido: Buffer }>();
@@ -56,10 +57,10 @@ export function crearDocumentacionDemo(
     "/openapi.json",
     "application/json; charset=utf-8",
     JSON.stringify(crearOpenApiDemo(
-      conLectura, conColeccion, conEstablecimientos, conRegistroEstablecimiento, conListadoBorradores,
+      conLectura, conColeccion, conEstablecimientos, conRegistroEstablecimiento, conListadoBorradores, conEdicionBorrador,
     )),
   );
-  agregar("/docs/swagger-initializer.js", "text/javascript; charset=utf-8", crearInicializador(conRegistroEstablecimiento));
+  agregar("/docs/swagger-initializer.js", "text/javascript; charset=utf-8", crearInicializador(conRegistroEstablecimiento, conEdicionBorrador));
   for (const [nombre, tipo] of [
     ["swagger-ui.css", "text/css"],
     ["swagger-ui-bundle.js", "text/javascript"],

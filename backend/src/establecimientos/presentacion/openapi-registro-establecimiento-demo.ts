@@ -1,6 +1,7 @@
 import { CATEGORIAS_VALIDAS, DISTRITOS_DEMO_VALIDOS } from "../dominio/establecimiento.js";
 import {
-  ERRORES_FICHA_BORRADOR, ERRORES_LISTADO_BORRADORES, ERRORES_REGISTRO_ESTABLECIMIENTO, LIMITE_REGISTRO_ESTABLECIMIENTO,
+  ERRORES_EDICION_BORRADOR, ERRORES_FICHA_BORRADOR, ERRORES_LISTADO_BORRADORES,
+  ERRORES_REGISTRO_ESTABLECIMIENTO, LIMITE_REGISTRO_ESTABLECIMIENTO, METODOS_FICHA_CON_EDICION,
 } from "./controlador-registro-establecimiento-demo.js";
 
 import { PAGINACION_BORRADORES } from "../aplicacion/consultar-borradores-propietario-demo.js";
@@ -182,18 +183,20 @@ export function operacionListadoBorradoresDemo() {
   };
 }
 
-export function operacionFichaBorradorDemo() {
+const parametroEstablecimientoId = {
+  name: "establecimientoId", in: "path", required: true,
+  schema: { type: "string", minLength: 1, maxLength: 64, pattern: "^[a-zA-Z0-9_-]{1,64}$" },
+  example: ejemploBorrador.establecimientoId,
+};
+
+export function operacionFichaBorradorDemo(conEdicion = false) {
   return {
     operationId: "consultarBorradorPropietarioDemo",
     tags: ["Establecimientos del propietario"],
     summary: "Consultar un borrador propio por identificador",
     description: "Requiere permiso de consulta. La ficha solo admite el identificador de ruta y no admite cuerpo.",
     security: [{ bearerPropietarioDemo: [] }],
-    parameters: [{
-      name: "establecimientoId", in: "path", required: true,
-      schema: { type: "string", minLength: 1, maxLength: 64, pattern: "^[a-zA-Z0-9_-]{1,64}$" },
-      example: ejemploBorrador.establecimientoId,
-    }],
+    parameters: [parametroEstablecimientoId],
     responses: {
       "200": {
         description: "Borrador propio encontrado",
@@ -205,7 +208,61 @@ export function operacionFichaBorradorDemo() {
           },
         },
       },
-      ...respuestasError(ERRORES_FICHA_BORRADOR, "GET"),
+      ...respuestasError(
+        conEdicion ? { ...ERRORES_FICHA_BORRADOR, "metodo-no-permitido": METODOS_FICHA_CON_EDICION } : ERRORES_FICHA_BORRADOR,
+        conEdicion ? "GET, PATCH" : "GET",
+      ),
+    },
+  };
+}
+
+export const esquemaEdicionBorradorDemo = {
+  CambiosBorradorEstablecimiento: {
+    type: "object", additionalProperties: false, minProperties: 1,
+    properties: {
+      nombrePublico: datos.nombrePublico,
+      descripcionPublica: { ...datos.descripcionPublica, nullable: true },
+      ubicacion: {
+        type: "object", additionalProperties: false, minProperties: 1,
+        properties: {
+          ...datos.ubicacion.properties,
+          referencia: { ...datos.ubicacion.properties.referencia, nullable: true },
+          coordenadas: { ...datos.ubicacion.properties.coordenadas, nullable: true },
+        },
+      },
+    },
+  },
+};
+
+export function operacionEdicionBorradorDemo() {
+  return {
+    operationId: "editarBorradorPropietarioDemo",
+    tags: ["Establecimientos del propietario"],
+    summary: "Editar un borrador propio",
+    description: `Requiere permiso de edición. Los campos omitidos se conservan. null elimina descripción, referencia o el par de coordenadas. Límite del cuerpo: ${LIMITE_REGISTRO_ESTABLECIMIENTO} bytes.`,
+    security: [{ bearerPropietarioDemo: [] }],
+    parameters: [parametroEstablecimientoId],
+    requestBody: {
+      required: true,
+      content: {
+        "application/json": {
+          schema: { $ref: "#/components/schemas/CambiosBorradorEstablecimiento" },
+          example: { nombrePublico: "Cancha Norte renovada", ubicacion: { referencia: null } },
+        },
+      },
+    },
+    responses: {
+      "200": {
+        description: "Borrador confirmado tras la edición",
+        headers: { "Cache-Control": noStore },
+        content: {
+          "application/json": {
+            schema: { $ref: "#/components/schemas/BorradorEstablecimientoRegistrado" },
+            example: { ...ejemploBorrador, nombrePublico: "Cancha Norte renovada" },
+          },
+        },
+      },
+      ...respuestasError(ERRORES_EDICION_BORRADOR, "GET, PATCH"),
     },
   };
 }

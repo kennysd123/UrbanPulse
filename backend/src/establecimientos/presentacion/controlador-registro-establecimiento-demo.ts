@@ -1,4 +1,5 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
+import type { EditarBorradorPropietarioDemo } from "../aplicacion/editar-borrador-propietario-demo.js";
 import type {
   EntradaRegistro, RegistrarEstablecimientoDemo,
 } from "../aplicacion/registrar-establecimiento-demo.js";
@@ -39,6 +40,18 @@ export const ERRORES_FICHA_BORRADOR = {
   "metodo-no-permitido": [405, "metodo_no_permitido", "Utilice GET."],
 } as const;
 
+export const METODOS_FICHA_CON_EDICION = [405, "metodo_no_permitido", "Utilice GET o PATCH."] as const;
+
+export const ERRORES_EDICION_BORRADOR = {
+  ...ERRORES_FICHA_BORRADOR,
+  prohibida: [403, "operacion_denegada", "El principal no tiene permiso de edición."],
+  "entrada-invalida": [400, "entrada_invalida", "Los datos de la edición no cumplen el contrato."],
+  "tipo-no-admitido": ERRORES_REGISTRO_ESTABLECIMIENTO["tipo-no-admitido"],
+  "demasiado-grande": ERRORES_REGISTRO_ESTABLECIMIENTO["demasiado-grande"],
+  "fallo-tecnico": [503, "servicio_no_disponible", "La edición no está disponible."],
+  "metodo-no-permitido": METODOS_FICHA_CON_EDICION,
+} as const;
+
 const cabecerasIdentidad = [
   "x-usuario-id", "x-user-id", "x-propietario-id", "x-owner-id", "x-titular-id",
   "x-rol", "x-role", "x-roles", "x-privilegios",
@@ -62,10 +75,10 @@ function cuerpoDeclarado(req: IncomingMessage): boolean {
   return req.headers["transfer-encoding"] !== undefined || Number(req.headers["content-length"] ?? 0) > 0;
 }
 
-function leerIdentificadorFicha(req: IncomingMessage): string | undefined {
+function leerIdentificadorFicha(req: IncomingMessage, soloLectura = true): string | undefined {
   const destino = req.url ?? "";
   if (!destino.startsWith(PREFIJO_FICHA_BORRADOR) || /[?#]/.test(destino)
-    || cuerpoDeclarado(req) || cabecerasIdentidad.some((nombre) => nombre in req.headersDistinct)) {
+    || (soloLectura && (cuerpoDeclarado(req) || cabecerasIdentidad.some((nombre) => nombre in req.headersDistinct)))) {
     return undefined;
   }
 
@@ -148,10 +161,15 @@ export class ControladorRegistroEstablecimientoDemo {
   constructor(
     private readonly registro: RegistrarEstablecimientoDemo,
     private readonly consulta?: ConsultarBorradoresPropietarioDemo,
+    private readonly edicion?: EditarBorradorPropietarioDemo,
   ) {}
 
   get conListado(): boolean {
     return this.consulta !== undefined;
+  }
+
+  get conEdicion(): boolean {
+    return this.conListado && this.edicion !== undefined;
   }
 
   async manejarPeticion(req: IncomingMessage, res: ServerResponse): Promise<void> {
@@ -159,9 +177,22 @@ export class ControladorRegistroEstablecimientoDemo {
     const credencial = valores?.length === 1 ? /^Bearer ([^\s]+)$/i.exec(valores[0])?.[1] : undefined;
 
     if (this.consulta && esDestinoFichaBorrador(req.url ?? "")) {
+      if (req.method === "PATCH" && this.edicion) {
+        const resultado = await this.edicion.editar(
+          credencial, () => leerIdentificadorFicha(req, false), () => leerEntrada(req),
+        );
+        if (resultado.estado === "editado") {
+          responder(req, res, 200, resultado.borrador);
+        } else {
+          const [estado, error, mensaje] = ERRORES_EDICION_BORRADOR[resultado.estado];
+          responder(req, res, estado, { error, mensaje });
+        }
+        return;
+      }
       if (req.method !== "GET") {
-        const [estado, error, mensaje] = ERRORES_FICHA_BORRADOR["metodo-no-permitido"];
-        responder(req, res, estado, { error, mensaje }, "GET");
+        const [estado, error, mensaje] = this.conEdicion
+          ? METODOS_FICHA_CON_EDICION : ERRORES_FICHA_BORRADOR["metodo-no-permitido"];
+        responder(req, res, estado, { error, mensaje }, this.conEdicion ? "GET, PATCH" : "GET");
         return;
       }
       const resultado = this.consulta.consultarFicha(credencial, () => leerIdentificadorFicha(req));

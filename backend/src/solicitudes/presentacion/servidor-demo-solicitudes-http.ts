@@ -65,6 +65,7 @@ export class ServidorDemoSolicitudesHttp {
       conEstablecimientos,
       Boolean(registroEstablecimiento),
       registroEstablecimiento?.conListado,
+      registroEstablecimiento?.conEdicion,
     );
 
     this.servidor = createServer((req, res) => {

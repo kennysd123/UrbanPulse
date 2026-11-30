@@ -1,8 +1,8 @@
 import { RUTA_SOLICITUDES_EVENTO } from "./controlador-solicitud-evento.js";
 import { RUTA_FICHA_BORRADOR, RUTA_REGISTRO_ESTABLECIMIENTO } from "../../establecimientos/presentacion/controlador-registro-establecimiento-demo.js";
 import {
-  esquemasListadoBorradoresDemo, esquemasRegistroEstablecimientoDemo,
-  operacionFichaBorradorDemo, operacionListadoBorradoresDemo, operacionRegistroEstablecimientoDemo,
+  esquemaEdicionBorradorDemo, esquemasListadoBorradoresDemo, esquemasRegistroEstablecimientoDemo,
+  operacionEdicionBorradorDemo, operacionFichaBorradorDemo, operacionListadoBorradoresDemo, operacionRegistroEstablecimientoDemo,
 } from "../../establecimientos/presentacion/openapi-registro-establecimiento-demo.js";
 
 const ref = (nombre: string) => ({ $ref: `#/components/schemas/${nombre}` });
@@ -103,6 +103,7 @@ export function crearOpenApiDemo(
   conEstablecimientos = false,
   conRegistroEstablecimiento = false,
   conListadoBorradores = false,
+  conEdicionBorrador = false,
 ) {
   const paths: Record<string, unknown> = {
     [RUTA_SOLICITUDES_EVENTO]: {
@@ -240,7 +241,12 @@ export function crearOpenApiDemo(
       post: operacionRegistroEstablecimientoDemo(conListadoBorradores),
       ...(conListadoBorradores ? { get: operacionListadoBorradoresDemo() } : {}),
     };
-    if (conListadoBorradores) paths[RUTA_FICHA_BORRADOR] = { get: operacionFichaBorradorDemo() };
+    if (conListadoBorradores) {
+      paths[RUTA_FICHA_BORRADOR] = {
+        get: operacionFichaBorradorDemo(conEdicionBorrador),
+        ...(conEdicionBorrador ? { patch: operacionEdicionBorradorDemo() } : {}),
+      };
+    }
   }
 
   return {
@@ -260,6 +266,7 @@ export function crearOpenApiDemo(
       schemas: {
         ...(conRegistroEstablecimiento ? esquemasRegistroEstablecimientoDemo : {}),
         ...(conRegistroEstablecimiento && conListadoBorradores ? esquemasListadoBorradoresDemo : {}),
+        ...(conRegistroEstablecimiento && conListadoBorradores && conEdicionBorrador ? esquemaEdicionBorradorDemo : {}),
         ...(conColeccion ? esquemasColeccion() : {}),
         ...(conEstablecimientos ? esquemasEstablecimientos() : {}),
         FechaCivil: {

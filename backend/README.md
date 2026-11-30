@@ -89,6 +89,13 @@ en Swagger, copie el identificador de la colección y ejecute con la misma autor
 La ficha devuelve `200` con la proyección del alta. Otro propietario recibe `404`,
 igual que al consultar un identificador fuera de su colección de borradores.
 
+Para editar un borrador propio, use `PATCH /api/v1/propietario/establecimientos/{establecimientoId}`
+con `application/json`. Por ejemplo, `{"nombrePublico":"Cancha Norte","ubicacion":{"referencia":null}}`
+cambia el nombre y elimina la referencia. Los campos omitidos se conservan. Puede
+eliminar descripción, referencia o el par de coordenadas con `null`. Una actualización
+de coordenadas debe incluir latitud y longitud. La respuesta `200` devuelve la ficha
+confirmada, que puede volver a consultar con GET.
+
 La consola privada y el navegador local mantienen la credencial fuera de archivos,
 registros y capturas. El comando
 `node dist/src/app-demo-establecimientos.js --revocar-credencial <CredencialId>`

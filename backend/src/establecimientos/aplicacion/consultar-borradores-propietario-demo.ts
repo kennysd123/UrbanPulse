@@ -1,4 +1,5 @@
 import type { PuertoIdentidad } from "../../usuarios/aplicacion/puerto-identidad.js";
+import { autorizarPropietario, type AccesoPropietarioDenegado } from "./autorizacion-propietario.js";
 import type { ColeccionEstablecimientosDto } from "../dominio/establecimiento.js";
 import { esIdentificadorEstablecimientoValido } from "./consultar-ficha-establecimiento.js";
 import type { BorradorRegistrado } from "./registrar-establecimiento-demo.js";
@@ -17,11 +18,10 @@ export interface PuertoLecturaBorradoresPropios {
   leerBorradorPropio(establecimientoId: string, titularId: string): BorradorRegistrado | undefined;
 }
 
-type AccesoDenegado = { estado: "sin-credencial" | "prohibida" | "fallo-tecnico" };
 type ResultadoFicha =
   | { estado: "encontrada"; borrador: BorradorRegistrado }
   | { estado: "entrada-invalida" | "no-encontrada" }
-  | AccesoDenegado;
+  | AccesoPropietarioDenegado;
 
 type Resultado = {
   estado: "consultada";
@@ -29,7 +29,7 @@ type Resultado = {
     establecimientos: readonly BorradorRegistrado[];
     navegacion: ColeccionEstablecimientosDto["navegacion"];
   };
-} | { estado: "entrada-invalida" } | AccesoDenegado;
+} | { estado: "entrada-invalida" } | AccesoPropietarioDenegado;
 
 export class ConsultarBorradoresPropietarioDemo {
   constructor(
@@ -84,16 +84,10 @@ export class ConsultarBorradoresPropietarioDemo {
 
   private conPropietario<T>(
     credencial: string | undefined, consultar: (usuarioId: string) => T,
-  ): T | AccesoDenegado {
+  ): T | AccesoPropietarioDenegado {
     try {
-      const identidad = this.identidad.resolverPrincipal(credencial);
-      if (identidad.estado === "credencial-invalida") return { estado: "sin-credencial" };
-      if (identidad.estado === "fallo-tecnico") return { estado: "fallo-tecnico" };
-      const { usuarioId, roles } = identidad.principal;
-      if (!roles.includes("propietario") || !this.permisoConsulta(usuarioId)) {
-        return { estado: "prohibida" };
-      }
-      return consultar(usuarioId);
+      const acceso = autorizarPropietario(this.identidad, credencial, this.permisoConsulta);
+      return acceso.estado === "permitida" ? consultar(acceso.usuarioId) : acceso;
     } catch {
       return { estado: "fallo-tecnico" };
     }

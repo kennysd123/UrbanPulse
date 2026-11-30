@@ -33,19 +33,19 @@ export type ResultadoRegistro =
       | "entrada-invalida" | "tipo-no-admitido" | "demasiado-grande" };
 
 const raiz = ["nombrePublico", "categoria", "descripcionPublica", "ubicacion"];
-const ubicacionPermitida = ["distrito", "direccionCivil", "referencia", "coordenadas"];
+export const ubicacionPermitida = ["distrito", "direccionCivil", "referencia", "coordenadas"];
 
-function objetoConCampos(valor: unknown, campos: readonly string[]): valor is Record<string, unknown> {
+export function objetoConCampos(valor: unknown, campos: readonly string[]): valor is Record<string, unknown> {
   return typeof valor === "object" && valor !== null && !Array.isArray(valor)
     && Object.keys(valor).every((campo) => campos.includes(campo));
 }
 
-function texto(valor: unknown): string | undefined {
+export function texto(valor: unknown): string | undefined {
   if (typeof valor !== "string") return undefined;
   return valor.trim() || undefined;
 }
 
-function coordenadas(valor: unknown): CoordenadasPublicas | undefined {
+export function coordenadas(valor: unknown): CoordenadasPublicas | undefined {
   if (!objetoConCampos(valor, ["latitud", "longitud"])) return undefined;
   const { latitud, longitud } = valor;
   if (typeof latitud !== "number" || !Number.isFinite(latitud) || latitud < -90 || latitud > 90

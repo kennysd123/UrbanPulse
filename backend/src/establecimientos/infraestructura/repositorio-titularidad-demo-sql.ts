@@ -1,5 +1,6 @@
 import type { DatabaseSync } from "node:sqlite";
 import type { PuertoLecturaBorradoresPropios } from "../aplicacion/consultar-borradores-propietario-demo.js";
+import type { CambiosBorrador, PuertoEscrituraEdicionBorrador } from "../aplicacion/editar-borrador-propietario-demo.js";
 import type { PuertoElegibilidadPropietario } from "../../usuarios/aplicacion/puerto-identidad.js";
 import type {
   BorradorRegistrado,
@@ -47,7 +48,7 @@ CREATE TABLE IF NOT EXISTS demo_establecimientos_titularidad (
 
 export class RepositorioTitularidadDemoSql implements
   RepositorioTitularidad, UnidadTrabajoTitularidad, PuertoEscrituraRegistroEstablecimiento,
-  PuertoLecturaBorradoresPropios {
+  PuertoLecturaBorradoresPropios, PuertoEscrituraEdicionBorrador {
   constructor(
     private readonly db: DatabaseSync,
     private readonly vincularElegibilidad: (conexion: DatabaseSync) => PuertoElegibilidadPropietario,
@@ -161,10 +162,48 @@ export class RepositorioTitularidadDemoSql implements
     });
   }
 
+  editarBorrador(establecimientoId: string, titularId: string, cambios: CambiosBorrador):
+    ReturnType<PuertoEscrituraEdicionBorrador["editarBorrador"]> {
+    return this.enTransaccion(() => {
+      if (!this.vincularElegibilidad(this.db).esPropietarioElegible(titularId)) {
+        return { estado: "prohibida" };
+      }
+
+      const { nombrePublico, descripcionPublica, ubicacion } = cambios;
+      const { distrito, direccionCivil, referencia, coordenadas } = ubicacion ?? {};
+      const actualizacion = this.db.prepare(`
+        UPDATE demo_establecimientos
+        SET nombre_publico = COALESCE(?, nombre_publico),
+            descripcion_publica = CASE WHEN ? THEN ? ELSE descripcion_publica END,
+            distrito = COALESCE(?, distrito),
+            direccion_civil = COALESCE(?, direccion_civil),
+            referencia_ubicacion = CASE WHEN ? THEN ? ELSE referencia_ubicacion END,
+            latitud = CASE WHEN ? THEN ? ELSE latitud END,
+            longitud = CASE WHEN ? THEN ? ELSE longitud END
+        WHERE establecimiento_id = ? AND estado_publicacion = 'borrador'
+          AND EXISTS (
+            SELECT 1 FROM demo_establecimientos_titularidad
+            WHERE establecimiento_id = demo_establecimientos.establecimiento_id AND titular_id = ?
+          )
+      `).run(
+        nombrePublico ?? null,
+        Number(descripcionPublica !== undefined), descripcionPublica ?? null,
+        distrito ?? null, direccionCivil ?? null,
+        Number(referencia !== undefined), referencia ?? null,
+        Number(coordenadas !== undefined), coordenadas?.latitud ?? null,
+        Number(coordenadas !== undefined), coordenadas?.longitud ?? null,
+        establecimientoId, titularId,
+      );
+      if (actualizacion.changes === 0) return { estado: "no-encontrada" };
+
+      const borrador = this.leerBorradorPropio(establecimientoId, titularId);
+      if (!borrador) throw new Error("Borrador editado no acreditado");
+      return { estado: "editado", borrador };
+    });
+  }
+
   ejecutar<T extends string>(operacion: (contexto: ContextoTitularidad) => T): T {
-    this.comprobarClavesForaneas();
-    this.db.exec("BEGIN IMMEDIATE");
-    try {
+    return this.enTransaccion(() => {
       const resultado = operacion({
         repositorio: this,
         obtenerElegibilidad: () => this.vincularElegibilidad(this.db),
@@ -172,6 +211,15 @@ export class RepositorioTitularidadDemoSql implements
       if (typeof resultado !== "string") {
         throw new Error("Resultado no síncrono de la unidad de trabajo");
       }
+      return resultado;
+    });
+  }
+
+  private enTransaccion<T>(operacion: () => T): T {
+    this.comprobarClavesForaneas();
+    this.db.exec("BEGIN IMMEDIATE");
+    try {
+      const resultado = operacion();
       this.db.exec("COMMIT");
       return resultado;
     } catch {
