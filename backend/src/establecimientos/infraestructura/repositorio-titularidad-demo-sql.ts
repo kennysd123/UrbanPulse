@@ -1,6 +1,10 @@
 import type { DatabaseSync } from "node:sqlite";
 import type { PuertoElegibilidadPropietario } from "../../usuarios/aplicacion/puerto-identidad.js";
 import type {
+  BorradorRegistrado,
+  PuertoEscrituraRegistroEstablecimiento,
+} from "../aplicacion/registrar-establecimiento-demo.js";
+import type {
   ContextoTitularidad,
   ProyeccionAutorizada,
   RepositorioTitularidad,
@@ -20,7 +24,8 @@ CREATE TABLE IF NOT EXISTS demo_establecimientos_titularidad (
 ) STRICT;
 `;
 
-export class RepositorioTitularidadDemoSql implements RepositorioTitularidad, UnidadTrabajoTitularidad {
+export class RepositorioTitularidadDemoSql implements
+  RepositorioTitularidad, UnidadTrabajoTitularidad, PuertoEscrituraRegistroEstablecimiento {
   constructor(
     private readonly db: DatabaseSync,
     private readonly vincularElegibilidad: (conexion: DatabaseSync) => PuertoElegibilidadPropietario,
@@ -61,6 +66,42 @@ export class RepositorioTitularidadDemoSql implements RepositorioTitularidad, Un
       vinculo.origen, vinculo.autor, vinculo.fecha,
     );
     return resultado.changes === 1;
+  }
+
+  registrarBorrador(
+    borrador: BorradorRegistrado,
+    usuarioId: string,
+    fecha: number,
+  ): "registrado" | "id-duplicado" | "prohibida" {
+    return this.ejecutar(({ obtenerElegibilidad }) => {
+      if (!obtenerElegibilidad().esPropietarioElegible(usuarioId)) return "prohibida";
+      const { establecimientoId, ubicacion } = borrador;
+      const insercion = this.db.prepare(`
+        INSERT INTO demo_establecimientos (
+          establecimiento_id, nombre_publico, categoria, descripcion_publica, distrito,
+          direccion_civil, referencia_ubicacion, latitud, longitud, estado_publicacion
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'borrador')
+        ON CONFLICT(establecimiento_id) DO NOTHING
+      `).run(
+        establecimientoId, borrador.nombrePublico, borrador.categoria,
+        borrador.descripcionPublica ?? null, ubicacion.distrito, ubicacion.direccionCivil,
+        ubicacion.referencia ?? null, ubicacion.coordenadas?.latitud ?? null,
+        ubicacion.coordenadas?.longitud ?? null,
+      );
+      if (insercion.changes !== 1) return "id-duplicado";
+
+      if (!this.insertarVinculoInicial({
+        establecimientoId,
+        titularId: usuarioId,
+        referencia: `registro:${establecimientoId}`,
+        origen: "registro-propietario-demo",
+        autor: usuarioId,
+        fecha,
+      })) {
+        throw new Error("Vínculo inicial no acreditado");
+      }
+      return "registrado";
+    });
   }
 
   ejecutar<T extends string>(operacion: (contexto: ContextoTitularidad) => T): T {

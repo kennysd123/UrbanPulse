@@ -2,6 +2,7 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { crearOpenApiDemo } from "./openapi-demo.js";
+import { RUTA_REGISTRO_ESTABLECIMIENTO } from "../../establecimientos/presentacion/controlador-registro-establecimiento-demo.js";
 
 const require = createRequire(import.meta.url);
 const html = `<!doctype html>
@@ -10,18 +11,37 @@ const html = `<!doctype html>
 <link rel="stylesheet" href="/docs/swagger-ui.css"></head>
 <body><div id="swagger-ui"></div><script src="/docs/swagger-ui-bundle.js"></script>
 <script src="/docs/swagger-initializer.js"></script></body></html>`;
-const inicializador = `window.onload = function () {
+function crearInicializador(conRegistro: boolean): string {
+  const privacidad = conRegistro ? `
+    persistAuthorization: false,
+    plugins: [function ocultarSolicitudPrivada() {
+      function envolver(Original, sistema) {
+        return function (props) {
+          const url = props.request && props.request.get("url");
+          if (url && new URL(url, window.location.origin).pathname === ${JSON.stringify(RUTA_REGISTRO_ESTABLECIMIENTO)}) {
+            return null;
+          }
+          return sistema.React.createElement(Original, props);
+        };
+      }
+      return { wrapComponents: { curl: envolver, RequestSnippets: envolver } };
+    }],
+  ` : "";
+  return `window.onload = function () {
   window.ui = SwaggerUIBundle({
     url: "/openapi.json", dom_id: "#swagger-ui", deepLinking: true,
     validatorUrl: null, supportedSubmitMethods: ["get", "post"],
+    ${privacidad}
     presets: [SwaggerUIBundle.presets.apis], layout: "BaseLayout"
   });
 };`;
+}
 
 export function crearDocumentacionDemo(
   conLectura: boolean,
   conColeccion = false,
   conEstablecimientos = false,
+  conRegistroEstablecimiento = false,
 ) {
   // Lista cerrada: ningún segmento de la petición llega al sistema de archivos.
   const recursos = new Map<string, { tipo: string; contenido: Buffer }>();
@@ -32,9 +52,9 @@ export function crearDocumentacionDemo(
   agregar(
     "/openapi.json",
     "application/json; charset=utf-8",
-    JSON.stringify(crearOpenApiDemo(conLectura, conColeccion, conEstablecimientos)),
+    JSON.stringify(crearOpenApiDemo(conLectura, conColeccion, conEstablecimientos, conRegistroEstablecimiento)),
   );
-  agregar("/docs/swagger-initializer.js", "text/javascript; charset=utf-8", inicializador);
+  agregar("/docs/swagger-initializer.js", "text/javascript; charset=utf-8", crearInicializador(conRegistroEstablecimiento));
   for (const [nombre, tipo] of [
     ["swagger-ui.css", "text/css"],
     ["swagger-ui-bundle.js", "text/javascript"],

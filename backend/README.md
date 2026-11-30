@@ -59,6 +59,31 @@ En Swagger UI (`/docs`), se habilitan los endpoints:
 
 Ambos endpoints rechazan cuerpos declarados (`400 Bad Request`), admiten únicamente `GET` y devuelven `405 Method Not Allowed` con cabecera `Allow: GET` sin cuerpo ante solicitudes `HEAD`. Las tarifas son referenciales en céntimos enteros (PEN) y los horarios comerciales no constituyen disponibilidad de turnos reservables.
 
+## Registro privado de establecimientos en la demo
+
+Use una base sintética externa al checkout y active la variante privada en dos consolas locales.
+
+```powershell
+$env:URBANPULSE_SQLITE_PATH = Join-Path $env:TEMP 'urbanpulse-registro-demo.sqlite'
+$env:URBANPULSE_REGISTRO_PRIVADO = '1'
+node dist/src/app-demo-establecimientos.js
+```
+
+En la segunda consola privada, con las mismas variables y desde `backend`, ejecute
+`node dist/src/app-demo-establecimientos.js --emitir-credencial propietario`. La emisión
+requiere una consola interactiva sin redirección y entrega el valor temporal una sola vez.
+En `http://127.0.0.1:3000/docs`, use **Authorize** e introduzca el valor del bearer. En
+`POST /api/v1/propietario/establecimientos`, seleccione **Try it out** y ejecute el ejemplo
+válido para obtener `201` con el borrador confirmado. El ejemplo de campo protegido
+devuelve `400`. Tras retirar **Authorize**, el mismo POST devuelve `401`. El perfil
+`cliente` emitido por el mismo comando permite comprobar `403`.
+
+La consola privada y el navegador local mantienen la credencial fuera de archivos,
+registros y capturas. El comando
+`node dist/src/app-demo-establecimientos.js --revocar-credencial <CredencialId>`
+usa el identificador mostrado al emitir. Retire **Authorize** y revoque las credenciales al
+concluir. La variante pública conserva sus rutas y la visibilidad de publicados.
+
 ## Verificaciones
 
 ```powershell
