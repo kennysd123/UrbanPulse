@@ -48,4 +48,4 @@ La demo usa el bearer temporal emitido por consola en el backend. El frontend lo
 
 - **Figma.** El archivo se pudo identificar por MCP. Los frames desktop y móvil P01–P05 de la página Interfaces, identificados en `LEEME-CODEX.md`, requieren cotejo de detalle cuando vuelva a estar disponible MCP o se faciliten exportaciones autorizadas. Las láminas locales ya permiten acotar cada recorrido. [Figma](https://www.figma.com/design/7ynlYNaQI2BywfQ1Xyak7K)
 - **P04/P05.** Son propuestas gráficas en el paquete. El alcance y sus decisiones visuales se someten a revisión de este change.
-- **Frontera REST.** El OpenAPI servido en 30207 confirma RF08 y la bandeja privada. Verificar versión y permisos de la instancia seleccionada durante Apply. La colección general de demo carece de filtro de titularidad. [Specs RF08](../../specs/identidad-autorizacion-propietario-rf08/spec.md)
+- **Frontera REST.** El OpenAPI servido en 30207 confirma RF08 y la bandeja privada. Verificar versión y permisos de la instancia seleccionada durante Apply. La colección general de demo carece de filtro de titularidad. [Specs RF08](../../../specs/identidad-autorizacion-propietario-rf08/spec.md)

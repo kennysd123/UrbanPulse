@@ -1,10 +1,10 @@
 # Revisión del change
 
-- **Estado** — R1 implementada y verificada en la demo local.
+- **Estado** — R1 cerrada formalmente tras Apply, Tests, Verify y aceptación técnica con observaciones.
 - **Validación estructural** — `openspec validate integrar-uiux-v1-frontend --strict --no-interactive` pasó el 01/12/2026 en America/Lima.
 - **Aprobación Apply** — El responsable aprobó explícitamente las seis huellas de R1. El 01/12/2026 se cumplió la condición de cierre público sobre e64f953915b8c8041f5e85d3f6d6e0ae29c78bba.
 - **Verify y aceptación técnica** — Conforme con observaciones el 01/12/2026. El responsable aceptó las siete tareas, las verificaciones HTTP, la regresión pública y las evidencias responsive.
-- **Git y cierre** — Staging selectivo autorizado para esta revisión. Commit, Sync, Archive, merge y push pendientes de autorización posterior.
+- **Git y cierre** — Staging y commit técnicos autorizados sobre las 39 rutas del índice aprobado. Sync, Archive y commit documental autorizados el 01/12/2026. La integración requiere autorización separada.
 
 ## Huellas de Propose R1
 
@@ -42,3 +42,9 @@
 5. Se utilizaron fondos CSS en lugar de fotografías pendientes de permisos.
 6. RF08 mantiene su alcance sobre borradores propios.
 7. RF09, calendario privado, publicación, confirmación de reservas y pagos quedan fuera del incremento frontend actual.
+
+## Cierre formal
+
+- Commit técnico: `203d223493850a330113bc6d680ac8bb9e2c3cff`, descendiente directo del frontend público `e64f953915b8c8041f5e85d3f6d6e0ae29c78bba`. Se cotejaron las 39 rutas y la huella SHA-256 autorizada del índice.
+- Se sincronizaron las specs principales de [panel-propietario-web-demo](../../../specs/panel-propietario-web-demo/spec.md) y [presentacion-uiux-v1](../../../specs/presentacion-uiux-v1/spec.md). Se archivó el change con sus siete tareas completas.
+- Las seis huellas de Propose R1 se conservan como evidencia histórica. En el archivo solo se ajustaron enlaces relativos y se agregó este registro. Las siete observaciones y las pruebas acreditadas se conservan.
