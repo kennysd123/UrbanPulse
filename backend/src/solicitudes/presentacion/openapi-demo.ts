@@ -1,4 +1,7 @@
 import { RUTA_SOLICITUDES_EVENTO } from "./controlador-solicitud-evento.js";
+import {
+  esquemasSolicitudesContextuales, rutasSolicitudesContextuales,
+} from "./openapi-solicitudes-contextuales-demo.js";
 import { RUTA_DISPONIBILIDAD_CANCHA } from "../../disponibilidad/presentacion/controlador-disponibilidad-publica-cancha.js";
 import {
   esquemasDisponibilidadCancha, operacionDisponibilidadCancha,
@@ -109,6 +112,7 @@ export function crearOpenApiDemo(
   conListadoBorradores = false,
   conEdicionBorrador = false,
   conDisponibilidadCancha = false,
+  conSolicitudesContextuales = false,
 ) {
   const paths: Record<string, unknown> = {
     [RUTA_SOLICITUDES_EVENTO]: {
@@ -234,6 +238,8 @@ export function crearOpenApiDemo(
     paths["/api/v1/demo/solicitudes-evento"] = { get: operacionColeccion() };
   }
 
+  if (conSolicitudesContextuales) Object.assign(paths, rutasSolicitudesContextuales);
+
   if (conDisponibilidadCancha) {
     paths[RUTA_DISPONIBILIDAD_CANCHA] = { get: operacionDisponibilidadCancha };
   }
@@ -269,8 +275,11 @@ export function crearOpenApiDemo(
     servers: [{ url: "/", description: "Servidor local actual" }],
     paths,
     components: {
-      ...(conRegistroEstablecimiento ? {
-        securitySchemes: { bearerPropietarioDemo: { type: "http", scheme: "bearer" } },
+      ...(conRegistroEstablecimiento || conSolicitudesContextuales ? {
+        securitySchemes: {
+          ...(conRegistroEstablecimiento ? { bearerPropietarioDemo: { type: "http", scheme: "bearer" } } : {}),
+          ...(conSolicitudesContextuales ? { bearerSolicitudesDemo: { type: "http", scheme: "bearer" } } : {}),
+        },
       } : {}),
       schemas: {
         ...(conDisponibilidadCancha ? esquemasDisponibilidadCancha : {}),
@@ -278,6 +287,10 @@ export function crearOpenApiDemo(
         ...(conRegistroEstablecimiento && conListadoBorradores ? esquemasListadoBorradoresDemo : {}),
         ...(conRegistroEstablecimiento && conListadoBorradores && conEdicionBorrador ? esquemaEdicionBorradorDemo : {}),
         ...(conColeccion ? esquemasColeccion() : {}),
+        ...(conSolicitudesContextuales ? {
+          ...esquemasSolicitudesContextuales,
+          NavegacionColeccion: esquemasColeccion().NavegacionColeccion,
+        } : {}),
         ...(conEstablecimientos ? esquemasEstablecimientos() : {}),
         FechaCivil: {
           type: "object",

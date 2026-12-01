@@ -68,10 +68,7 @@ function horaValida(hora: HoraCivil | undefined): boolean {
     enteroEntre(hora.minuto, 0, 59);
 }
 
-export async function registrarSolicitudEvento(
-  entrada: SolicitudInicialEvento,
-  registro: PuertoRegistroSolicitudEvento,
-): Promise<ResultadoRegistroSolicitudEvento> {
+export function validarSolicitudInicialEvento(entrada: SolicitudInicialEvento): readonly MotivoSolicitudInvalida[] {
   const motivos: MotivoSolicitudInvalida[] = [];
   function exigir(campo: CampoSolicitudEvento, valido: boolean): void {
     if (!valido) motivos.push({
@@ -94,6 +91,14 @@ export async function registrarSolicitudEvento(
     if (campo in entrada) exigir(campo, horaValida(entrada[campo]));
   }
   if ("fechaFin" in entrada) exigir("fechaFin", fechaValida(entrada.fechaFin));
+  return motivos;
+}
+
+export async function registrarSolicitudEvento(
+  entrada: SolicitudInicialEvento,
+  registro: PuertoRegistroSolicitudEvento,
+): Promise<ResultadoRegistroSolicitudEvento> {
+  const motivos = validarSolicitudInicialEvento(entrada);
   if (motivos.length > 0) return { estado: "rechazada", motivos };
 
   const solicitud: SolicitudInicialEvento = Object.freeze({

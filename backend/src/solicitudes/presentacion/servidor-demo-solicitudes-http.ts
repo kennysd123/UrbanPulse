@@ -1,5 +1,8 @@
 import { crearDocumentacionDemo } from "./documentacion-api-demo.js";
 import {
+  esDestinoSolicitudesContextuales, type ControladorSolicitudesContextualesDemo,
+} from "./controlador-solicitudes-contextuales-demo.js";
+import {
   esDestinoDisponibilidadCancha,
   type ControladorDisponibilidadPublicaCancha,
 } from "../../disponibilidad/presentacion/controlador-disponibilidad-publica-cancha.js";
@@ -42,6 +45,7 @@ export type DependenciasServidorDemo = Readonly<{
   registroEstablecimiento?: ControladorRegistroEstablecimientoDemo;
   conEstablecimientos?: boolean;
   disponibilidadCancha?: ControladorDisponibilidadPublicaCancha;
+  solicitudesContextuales?: ControladorSolicitudesContextualesDemo;
 }>;
 
 // Ciclo de vida y despacho unificados para demostración local.
@@ -64,6 +68,7 @@ export class ServidorDemoSolicitudesHttp {
     const registroEstablecimiento = dependencias.registroEstablecimiento;
     const conEstablecimientos = Boolean(dependencias.conEstablecimientos);
     const disponibilidadCancha = dependencias.disponibilidadCancha;
+    const solicitudesContextuales = dependencias.solicitudesContextuales;
 
     const documentacion = crearDocumentacionDemo(
       Boolean(puertoLectura),
@@ -73,6 +78,7 @@ export class ServidorDemoSolicitudesHttp {
       registroEstablecimiento?.conListado,
       registroEstablecimiento?.conEdicion,
       Boolean(disponibilidadCancha),
+      Boolean(solicitudesContextuales),
     );
 
     this.servidor = createServer((req, res) => {
@@ -83,7 +89,9 @@ export class ServidorDemoSolicitudesHttp {
         manejarPeticion(req: IncomingMessage, res: ServerResponse): Promise<void>;
       };
 
-      if (disponibilidadCancha && esDestinoDisponibilidadCancha(url)) {
+      if (solicitudesContextuales && esDestinoSolicitudesContextuales(url)) {
+        controladorActivo = solicitudesContextuales;
+      } else if (disponibilidadCancha && esDestinoDisponibilidadCancha(url)) {
         controladorActivo = disponibilidadCancha;
       } else if (registroEstablecimiento && (esDestinoRegistroEstablecimiento(url)
         || (registroEstablecimiento.conListado

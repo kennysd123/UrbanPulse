@@ -272,3 +272,29 @@ En [Swagger UI](http://127.0.0.1:3000/docs), abra **Disponibilidad de cancha**, 
 Una consulta correcta devuelve 200 y `Cache-Control: no-store`. Un recurso inexistente, inactivo o no publicado devuelve 404. Fecha, ruta o modalidad inválidas devuelven 400. El contrato en `/openapi.json` incluye también 405, 500 y 503. La demo SQLite puede acreditar impedimentos, y los casos sin evidencia espacial suficiente conservan el dictamen indeterminado. La respuesta declara `garantiaReserva: false` y `retencionCreada: false`.
 
 En desarrollo web use URLs relativas bajo `/api` y configure el proxy de mismo origen hacia `http://127.0.0.1:3000`. Swagger y la API se sirven desde el mismo origen. Si ese puerto ya está en uso, configure otro puerto en el backend y el mismo destino en el proxy.
+
+## Solicitudes contextuales y bandeja del propietario
+
+Desde `backend`, levante esta demo con su propia SQLite externa y un puerto distinto de disponibilidad R2.
+
+```powershell
+node node_modules/typescript/bin/tsc -p tsconfig.json
+$env:URBANPULSE_SQLITE_PATH = Join-Path $env:TEMP ("urbanpulse-panel-" + [guid]::NewGuid() + ".sqlite")
+$env:URBANPULSE_REGISTRO_PRIVADO = '1'
+$env:URBANPULSE_PUERTO = '30204'
+node dist/src/solicitudes/infraestructura/sembrar-solicitudes-contextuales-demo.js $env:URBANPULSE_SQLITE_PATH
+node dist/src/app-demo-establecimientos.js
+```
+
+Las fichas `demo-est-salon-01` y `demo-est-recreo-01` ofrecen `demo-rec-salon-01-a` y `demo-rec-recreo-01-a`, respectivamente. El sembrado deja un vínculo de titularidad registrado por el operador local para esos establecimientos.
+
+En una segunda consola local privada e interactiva, configure la misma ruta SQLite y `URBANPULSE_REGISTRO_PRIVADO=1`. Emita un bearer temporal según el rol.
+
+```powershell
+node dist/src/app-demo-establecimientos.js --emitir-credencial cliente
+node dist/src/app-demo-establecimientos.js --emitir-credencial propietario
+```
+
+El valor se muestra una sola vez. En [Swagger](http://127.0.0.1:30204/docs) use **Authorize** con el esquema **bearerSolicitudesDemo** y la credencial del rol que va a usar. Envíe el ejemplo de POST `/api/v1/demo/solicitudes-evento/contextuales` con un ID nuevo, sustituya la credencial por la del propietario y ejecute GET `/api/v1/propietario/solicitudes-evento`. El alta devuelve 201 y la bandeja devuelve 200 con las solicitudes de los establecimientos del titular. Mantenga las credenciales en memoria y fuera de comandos, capturas, archivos y logs. Al terminar, quite la autorización en Swagger y ejecute `node dist/src/app-demo-establecimientos.js --revocar-credencial <CredencialId>` para cada ID emitido.
+
+El alta usa el recurso publicado seleccionado de la ficha y datos del evento. La modalidad y el cliente se determinan en el backend. El formulario autónomo con `ambiente-demo` conserva sus endpoints. La bandeja incluye solo solicitudes contextuales iniciales. El contrato está en [OpenAPI](http://127.0.0.1:30204/openapi.json). Para desarrollo web, conserve `VITE_API_BASE_URL=/api` y configure el proxy hacia `URBANPULSE_API_ORIGIN=http://127.0.0.1:30204`.

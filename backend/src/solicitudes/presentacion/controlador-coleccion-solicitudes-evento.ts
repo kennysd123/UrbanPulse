@@ -5,6 +5,17 @@ export function esDestinoColeccionDemo(destino: string): boolean {
   return destino.split(/[?#]/, 1)[0] === RUTA_COLECCION_DEMO ||
     /^https?:\/\/[^/?#]+\/api\/v1\/demo\/solicitudes-evento(?:[?#]|$)/i.test(destino);
 }
+export function leerPaginacionSolicitudes(consulta: string): { limite?: number; desplazamiento?: number } | undefined {
+  const entrada: { limite?: number; desplazamiento?: number } = {};
+  for (const parte of consulta ? consulta.split("&") : []) {
+    const coincidencia = /^(limite|desplazamiento)=(0|[1-9][0-9]*)$/.exec(parte);
+    if (!coincidencia) return undefined;
+    const clave = coincidencia[1] as keyof typeof entrada;
+    if (clave in entrada) return undefined;
+    entrada[clave] = Number(coincidencia[2]);
+  }
+  return entrada;
+}
 export class ControladorColeccionSolicitudesEvento {
   constructor(private readonly lectura: PuertoLecturaColeccionSolicitudesEvento) {}
   async manejarPeticion(req: IncomingMessage, res: ServerResponse): Promise<void> {
@@ -24,16 +35,9 @@ export class ControladorColeccionSolicitudesEvento {
       if (req.method !== "GET") {
         responder(405, { error: "metodo_no_permitido", mensaje: "La consulta de colección solo admite GET." }); return;
       }
-      const entrada: { limite?: number; desplazamiento?: number } = {};
-      const vistos = new Set<string>();
       const consulta = destino.includes("?") ? destino.slice(destino.indexOf("?") + 1) : "";
-      let invalido = false;
-      for (const parte of consulta ? consulta.split("&") : []) {
-        const match = /^(limite|desplazamiento)=(0|[1-9][0-9]*)$/.exec(parte);
-        if (!match || vistos.has(match[1])) { invalido = true; break; }
-        vistos.add(match[1]); entrada[match[1] as keyof typeof entrada] = Number(match[2]);
-      }
-      const resultado = invalido ? { estado: "parametros-invalidos" as const } : await consultarColeccionSolicitudesEvento(entrada, this.lectura);
+      const entrada = leerPaginacionSolicitudes(consulta);
+      const resultado = entrada ? await consultarColeccionSolicitudesEvento(entrada, this.lectura) : { estado: "parametros-invalidos" as const };
       if (resultado.estado === "parametros-invalidos") responder(400, { error: "parametros_invalidos", mensaje: "Solo se admiten limite entre 1 y 50 y desplazamiento entre 0 y 10000, sin repeticiones." });
       else if (resultado.estado === "lectura-no-acreditada") responder(503, { error: "lectura_no_acreditada", mensaje: "No se pudo completar la lectura de la colección en el almacenamiento local." });
       else responder(200, resultado);

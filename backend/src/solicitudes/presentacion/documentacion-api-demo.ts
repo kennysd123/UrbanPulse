@@ -2,6 +2,7 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { crearOpenApiDemo } from "./openapi-demo.js";
+import { RUTA_ALTA_CONTEXTUAL, RUTA_BANDEJA_PROPIETARIO } from "./controlador-solicitudes-contextuales-demo.js";
 import { RUTA_REGISTRO_ESTABLECIMIENTO } from "../../establecimientos/presentacion/controlador-registro-establecimiento-demo.js";
 
 const require = createRequire(import.meta.url);
@@ -11,8 +12,9 @@ const html = `<!doctype html>
 <link rel="stylesheet" href="/docs/swagger-ui.css"></head>
 <body><div id="swagger-ui"></div><script src="/docs/swagger-ui-bundle.js"></script>
 <script src="/docs/swagger-initializer.js"></script></body></html>`;
-function crearInicializador(conRegistro: boolean, conEdicion: boolean): string {
-  const privacidad = conRegistro ? `
+function crearInicializador(conRegistro: boolean, conEdicion: boolean, conContextuales: boolean): string {
+  const contextualesPrivadas = conContextuales ? [RUTA_ALTA_CONTEXTUAL, RUTA_BANDEJA_PROPIETARIO] : [];
+  const privacidad = conRegistro || conContextuales ? `
     persistAuthorization: false,
     plugins: [function ocultarSolicitudPrivada() {
       function envolver(Original, sistema) {
@@ -20,7 +22,8 @@ function crearInicializador(conRegistro: boolean, conEdicion: boolean): string {
           const url = props.request && props.request.get("url");
           const rutaPrivada = ${JSON.stringify(RUTA_REGISTRO_ESTABLECIMIENTO)};
           const ruta = url && new URL(url, window.location.origin).pathname;
-          if (ruta && (ruta === rutaPrivada || ruta.startsWith(rutaPrivada + "/"))) {
+          const rutasContextuales = ${JSON.stringify(contextualesPrivadas)};
+          if (ruta && (ruta === rutaPrivada || ruta.startsWith(rutaPrivada + "/") || rutasContextuales.includes(ruta))) {
             return null;
           }
           return sistema.React.createElement(Original, props);
@@ -47,6 +50,7 @@ export function crearDocumentacionDemo(
   conListadoBorradores = false,
   conEdicionBorrador = false,
   conDisponibilidadCancha = false,
+  conSolicitudesContextuales = false,
 ) {
   // Lista cerrada: ningún segmento de la petición llega al sistema de archivos.
   const recursos = new Map<string, { tipo: string; contenido: Buffer }>();
@@ -59,10 +63,10 @@ export function crearDocumentacionDemo(
     "application/json; charset=utf-8",
     JSON.stringify(crearOpenApiDemo(
       conLectura, conColeccion, conEstablecimientos, conRegistroEstablecimiento, conListadoBorradores, conEdicionBorrador,
-      conDisponibilidadCancha,
+      conDisponibilidadCancha, conSolicitudesContextuales,
     )),
   );
-  agregar("/docs/swagger-initializer.js", "text/javascript; charset=utf-8", crearInicializador(conRegistroEstablecimiento, conEdicionBorrador));
+  agregar("/docs/swagger-initializer.js", "text/javascript; charset=utf-8", crearInicializador(conRegistroEstablecimiento, conEdicionBorrador, conSolicitudesContextuales));
   for (const [nombre, tipo] of [
     ["swagger-ui.css", "text/css"],
     ["swagger-ui-bundle.js", "text/javascript"],

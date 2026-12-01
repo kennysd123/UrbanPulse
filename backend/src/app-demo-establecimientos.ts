@@ -2,6 +2,12 @@ import { DatabaseSync } from "node:sqlite";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { validarRutaSqlite } from "./app-demo.js";
+import { AutorizacionPropietario } from "./establecimientos/aplicacion/autorizacion-propietario.js";
+import { SolicitudesContextualesDemo } from "./solicitudes/aplicacion/solicitudes-contextuales-demo.js";
+import {
+  DDL_SOLICITUDES_CONTEXTUALES_DEMO, RepositorioSolicitudesContextualesDemoSql,
+} from "./solicitudes/infraestructura/repositorio-solicitudes-contextuales-demo-sql.js";
+import { ControladorSolicitudesContextualesDemo } from "./solicitudes/presentacion/controlador-solicitudes-contextuales-demo.js";
 import { ControladorDisponibilidadPublicaCancha } from "./disponibilidad/presentacion/controlador-disponibilidad-publica-cancha.js";
 import { RepositorioDisponibilidadPublicaCanchaSql } from "./disponibilidad/infraestructura/repositorio-disponibilidad-publica-cancha-sql.js";
 import { DDL_BLOQUES_CONFIGURADOS_CANCHA } from "./disponibilidad/infraestructura/repositorio-bloques-configurados-cancha-sql.js";
@@ -61,8 +67,25 @@ export function componerRegistroPrivadoDemo(db: DatabaseSync) {
   const registro = new RegistrarEstablecimientoDemo(identidad, repo, () => true);
   const consulta = new ConsultarBorradoresPropietarioDemo(identidad, repo, () => true);
   const edicion = new EditarBorradorPropietarioDemo(identidad, repo, () => true);
+  const asignacionSintetica = new AutorizacionPropietario(
+    identidad, repo, repo, { autoridad: operador, autor: "operador-local-sembrado-contextual" }, () => false,
+  );
   return {
     controlador: new ControladorRegistroEstablecimientoDemo(registro, consulta, edicion),
+    solicitudesContextuales: () => {
+      db.exec(DDL_SOLICITUDES_CONTEXTUALES_DEMO);
+      const trabajo = new RepositorioSolicitudesContextualesDemoSql(db, conexion => {
+        repoUsuarios.verificarParticipacion(conexion);
+        return identidad;
+      });
+      return new ControladorSolicitudesContextualesDemo(new SolicitudesContextualesDemo(trabajo));
+    },
+    asignarTitularSintetico: (establecimientoId: string) => asignacionSintetica.asignarInicial(
+      operador, establecimientoId, cuentas.propietario, {
+        establecimientoId, titularId: cuentas.propietario,
+        referencia: "sembrado-unidades-evento-demo", origen: "operador-local",
+      },
+    ),
     emitir: (rol: keyof typeof cuentas) => identidad.emitir(operador, cuentas[rol]),
     revocar: (credencialId: string) => identidad.revocar(operador, credencialId),
   };
@@ -93,6 +116,9 @@ async function iniciar(): Promise<void> {
       repoFicha,
     );
 
+    const perfilPrivado = process.env["URBANPULSE_REGISTRO_PRIVADO"] === "1"
+      ? componerRegistroPrivadoDemo(db)
+      : undefined;
     const servidor = new ServidorDemoSolicitudesHttp({
       registro: repoSolicitudes,
       lecturaIndividual: repoSolicitudes,
@@ -103,9 +129,8 @@ async function iniciar(): Promise<void> {
       disponibilidadCancha: new ControladorDisponibilidadPublicaCancha(
         new RepositorioDisponibilidadPublicaCanchaSql(db),
       ),
-      registroEstablecimiento: process.env["URBANPULSE_REGISTRO_PRIVADO"] === "1"
-        ? componerRegistroPrivadoDemo(db).controlador
-        : undefined,
+      registroEstablecimiento: perfilPrivado?.controlador,
+      solicitudesContextuales: perfilPrivado?.solicitudesContextuales(),
     });
 
     const info = await servidor.iniciar(Number(process.env["URBANPULSE_PUERTO"]) || 3000);
