@@ -2,7 +2,7 @@
 
 ## Context
 
-El OpenAPI de `app-demo-establecimientos` se publica en `/openapi.json`. Se cotejaron el generador TypeScript, su salida compilada y el OpenAPI 3.0.3 exportado por HTTP por el agente de backend para el SHA común. [Generador OpenAPI](../../../backend/src/solicitudes/presentacion/openapi-demo.ts) · [Backend demo](../../../backend/README.md)
+El OpenAPI de `app-demo-establecimientos` se publica en `/openapi.json`. Se cotejaron el generador TypeScript, su salida compilada y el OpenAPI 3.0.3 exportado por HTTP por el agente de backend para el SHA común. [Generador OpenAPI](../../../../backend/src/solicitudes/presentacion/openapi-demo.ts) · [Backend demo](../../../../backend/README.md)
 
 ## Goals / Non-Goals
 
@@ -45,6 +45,6 @@ React, Vite, TypeScript y Tailwind CSS con el plugin oficial de Vite son la sele
 
 ## Risks / Trade-offs
 
-- **Unidad de evento.** Las fichas demo sembradas de salón/recreo carecen de recursos y OpenAPI solo tipa `unidadId` como cadena obligatoria. El ejemplo confirmado por backend usa `unidadId: "ambiente-demo"` y `clienteId: "cliente-demo"` para el recorrido autónomo. El ID de establecimiento y la equivalencia con `recursoId` requieren evidencia contractual antes de usarse como unidad. [Sembrado demo](../../../backend/src/establecimientos/infraestructura/sembrador-datos-sinteticos.ts)
+- **Unidad de evento.** Las fichas demo sembradas de salón/recreo carecen de recursos y OpenAPI solo tipa `unidadId` como cadena obligatoria. El ejemplo confirmado por backend usa `unidadId: "ambiente-demo"` y `clienteId: "cliente-demo"` para el recorrido autónomo. El ID de establecimiento y la equivalencia con `recursoId` requieren evidencia contractual antes de usarse como unidad. [Sembrado demo](../../../../backend/src/establecimientos/infraestructura/sembrador-datos-sinteticos.ts)
 - **Disponibilidad.** La ruta de cancha y sus estados siguen en revisión en el change local `consultar-disponibilidad-publica-cancha-demo`. La consulta estará deshabilitada por defecto. Con contrato aprobado y habilitado, la UI distinguirá configuración acreditada sin bloques, resultado indeterminado y falla técnica. El texto «Compatible según la evidencia» conserva el carácter informativo del dato.
 - **Base de integración.** El agente de backend confirmó en el handoff local el SHA común `a41571a0bae66e9a7396f3cefd096bd260022f33`. El entorno previsto para implementar es la rama `codex/sprint02-frontend-mvp` en un worktree aislado desde ese SHA.
