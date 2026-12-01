@@ -1,0 +1,55 @@
+import type { EventRequest, RequestResponse } from "./contracts";
+
+const apiBase = (import.meta.env.VITE_API_BASE_URL || "/api").replace(/\/+$/, "");
+
+export const catalogPath = "/v1/demo/establecimientos";
+export const requestsPath = "/v1/solicitudes-evento";
+export const availabilityOperation = "/api/v1/demo/canchas/{recursoId}/disponibilidad";
+
+export class ApiError extends Error {
+  constructor(readonly status: number, readonly fields: string[] = []) {
+    super("HTTP " + status);
+  }
+}
+
+async function call<T>(path: string, expectedStatus: number, options: RequestInit): Promise<T> {
+  const response = await fetch(apiBase + path, { ...options, cache: "no-store" });
+  if (response.status !== expectedStatus) {
+    const body = await response.json().catch(() => null);
+    const reasons: unknown[] = Array.isArray(body?.motivos) ? body.motivos : [];
+    const fields = reasons.flatMap((reason) => (
+      reason && typeof reason === "object" && "campo" in reason && typeof reason.campo === "string"
+        ? [reason.campo]
+        : []
+    ));
+    throw new ApiError(response.status, fields);
+  }
+  return await response.json() as T;
+}
+
+export function read<T>(path: string, signal?: AbortSignal) {
+  const timeout = AbortSignal.timeout(12000);
+  return call<T>(path, 200, { signal: signal ? AbortSignal.any([signal, timeout]) : timeout });
+}
+
+export function createRequest(body: EventRequest) {
+  return call<RequestResponse>(requestsPath, 201, {
+    method: "POST",
+    signal: AbortSignal.timeout(12000),
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+}
+
+export function requestPath(id: string) {
+  return requestsPath + "/" + encodeURIComponent(id);
+}
+
+export function requestRoute(id: string) {
+  return "/solicitudes/" + encodeURIComponent(id);
+}
+
+export function availabilityPath(resourceId: string, date: string) {
+  return "/v1/demo/canchas/" + encodeURIComponent(resourceId) + "/disponibilidad?" +
+    new URLSearchParams({ fecha: date }).toString();
+}
