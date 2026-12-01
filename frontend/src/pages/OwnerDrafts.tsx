@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { ApiError, writeOwnerDraft } from "../api/client";
 import { categories, districts, type Category, type District } from "../api/contracts";
-import { draftApiPath, draftRoute, ownerPath, ownerRoute, type Draft, type DraftChanges, type DraftInput } from "../api/owner";
+import { draftApiPath, draftRoute, ownerPath, ownerRoute, resourcesRoute, type Draft, type DraftChanges, type DraftInput } from "../api/owner";
 import { useRead } from "../api/use-read";
 import { CategoryIcon } from "../components/Places";
 import { EmptyState, Loading } from "../components/States";
@@ -56,6 +56,7 @@ function ExistingDraft({ session, id, edit, notice }: { session: OwnerSession; i
           </dl>
           <div className="owner-actions">
             <OwnerLink className="button primary" to={draftRoute(id) + "/editar"} navigate={session.navigate}>Editar establecimiento</OwnerLink>
+            <OwnerLink className="button secondary" to={resourcesRoute(id)} navigate={session.navigate}>Gestionar recursos</OwnerLink>
           </div>
         </section>
         <section className="panel">
