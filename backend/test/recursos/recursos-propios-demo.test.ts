@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { request } from "node:http";
 import { DatabaseSync } from "node:sqlite";
 import { test, type TestContext } from "node:test";
 import { componerRegistroPrivadoDemo } from "../../src/app-demo-establecimientos.js";
@@ -7,14 +8,21 @@ import { DDL_ESTABLECIMIENTOS } from "../../src/establecimientos/infraestructura
 import { RepositorioTitularidadDemoSql } from "../../src/establecimientos/infraestructura/repositorio-titularidad-demo-sql.js";
 import { RepositorioFichaEstablecimientoSql } from "../../src/establecimientos/infraestructura/repositorio-ficha-establecimiento-sql.js";
 import { ControladorFichaEstablecimiento } from "../../src/establecimientos/presentacion/controlador-ficha-establecimiento.js";
+import { ControladorCatalogoEstablecimientos } from "../../src/establecimientos/presentacion/controlador-catalogo-establecimientos.js";
+import { RepositorioCatalogoEstablecimientosSql } from "../../src/establecimientos/infraestructura/repositorio-catalogo-establecimientos-sql.js";
 import { RepositorioIdentidadDemoSql } from "../../src/usuarios/infraestructura/repositorio-identidad-demo-sql.js";
 import { ServicioIdentidadDemo } from "../../src/usuarios/aplicacion/servicio-identidad-demo.js";
 import { RepositorioRecursosPublicosSql } from "../../src/recursos/infraestructura/repositorio-recursos-publicos-sql.js";
-import { RUTA_RECURSO_PROPIO, RUTA_RECURSOS_PROPIOS } from "../../src/recursos/presentacion/controlador-recursos-propios-demo.js";
+import {
+  RUTA_ACTIVAR_RECURSO_PROPIO, RUTA_DESACTIVAR_RECURSO_PROPIO, RUTA_RECURSO_PROPIO, RUTA_RECURSOS_PROPIOS,
+} from "../../src/recursos/presentacion/controlador-recursos-propios-demo.js";
 import { rutasRecursosPropios, esquemasRecursosPropios } from "../../src/recursos/presentacion/openapi-recursos-propios-demo.js";
 import type { RecursoPrivadoDemo } from "../../src/recursos/dominio/recurso-privado-demo.js";
 import { RepositorioDisponibilidadPublicaCanchaSql } from "../../src/disponibilidad/infraestructura/repositorio-disponibilidad-publica-cancha-sql.js";
 import { ControladorDisponibilidadPublicaCancha } from "../../src/disponibilidad/presentacion/controlador-disponibilidad-publica-cancha.js";
+import { DDL_BLOQUES_CONFIGURADOS_CANCHA } from "../../src/disponibilidad/infraestructura/repositorio-bloques-configurados-cancha-sql.js";
+import { DDL_ACREDITACION_SINTETICA_CANCHA_DEMO } from "../../src/disponibilidad/infraestructura/repositorio-evidencias-sinteticas-cancha-sql.js";
+import { DDL_OCUPACIONES_SINTETICAS_CANCHA_DEMO } from "../../src/disponibilidad/infraestructura/repositorio-ocupaciones-sinteticas-cancha-sql.js";
 import { ServidorDemoSolicitudesHttp } from "../../src/solicitudes/presentacion/servidor-demo-solicitudes-http.js";
 
 const lista = (id: string) => RUTA_RECURSOS_PROPIOS.replace("{establecimientoId}", id);
@@ -63,11 +71,13 @@ function entorno(t: TestContext) {
     establecimientoId: "otro", titularId: "propietario-prueba-2", referencia: "fixture", origen: "operador-local",
   }), "asignada");
   const fichaRepo = new RepositorioFichaEstablecimientoSql(db);
+  const recursosPublicos = new RepositorioRecursosPublicosSql(db);
   async function iniciar(conRecursos = true) {
     const srv = new ServidorDemoSolicitudesHttp({
       registro: { async guardarNueva() { throw new Error("No se debe invocar"); } },
       conEstablecimientos: true,
-      fichaEstablecimiento: new ControladorFichaEstablecimiento(fichaRepo, new RepositorioRecursosPublicosSql(db), fichaRepo),
+      fichaEstablecimiento: new ControladorFichaEstablecimiento(fichaRepo, recursosPublicos, fichaRepo),
+      catalogoEstablecimientos: new ControladorCatalogoEstablecimientos(new RepositorioCatalogoEstablecimientosSql(db, recursosPublicos)),
       registroEstablecimiento: perfil.controlador,
       solicitudesContextuales: perfil.solicitudesContextuales(),
       recursosPropios: conRecursos ? perfil.recursosPropios() : undefined,
@@ -242,10 +252,13 @@ test("OpenAPI condicional, RF08 y correspondencia con respuestas HTTP", async t 
   type Api = { paths: Record<string, unknown>; components: { schemas: Record<string, unknown>; securitySchemes: Record<string, unknown> } };
   const api = await (await llamada(url, "/openapi.json")).json() as Api;
   const anterior = await (await llamada(previo, "/openapi.json")).json() as Api;
-  const { [RUTA_RECURSOS_PROPIOS]: coleccion, [RUTA_RECURSO_PROPIO]: detalle, ...resto } = api.paths;
+  const { [RUTA_RECURSOS_PROPIOS]: coleccion, [RUTA_RECURSO_PROPIO]: detalle,
+    [RUTA_ACTIVAR_RECURSO_PROPIO]: activar, [RUTA_DESACTIVAR_RECURSO_PROPIO]: desactivar, ...resto } = api.paths;
   assert.deepEqual(resto, anterior.paths);
   assert.deepEqual(coleccion, rutasRecursosPropios[RUTA_RECURSOS_PROPIOS]);
   assert.deepEqual(detalle, rutasRecursosPropios[RUTA_RECURSO_PROPIO]);
+  assert.deepEqual(activar, rutasRecursosPropios[RUTA_ACTIVAR_RECURSO_PROPIO]);
+  assert.deepEqual(desactivar, rutasRecursosPropios[RUTA_DESACTIVAR_RECURSO_PROPIO]);
   assert.deepEqual(api.components.schemas.EdicionRecursoPropioDemo, esquemasRecursosPropios.EdicionRecursoPropioDemo);
   assert.ok(api.components.securitySchemes.bearerPropietarioDemo);
   assert.equal((await llamada(url, "/docs")).status, 200);
@@ -266,4 +279,165 @@ test("OpenAPI condicional, RF08 y correspondencia con respuestas HTTP", async t 
     post.requestBody.content["application/json"].example), 201);
   const ejemplo = post.responses["201"].content["application/json"].example.recurso;
   assert.deepEqual(alta, { ...ejemplo, establecimientoId: "cancha", recursoId: alta.recursoId });
+});
+
+test("actividad privada aplica la matriz, preserva la fila y revierte una activación fallida", async t => {
+  const e = entorno(t);
+  const base = await e.iniciar();
+  const titular = e.emitir("propietario").credencial;
+  const detalle = lista("cancha") + "/z-cancha";
+  const snapshot = () => ({ ...e.db.prepare("SELECT * FROM demo_recursos_establecimiento WHERE recurso_id = 'z-cancha'").get() });
+  const original = snapshot();
+  const originalApi = await recurso(await llamada(base, detalle, titular), 200);
+  e.db.exec(`
+    CREATE TABLE actividad_prueba (recurso_id TEXT);
+    CREATE TRIGGER observar_actividad AFTER UPDATE ON demo_recursos_establecimiento
+    BEGIN INSERT INTO actividad_prueba VALUES (NEW.recurso_id); END;
+    CREATE TRIGGER fallar_actividad AFTER UPDATE OF activo ON demo_recursos_establecimiento
+    WHEN NEW.recurso_id = 'z-cancha' BEGIN SELECT RAISE(FAIL, 'fallo de prueba'); END;
+  `);
+  const post = (accion: string) => llamada(base, detalle + "/" + accion, titular, "POST");
+  const contenido = async (accion: string, codigo: number) => {
+    const respuesta = await post(accion);
+    assert.equal(respuesta.status, codigo);
+    assert.equal(respuesta.headers.get("cache-control"), "no-store");
+    return respuesta.json();
+  };
+  assert.deepEqual(await contenido("desactivar", 200), { recurso: originalApi, cambioAplicado: false });
+  assert.equal((await contenido("activar", 503) as { error: string }).error, "servicio_no_disponible");
+  assert.deepEqual(snapshot(), original);
+  assert.equal(e.db.isTransaction, false);
+  assert.deepEqual(e.db.prepare("SELECT * FROM actividad_prueba").all(), []);
+  e.db.exec("DROP TRIGGER fallar_actividad");
+  const activado = { ...originalApi, activo: true };
+  const simultaneas = await Promise.all([contenido("activar", 200), contenido("activar", 200)]);
+  for (const item of simultaneas) {
+    assert.deepEqual((item as { recurso: unknown }).recurso, activado);
+  }
+  assert.deepEqual(simultaneas.map(item => (item as { cambioAplicado: boolean }).cambioAplicado).sort(), [false, true]);
+  assert.deepEqual(await contenido("activar", 200), { recurso: activado, cambioAplicado: false });
+  const bloqueado = await contenido("desactivar", 409) as { error: string; mensaje: string };
+  const contrato = rutasRecursosPropios[RUTA_DESACTIVAR_RECURSO_PROPIO].post;
+  assert.deepEqual(bloqueado, contrato.responses["409"].content["application/json"].examples.compromisos_no_acreditados.value);
+  assert.deepEqual(snapshot(), { ...original, activo: 1 });
+  assert.equal(e.db.prepare("SELECT count(*) AS total FROM actividad_prueba").get()?.total, 1);
+  assert.equal(e.db.prepare("SELECT estado_publicacion FROM demo_establecimientos WHERE establecimiento_id = 'cancha'").get()?.estado_publicacion, "publicado");
+});
+
+test("ambas acciones verifican credencial, titularidad, par, estado, modalidad y contrato HTTP", async t => {
+  const e = entorno(t);
+  const base = await e.iniciar();
+  const titular = e.emitir("propietario").credencial;
+  const cliente = e.emitir("cliente").credencial;
+  const vencida = e.emitirOtro();
+  e.expirar();
+  const otro = e.emitirOtro();
+  const revocada = e.emitir("propietario");
+  assert.equal(e.revocar(revocada.credencialId), "revocada");
+  const detalle = lista("cancha") + "/z-cancha";
+  const antes = e.db.prepare("SELECT recurso_id, activo FROM demo_recursos_establecimiento ORDER BY recurso_id").all();
+  for (const [accion, ruta] of [["activar", RUTA_ACTIVAR_RECURSO_PROPIO], ["desactivar", RUTA_DESACTIVAR_RECURSO_PROPIO]] as const) {
+    const destino = detalle + "/" + accion;
+    const op = rutasRecursosPropios[ruta].post;
+    assert.deepEqual(op.security, [{ bearerPropietarioDemo: [] }]);
+    assert.deepEqual(op.parameters.map(p => p.in), ["path", "path"]);
+    assert.equal(Object.hasOwn(op, "requestBody"), false);
+    for (const cred of [undefined, "invalida", vencida, revocada.credencial]) {
+      const res = await llamada(base, destino, cred, "POST");
+      assert.equal(res.status, 401);
+      assert.equal(res.headers.get("www-authenticate"), "Bearer");
+      assert.equal(res.headers.get("cache-control"), "no-store");
+    }
+    assert.equal((await llamada(base, destino, cliente, "POST")).status, 403);
+    const ajeno = await llamada(base, destino, otro, "POST");
+    assert.equal(ajeno.status, 404);
+    const errorNeutral = await ajeno.json();
+    for (const id of [lista("salon") + "/z-cancha", lista("cancha") + "/inexistente"]) {
+      const res = await llamada(base, id + "/" + accion, titular, "POST");
+      assert.equal(res.status, 404);
+      assert.deepEqual(await res.json(), errorNeutral);
+    }
+    for (const [id, error] of [
+      [lista("retirado") + "/inactivo-retirado", "establecimiento_retirado"],
+      [lista("salon") + "/legacy", "modalidad_incompatible"],
+    ]) {
+      const res = await llamada(base, id + "/" + accion, titular, "POST");
+      assert.equal(res.status, 409);
+      assert.equal((await res.json() as { error: string }).error, error);
+    }
+    assert.equal((await llamada(base, destino + "?limite=1", titular, "POST")).status, 400);
+    const queryVacia = await new Promise<number | undefined>((resolve, reject) => {
+      const peticion = request(base, {
+        path: destino + "?", method: "POST", headers: { Authorization: "Bearer " + titular },
+      }, res => {
+        res.resume();
+        resolve(res.statusCode);
+      });
+      peticion.once("error", reject);
+      peticion.end();
+    });
+    assert.equal(queryVacia, 400);
+    assert.equal((await llamada(base, destino, titular, "POST", {})).status, 400);
+    assert.equal((await llamada(base, lista("cancha") + "/%2F/" + accion, titular, "POST")).status, 400);
+    for (const metodo of ["GET", "PATCH", "HEAD"]) {
+      const res = await llamada(base, destino, titular, metodo);
+      assert.equal(res.status, 405);
+      assert.equal(res.headers.get("allow"), "POST");
+    }
+  }
+  assert.deepEqual(e.db.prepare("SELECT recurso_id, activo FROM demo_recursos_establecimiento ORDER BY recurso_id").all(), antes);
+});
+
+test("actividad conserva asociaciones y aplica los filtros existentes de ficha, catálogo, disponibilidad y alta contextual", async t => {
+  const e = entorno(t);
+  e.db.exec(DDL_BLOQUES_CONFIGURADOS_CANCHA + DDL_ACREDITACION_SINTETICA_CANCHA_DEMO + DDL_OCUPACIONES_SINTETICAS_CANCHA_DEMO);
+  const base = await e.iniciar();
+  const titular = e.emitir("propietario").credencial;
+  const cliente = e.emitir("cliente").credencial;
+  const referencia = { ...tarifa, montoCentimos: 12500 };
+  const alta = async (id: string) => recurso(await llamada(base, lista(id), titular, "POST", {
+    nombre: "Ambiente auxiliar", tarifaReferencial: referencia,
+  }), 201);
+  const publicado = await alta("salon");
+  const borrador = await alta("recreo");
+  const publico = async (id: string) => ((await (await llamada(base, ficha(id))).json()) as {
+    establecimiento: { recursos: RecursoPrivadoDemo[] };
+  }).establecimiento.recursos.map(r => r.recursoId);
+  const catalogo = async () => ((await (await llamada(base, "/api/v1/demo/establecimientos")).json()) as {
+    establecimientos: { establecimientoId: string; tarifaDesde?: unknown }[];
+  }).establecimientos;
+  const evento = {
+    solicitudId: "previa", establecimientoId: "salon", unidadId: "salon-activo",
+    fechaEvento: { anio: 2028, mes: 2, dia: 29 }, cantidadPersonas: 18, serviciosSolicitados: [],
+  };
+  assert.equal((await llamada(base, altaContextual, cliente, "POST", evento)).status, 201);
+  const bandejaAntes = await (await llamada(base, bandeja, titular)).json();
+  assert.deepEqual(await publico("salon"), ["salon-activo"]);
+  assert.equal((await catalogo()).find(item => item.establecimientoId === "salon")?.tarifaDesde, undefined);
+  const nuevoEvento = { ...evento, solicitudId: "posterior", unidadId: publicado.recursoId };
+  assert.equal((await llamada(base, altaContextual, cliente, "POST", nuevoEvento)).status, 404);
+  const disponibilidad = "/api/v1/demo/canchas/z-cancha/disponibilidad?fecha=2028-02-29";
+  assert.equal((await llamada(base, disponibilidad)).status, 404);
+  for (const [est, id] of [["salon", publicado.recursoId], ["recreo", borrador.recursoId], ["cancha", "z-cancha"]]) {
+    const res = await llamada(base, lista(est) + "/" + id + "/activar", titular, "POST");
+    assert.equal(res.status, 200);
+    assert.equal((await res.json() as { cambioAplicado: boolean }).cambioAplicado, true);
+  }
+  assert.equal((await llamada(base, lista("salon") + "/salon-activo/desactivar", titular, "POST")).status, 409);
+  assert.deepEqual(await (await llamada(base, bandeja, titular)).json(), bandejaAntes);
+  assert.equal((await llamada(base, altaContextual, cliente, "POST", nuevoEvento)).status, 201);
+  assert.equal((await llamada(base, ficha("recreo"))).status, 404);
+  assert.ok(!(await catalogo()).some(item => item.establecimientoId === "recreo"));
+  assert.ok((await publico("salon")).includes(publicado.recursoId));
+  assert.deepEqual((await catalogo()).find(item => item.establecimientoId === "salon")?.tarifaDesde, referencia);
+  const respuesta = await llamada(base, disponibilidad);
+  assert.equal(respuesta.status, 200);
+  const informe = await respuesta.json() as { estadoConfiguracion: string; bloques: unknown[]; garantiaReserva: boolean; retencionCreada: boolean };
+  assert.equal(informe.estadoConfiguracion, "no-determinable");
+  assert.deepEqual(informe.bloques, []);
+  assert.equal(informe.garantiaReserva, false);
+  assert.equal(informe.retencionCreada, false);
+  assert.deepEqual(e.db.prepare("PRAGMA foreign_key_check").all(), []);
+  assert.throws(() => e.db.exec("DELETE FROM demo_recursos_establecimiento WHERE recurso_id = 'salon-activo'"), /FOREIGN KEY/);
+  assert.throws(() => e.db.prepare("UPDATE demo_recursos_establecimiento SET establecimiento_id = 'otro' WHERE recurso_id = ?").run(publicado.recursoId), /FOREIGN KEY/);
 });

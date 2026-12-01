@@ -1,5 +1,8 @@
 import { CRITERIOS_TARIFA_VALIDOS } from "../../establecimientos/dominio/establecimiento.js";
-import { ERRORES_RECURSOS_PROPIOS, RUTA_RECURSO_PROPIO, RUTA_RECURSOS_PROPIOS } from "./controlador-recursos-propios-demo.js";
+import {
+  ERRORES_RECURSOS_PROPIOS, RUTA_ACTIVAR_RECURSO_PROPIO, RUTA_DESACTIVAR_RECURSO_PROPIO,
+  RUTA_RECURSO_PROPIO, RUTA_RECURSOS_PROPIOS,
+} from "./controlador-recursos-propios-demo.js";
 
 const ref = (nombre: string) => ({ $ref: `#/components/schemas/${nombre}` });
 const cerrado = (properties: Record<string, unknown>, required: string[]) => ({
@@ -25,6 +28,9 @@ export const esquemasRecursosPropios = {
     ...editables, recursoId: texto, establecimientoId: texto, modalidad: texto, activo: { type: "boolean" },
   }, ["recursoId", "establecimientoId", "nombre", "modalidad", "activo"]),
   RespuestaRecursoPropioDemo: cerrado({ recurso: ref("RecursoPropioDemo") }, ["recurso"]),
+  RespuestaActividadRecursoPropioDemo: cerrado({
+    recurso: ref("RecursoPropioDemo"), cambioAplicado: { type: "boolean" },
+  }, ["recurso", "cambioAplicado"]),
   ListadoRecursosPropiosDemo: cerrado({
     recursos: { type: "array", items: ref("RecursoPropioDemo"), maxItems: 50 },
     navegacion: ref("NavegacionColeccion"),
@@ -49,15 +55,15 @@ const parametroEst = { name: "establecimientoId", in: "path", required: true, sc
 const parametroRecurso = { name: "recursoId", in: "path", required: true, schema: texto, example: contexto.recursoId };
 const base = { tags: ["Recursos del propietario"], security: seguridad };
 
-function errores(detalle: boolean, escritura = false) {
+function errores(detalle: boolean, escritura = false, accion = false) {
   return Object.fromEntries(Object.entries(ERRORES_RECURSOS_PROPIOS)
-    .filter(([estado, [codigo]]) => codigo !== 409 ||
-      (escritura && (detalle || estado === "establecimiento-retirado")))
+    .filter(([estado, [codigo]]) => estado !== "compromisos-no-acreditados" && (codigo !== 409 ||
+      (escritura && (detalle || estado === "establecimiento-retirado"))))
     .map(([, [codigo, error, mensaje]]) => [String(codigo), {
       description: mensaje,
       headers: {
         ...noStore,
-        ...(codigo === 405 ? { Allow: { schema: { type: "string", enum: [detalle ? "GET, PATCH" : "GET, POST"] } } } : {}),
+        ...(codigo === 405 ? { Allow: { schema: { type: "string", enum: [accion ? "POST" : detalle ? "GET, PATCH" : "GET, POST"] } } } : {}),
         ...(codigo === 401 ? { "WWW-Authenticate": { schema: { type: "string", enum: ["Bearer"] } } } : {}),
       },
       content: json(cerrado({ error: texto, mensaje: texto }, ["error", "mensaje"]), { error, mensaje }),
@@ -74,11 +80,53 @@ function respuestaRecurso<T extends typeof editado>(descripcion: string, dato: T
 
 const erroresEdicion = errores(true, true);
 const conflictoEdicion = erroresEdicion["409"];
-const ejemplosConflicto = Object.values(ERRORES_RECURSOS_PROPIOS)
-  .filter(([codigo]) => codigo === 409)
+const conflictos = Object.values(ERRORES_RECURSOS_PROPIOS).filter(([codigo]) => codigo === 409);
+const ejemplosConflicto = conflictos.filter(([, error]) => error !== "compromisos_no_acreditados")
   .map(([, error, mensaje]) => [error, { value: { error, mensaje } }]);
 
+function accionActividad(accion: "activar" | "desactivar") {
+  const activar = accion === "activar";
+  const ayuda = "Requiere titularidad y modalidad compatible en un establecimiento en borrador o publicado. Sin cuerpo ni parámetros query.";
+  const activo = { ...recurso, activo: true };
+  const ejemplos = activar ? {
+    activado: { value: { recurso: activo, cambioAplicado: true } },
+    yaActivo: { value: { recurso: activo, cambioAplicado: false } },
+  } : {
+    yaInactivo: { value: { recurso, cambioAplicado: false } },
+  };
+  return {
+    ...base,
+    operationId: `${accion}RecursoPropioDemo`,
+    summary: activar ? "Activar un recurso propio" : "Solicitar desactivación de un recurso propio",
+    description: activar
+      ? `${ayuda} Solo modifica activo. Una ficha ya publicada aplica sus filtros vigentes. La acción conserva la publicación y no acredita disponibilidad ni reserva.`
+      : `${ayuda} Un recurso activo devuelve 409 por falta de evidencia completa de compromisos. Se conservan vínculos y solicitudes.`,
+    parameters: [parametroEst, parametroRecurso],
+    responses: {
+      ...errores(true, false, true),
+      "200": {
+        description: "Estado del recurso y confirmación de si la acción aplicó un cambio.",
+        headers: noStore,
+        content: { "application/json": { schema: ref("RespuestaActividadRecursoPropioDemo"), examples: ejemplos } },
+      },
+      "409": {
+        description: activar
+          ? "Establecimiento retirado o modalidad incompatible."
+          : "Establecimiento retirado, modalidad incompatible o compromisos no acreditados.",
+        headers: noStore,
+        content: { "application/json": {
+          schema: conflictoEdicion.content["application/json"].schema,
+          examples: Object.fromEntries(activar ? ejemplosConflicto :
+            conflictos.map(([, error, mensaje]) => [error, { value: { error, mensaje } }])),
+        } },
+      },
+    },
+  };
+}
+
 export const rutasRecursosPropios = {
+  [RUTA_ACTIVAR_RECURSO_PROPIO]: { post: accionActividad("activar") },
+  [RUTA_DESACTIVAR_RECURSO_PROPIO]: { post: accionActividad("desactivar") },
   [RUTA_RECURSOS_PROPIOS]: {
     get: {
       ...base, operationId: "listarRecursosPropiosDemo", summary: "Listar recursos propios activos e inactivos",

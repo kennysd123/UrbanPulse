@@ -101,6 +101,18 @@ export class RepositorioRecursosPropiosDemoSql implements UnidadTrabajoRecursosP
           `).run(...datosSql(recurso), recurso.establecimientoId, recurso.recursoId);
           if (cambio.changes !== 1) throw new Error("No se pudo guardar el recurso");
         },
+        activar: (id, recurso) => {
+          const cambio = this.db.prepare(`
+            UPDATE demo_recursos_establecimiento SET activo = 1
+            WHERE establecimiento_id = ? AND recurso_id = ? AND activo = 0
+          `).run(id, recurso);
+          if (cambio.changes !== 1) throw new Error("No se pudo activar el recurso");
+          const fila = this.db.prepare(`
+            SELECT ${CAMPOS} FROM demo_recursos_establecimiento WHERE establecimiento_id = ? AND recurso_id = ?
+          `).get(id, recurso);
+          if (fila?.activo !== 1) throw new Error("No se pudo acreditar la activación del recurso");
+          return proyectar(fila);
+        },
       });
       this.db.exec("COMMIT");
       return resultado;

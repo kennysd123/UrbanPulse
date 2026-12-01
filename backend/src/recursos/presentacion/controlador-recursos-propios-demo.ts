@@ -6,6 +6,8 @@ import { recibirJson } from "../../solicitudes/presentacion/controlador-solicitu
 const BASE = "/api/v1/propietario/establecimientos";
 export const RUTA_RECURSOS_PROPIOS = `${BASE}/{establecimientoId}/recursos`;
 export const RUTA_RECURSO_PROPIO = `${RUTA_RECURSOS_PROPIOS}/{recursoId}`;
+export const RUTA_ACTIVAR_RECURSO_PROPIO = `${RUTA_RECURSO_PROPIO}/activar`;
+export const RUTA_DESACTIVAR_RECURSO_PROPIO = `${RUTA_RECURSO_PROPIO}/desactivar`;
 
 export const ERRORES_RECURSOS_PROPIOS = {
   "entrada-invalida": [400, "entrada_invalida", "La petición no cumple el contrato de recursos."],
@@ -15,6 +17,7 @@ export const ERRORES_RECURSOS_PROPIOS = {
   "metodo-no-permitido": [405, "metodo_no_permitido", "El método no se admite en esta ruta."],
   "establecimiento-retirado": [409, "establecimiento_retirado", "El establecimiento retirado solo admite consulta."],
   "modalidad-incompatible": [409, "modalidad_incompatible", "El recurso tiene una modalidad incompatible con la categoría."],
+  "compromisos-no-acreditados": [409, "compromisos_no_acreditados", "La demo carece de evidencia completa de compromisos para desactivar el recurso."],
   "error-interno": [500, "error_fatal", "Error inesperado al procesar la petición."],
   "fallo-tecnico": [503, "servicio_no_disponible", "No se pudo completar la operación."],
 } as const;
@@ -31,9 +34,10 @@ export class ControladorRecursosPropiosDemo {
     const destino = req.url ?? "";
     const separador = destino.indexOf("?");
     const ruta = separador < 0 ? destino : destino.slice(0, separador);
-    const coincidencia = /^\/api\/v1\/propietario\/establecimientos\/([^/]+)\/recursos(?:\/([^/]+))?$/.exec(ruta);
+    const coincidencia = /^\/api\/v1\/propietario\/establecimientos\/([^/]+)\/recursos(?:\/([^/]+)(?:\/(activar|desactivar))?)?$/.exec(ruta);
     const detalle = coincidencia?.[2] !== undefined;
-    const allow = detalle ? "GET, PATCH" : "GET, POST";
+    const accion = coincidencia?.[3];
+    const allow = accion ? "POST" : detalle ? "GET, PATCH" : "GET, POST";
     const cuerpoDeclarado = req.headers["transfer-encoding"] !== undefined ||
       Number(req.headers["content-length"] ?? 0) > 0;
 
@@ -59,9 +63,11 @@ export class ControladorRecursosPropiosDemo {
     };
 
     if (!coincidencia || destino.includes("#")) return error("entrada-invalida");
-    if (req.method !== "GET" && req.method !== (detalle ? "PATCH" : "POST")) return error("metodo-no-permitido");
+    if (accion ? req.method !== "POST" : req.method !== "GET" && req.method !== (detalle ? "PATCH" : "POST")) {
+      return error("metodo-no-permitido");
+    }
     const listar = req.method === "GET" && !detalle;
-    if ((separador >= 0 && !listar) || (req.method === "GET" && cuerpoDeclarado)) return error("entrada-invalida");
+    if ((separador >= 0 && !listar) || ((accion || req.method === "GET") && cuerpoDeclarado)) return error("entrada-invalida");
     let establecimientoId: string;
     let recursoId: string | undefined;
     try {
@@ -74,7 +80,9 @@ export class ControladorRecursosPropiosDemo {
     try {
       const credencial = /^Bearer ([A-Za-z0-9_-]{43})$/i.exec(req.headers.authorization ?? "")?.[1];
       const resultado = this.casos.ejecutar(credencial, establecimientoId,
-        req.method === "GET"
+        recursoId !== undefined && (accion === "activar" || accion === "desactivar")
+          ? { tipo: accion, recursoId }
+          : req.method === "GET"
           ? recursoId === undefined
             ? { tipo: "listar", pagina: leerPaginacionSolicitudes(separador < 0 ? "" : destino.slice(separador + 1)) }
             : { tipo: "consultar", recursoId }
@@ -90,6 +98,9 @@ export class ControladorRecursosPropiosDemo {
       }
       if (resultado.estado === "consultado" || resultado.estado === "editado") {
         return responder(200, { recurso: resultado.recurso });
+      }
+      if (resultado.estado === "actividad") {
+        return responder(200, { recurso: resultado.recurso, cambioAplicado: resultado.cambioAplicado });
       }
       return error(resultado.estado);
     } catch {

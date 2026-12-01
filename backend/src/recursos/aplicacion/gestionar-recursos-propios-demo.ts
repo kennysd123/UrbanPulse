@@ -18,6 +18,7 @@ export interface ContextoRecursosPropios {
   buscar(establecimientoId: string, recursoId: string): RecursoPrivadoDemo | undefined;
   insertar(recurso: RecursoPrivadoDemo): void;
   editar(recurso: RecursoPrivadoDemo): void;
+  activar(establecimientoId: string, recursoId: string): RecursoPrivadoDemo;
 }
 
 export interface UnidadTrabajoRecursosPropios {
@@ -27,7 +28,8 @@ export interface UnidadTrabajoRecursosPropios {
 type Operacion = { tipo: "listar"; pagina?: EntradaConsultaColeccionSolicitudesEvento }
   | { tipo: "registrar"; cuerpo: unknown }
   | { tipo: "consultar"; recursoId: string }
-  | { tipo: "editar"; recursoId: string; cuerpo: unknown };
+  | { tipo: "editar"; recursoId: string; cuerpo: unknown }
+  | { tipo: "activar" | "desactivar"; recursoId: string };
 
 function identificadorValido(valor: string): boolean {
   return valor !== "" && valor === valor.trim() && valor !== "." && valor !== ".." && !/[\u0000-\u001f\u007f/\\]/.test(valor);
@@ -37,7 +39,7 @@ export class GestionarRecursosPropiosDemo {
   constructor(private readonly trabajo: UnidadTrabajoRecursosPropios, private readonly generarId: () => string) {}
 
   ejecutar(credencial: string | undefined, establecimientoId: string, operacion: Operacion) {
-    const escritura = operacion.tipo === "registrar" || operacion.tipo === "editar";
+    const escritura = operacion.tipo !== "listar" && operacion.tipo !== "consultar";
     try {
       return this.trabajo.ejecutar(escritura, ctx => {
         const acceso = ctx.identidad.resolverPrincipal(credencial);
@@ -61,11 +63,20 @@ export class GestionarRecursosPropiosDemo {
         const actual = "recursoId" in operacion ? ctx.buscar(establecimientoId, operacion.recursoId) : undefined;
         if ("recursoId" in operacion && !actual) return { estado: "no-encontrado" } as const;
         if (operacion.tipo === "consultar" && actual) return { estado: "consultado", recurso: actual } as const;
-        if (!("cuerpo" in operacion)) return { estado: "entrada-invalida" } as const;
         if (establecimiento.estado === "retirado") return { estado: "establecimiento-retirado" } as const;
 
         const modalidad = MODALIDAD_POR_CATEGORIA[establecimiento.categoria];
         if (actual && actual.modalidad !== modalidad) return { estado: "modalidad-incompatible" } as const;
+        if (actual && operacion.tipo === "activar") {
+          if (actual.activo) return { estado: "actividad", recurso: actual, cambioAplicado: false } as const;
+          const recurso = ctx.activar(establecimientoId, actual.recursoId);
+          return { estado: "actividad", recurso, cambioAplicado: true } as const;
+        }
+        if (actual && operacion.tipo === "desactivar") {
+          if (actual.activo) return { estado: "compromisos-no-acreditados" } as const;
+          return { estado: "actividad", recurso: actual, cambioAplicado: false } as const;
+        }
+        if (!("cuerpo" in operacion)) return { estado: "entrada-invalida" } as const;
         const cambios = leerCambiosRecurso(operacion.cuerpo, operacion.tipo === "registrar");
         if (!cambios) return { estado: "entrada-invalida" } as const;
         if (actual) {
