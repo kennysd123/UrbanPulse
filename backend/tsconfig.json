@@ -54,6 +54,8 @@
     "src/establecimientos/presentacion/controlador-catalogo-establecimientos.ts",
     "src/establecimientos/presentacion/controlador-ficha-establecimiento.ts",
     "src/app-demo-establecimientos.ts",
+    "src/sembrar-entorno-funcional-demo.ts",
+    "test/integracion/entorno-funcional-demo.test.ts",
     "test/establecimientos/aplicacion/consultar-catalogo-establecimientos.test.ts",
     "test/establecimientos/aplicacion/consultar-ficha-establecimiento.test.ts",
     "test/establecimientos/infraestructura/repositorios-establecimientos-sql.test.ts",

@@ -396,3 +396,40 @@ Emita una credencial temporal de propietario desde una consola privada e interac
 | `2028-03-03` | Indeterminada por revisiones múltiples. |
 
 La lectura propia incluye fichas en borrador, publicadas o retiradas y canchas activas o inactivas. Un par ajeno o cruzado devuelve `404`, una modalidad incompatible devuelve `409` y una lectura fallida devuelve `503`. Una revisión registrada describe configuración y la consulta pública aplica su propia acreditación. El calendario consulta cada fecha de inicio pertinente para mostrar arrastres de otros días.
+
+## Demo funcional integrada
+
+Desde la raíz, con Node 24.22.3 y npm 11.19.1:
+
+```powershell
+npm --prefix backend ci
+npm --prefix frontend ci
+node backend/node_modules/typescript/bin/tsc -p backend/tsconfig.json
+$env:URBANPULSE_SQLITE_PATH = Join-Path $env:TEMP ("urbanpulse-expansion-" + [guid]::NewGuid() + ".sqlite")
+node backend/dist/src/sembrar-entorno-funcional-demo.js $env:URBANPULSE_SQLITE_PATH 2026-12-10
+$env:URBANPULSE_REGISTRO_PRIVADO = '1'
+$env:URBANPULSE_AGENDA_CANCHA_R3 = '1'
+$env:URBANPULSE_RF09D_PILOTO = '1'
+$env:URBANPULSE_PUERTO = '30218'
+node backend/dist/src/app-demo-establecimientos.js
+```
+
+La fecha base civil se puede cambiar al sembrar. Si la siembra falla, use una ruta nueva para el siguiente intento. La CLI rechaza rutas existentes. Para repetir una demostración tras cambiar la revisión de B, prepare una SQLite nueva.
+
+En otra consola desde la raíz:
+
+```powershell
+$env:VITE_API_BASE_URL = '/api'
+$env:URBANPULSE_API_ORIGIN = 'http://127.0.0.1:30218'
+npm --prefix frontend run build
+npm --prefix frontend run preview -- --port 5180
+```
+
+- [Portal](http://127.0.0.1:5180/) y [catálogo](http://127.0.0.1:5180/establecimientos).
+- [Agenda A](http://127.0.0.1:5180/establecimientos/demo-est-cancha-integracion-a/recursos/demo-rec-cancha-integracion-a?fecha=2026-12-10). Los cinco estados se observan el 10 de diciembre. El bloque de las 23:00 termina el 11 de diciembre a la 01:00. El 11 hay revisión acreditada vacía y el 12 la configuración es indeterminada.
+- [Agenda B](http://127.0.0.1:5180/establecimientos/demo-est-cancha-01/recursos/demo-rec-cancha-01-a?fecha=2026-12-10) y [calendario privado de B](http://127.0.0.1:5180/propietario/calendario?establecimiento=demo-est-cancha-01&recurso=demo-rec-cancha-01-a&fecha=2026-12-10). B parte de `r1`. La guarda de compromisos del piloto tiene vigencia de siete días desde la siembra. La evidencia espacial de B queda indeterminada después de la escritura.
+- [Swagger](http://127.0.0.1:30218/docs), [OpenAPI directo](http://127.0.0.1:30218/openapi.json) y [OpenAPI por el proxy](http://127.0.0.1:5180/api/openapi.json).
+
+En una consola privada e interactiva configure la misma `URBANPULSE_SQLITE_PATH` y `URBANPULSE_REGISTRO_PRIVADO=1`. Emita con `node backend/dist/src/app-demo-establecimientos.js --emitir-credencial propietario`. El propietario de la consola puede consultar B, el borrador `demo-est-borrador-01` y el salón. Quite la sesión del navegador y revoque mediante `node backend/dist/src/app-demo-establecimientos.js --revocar-credencial <id>`. Para el alta contextual emita con el rol `cliente` y revoque del mismo modo. Mantenga el bearer en memoria.
+
+RF09-D y el alta contextual se prueban contra Swagger o por HTTP directo. El calendario web P12 es de lectura. Para el recorrido RF09-D use una SQLite de verificación separada y el [ejemplo OpenAPI](http://127.0.0.1:30218/openapi.json) de la operación `registrarRevisionBloquesCanchaDemo`. Relea RF09-C y R3 tras el 201 y vuelva a enviar la revisión anterior para observar 409 `revision_desactualizada`.

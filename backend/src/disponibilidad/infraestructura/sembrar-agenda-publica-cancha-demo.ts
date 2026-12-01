@@ -15,7 +15,7 @@ const recurso = "demo-rec-cancha-01-a";
 const vecino = "demo-rec-cancha-01-b";
 const corte = "corte-demo-publica";
 
-function evidenciaEspacial(fecha: FechaCivil): ComplementoEspacialAgenda {
+function evidenciaEspacial(fecha: FechaCivil, recurso: string, vecino: string): ComplementoEspacialAgenda {
   const procedencia = {
     naturaleza: "sintetica", conjuntoId: "conjunto-demo", visionId: "vision-demo", fuenteId: "espacial-r3", revision: "re1",
   } as const;
@@ -86,7 +86,8 @@ export function fechasAgendaDemo(base: string) {
   return { fecha, anterior: desplazar(-1), conBloques: base, sinBloques: desplazar(1), sinRevision: desplazar(2) };
 }
 
-export function sembrarEvidenciaAgendaDemo(db: DatabaseSync, base: string) {
+export function sembrarEvidenciaAgendaDemo(db: DatabaseSync, base: string, integ?: { recursoId: string; vecinoId: string }) {
+  const cancha = integ?.recursoId ?? recurso;
   const { fecha, anterior, conBloques, sinBloques, sinRevision } = fechasAgendaDemo(base);
   const efecto = (nombre: string, clase: EfectoSemillaCancha["clase"], inicio: number, fin: number, desde = base): EfectoSemillaCancha => ({
     id: `efecto-${nombre}-r3`, registro: `registro-${nombre}-r3`, hecho: `hecho-${nombre}-r3`,
@@ -95,7 +96,7 @@ export function sembrarEvidenciaAgendaDemo(db: DatabaseSync, base: string) {
   const reserva = efecto("reserva-sintetica", "compromiso-confirmado", 540, 600);
   const bloqueo = efecto("bloqueo-sintetico", "restriccion-operativa", 600, 690);
   sembrarCorteDisponibilidadSintetica(db, {
-    conBloques, sinBloques, sinRevision, vigenteHasta: sinRevision, fuenteEspacial: true,
+    conBloques, sinBloques, sinRevision, vigenteHasta: sinRevision, fuenteEspacial: true, agregarRecursoAlCorte: integ?.recursoId,
     bloques: [
       ["interno-arrastre-r3", 0, base, 30],
       ["interno-manana-r3", 420, base, 540],
@@ -109,21 +110,21 @@ export function sembrarEvidenciaAgendaDemo(db: DatabaseSync, base: string) {
   });
   db.exec("BEGIN IMMEDIATE");
   try {
-    db.exec(DDL_AGENDA_CANCHA_R3);
+    if (!integ) db.exec(DDL_AGENDA_CANCHA_R3);
     db.prepare("INSERT INTO demo_agenda_espacial_sintetica_r3 VALUES (?, ?, 'r1', ?, ?)")
-      .run(recurso, base, corte, JSON.stringify(evidenciaEspacial(fecha)));
+      .run(cancha, base, corte, JSON.stringify(evidenciaEspacial(fecha, cancha, integ?.vecinoId ?? vecino)));
     const guardar = db.prepare(`
       INSERT INTO demo_agenda_atribucion_sintetica_r3 VALUES (?, ?, 'r1', ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `);
     for (const [e, tipo] of [[reserva, "reserva-confirmada-sintetica"], [bloqueo, "bloqueo-operativo-sintetico"]] as const) {
-      guardar.run(recurso, base, corte, e.hecho, e.id, `testigo-${tipo}-r3`, tipo, e.desde, e.inicio, e.hasta, e.fin);
+      guardar.run(cancha, base, corte, e.hecho, e.id, `testigo-${tipo}-r3`, tipo, e.desde, e.inicio, e.hasta, e.fin);
     }
     db.exec("COMMIT");
   } catch (error) {
     db.exec("ROLLBACK");
     throw error;
   }
-  return { recurso, conBloques, sinBloques, sinRevision };
+  return { recurso: cancha, conBloques, sinBloques, sinRevision };
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === resolve(fileURLToPath(import.meta.url))) {
