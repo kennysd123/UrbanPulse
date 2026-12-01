@@ -1,4 +1,7 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
+import {
+  derivarFechasAgendaPublicaR3, type PuertoNotificacionAgendaPublica,
+} from "../../disponibilidad/aplicacion/puerto-notificacion-agenda-publica.js";
 import { recibirJson } from "../../solicitudes/presentacion/controlador-solicitudes-contextuales-demo.js";
 import type { RevisarBloquesCanchaDemo } from "../aplicacion/revisar-bloques-cancha-demo.js";
 import { ERRORES_RECURSOS_PROPIOS, RUTA_RECURSO_PROPIO } from "./controlador-recursos-propios-demo.js";
@@ -27,7 +30,10 @@ export const ERRORES_REVISION_BLOQUES = {
 } as const;
 
 export class ControladorRevisionBloquesPiloto {
-  constructor(private readonly caso: RevisarBloquesCanchaDemo) {}
+  constructor(
+    private readonly caso: RevisarBloquesCanchaDemo,
+    private readonly notificador?: PuertoNotificacionAgendaPublica,
+  ) {}
 
   async manejarPeticion(req: IncomingMessage, res: ServerResponse): Promise<void> {
     function responder(status: number, dato: unknown): void {
@@ -66,5 +72,11 @@ export class ControladorRevisionBloquesPiloto {
     const resultado = this.caso.ejecutar(bearer, establecimientoId, recursoId, await recibirJson(req));
     if (resultado.estado !== "guardada") return error(resultado.estado);
     responder(resultado.dato.cambioAplicado ? 201 : 200, resultado.dato);
+    if (resultado.dato.cambioAplicado && this.notificador) {
+      this.notificador.notificarCambio({
+        recursoId: resultado.dato.recursoId,
+        fechas: derivarFechasAgendaPublicaR3(resultado.dato.fecha),
+      });
+    }
   }
 }

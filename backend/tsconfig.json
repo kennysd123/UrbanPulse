@@ -99,6 +99,10 @@
     "test/recursos/configuracion-temporal-demo.test.ts",
     "src/recursos/infraestructura/sembrar-configuracion-temporal-demo.ts",
     "src/recursos/infraestructura/sembrar-revision-bloques-piloto-demo.ts",
-    "test/recursos/revision-bloques-piloto.test.ts"
+    "test/recursos/revision-bloques-piloto.test.ts",
+    "src/disponibilidad/aplicacion/puerto-notificacion-agenda-publica.ts",
+    "src/disponibilidad/infraestructura/servidor-socket-agenda-publica.ts",
+    "src/disponibilidad/infraestructura/adaptador-socket-agenda-publica.ts",
+    "test/integracion/notificacion-tiempo-real-agenda.test.ts"
   ]
 }
