@@ -27,9 +27,12 @@ async function call<T>(path: string, expectedStatus: number, options: RequestIni
   return await response.json() as T;
 }
 
-export function read<T>(path: string, signal?: AbortSignal) {
+export function read<T>(path: string, signal?: AbortSignal, bearer?: string) {
   const timeout = AbortSignal.timeout(12000);
-  return call<T>(path, 200, { signal: signal ? AbortSignal.any([signal, timeout]) : timeout });
+  return call<T>(path, 200, {
+    signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
+    ...(bearer && { headers: { Authorization: "Bearer " + bearer }, redirect: "error" }),
+  });
 }
 
 export function createRequest(body: EventRequest) {
@@ -52,4 +55,14 @@ export function requestRoute(id: string) {
 export function availabilityPath(resourceId: string, date: string) {
   return "/v1/demo/canchas/" + encodeURIComponent(resourceId) + "/disponibilidad?" +
     new URLSearchParams({ fecha: date }).toString();
+}
+
+export function writeOwnerDraft<T>(path: string, method: "POST" | "PATCH", bearer: string, body: object, signal: AbortSignal) {
+  return call<T>(path, method === "POST" ? 201 : 200, {
+    method,
+    signal: AbortSignal.any([signal, AbortSignal.timeout(12000)]),
+    redirect: "error",
+    headers: { "Content-Type": "application/json", Authorization: "Bearer " + bearer },
+    body: JSON.stringify(body),
+  });
 }

@@ -3,7 +3,7 @@ import { catalogPath } from "../api/client";
 import { categories, districts, type CatalogResponse } from "../api/contracts";
 import { useRead } from "../api/use-read";
 import { PlaceCard } from "../components/Places";
-import { Loading, ReadError } from "../components/States";
+import { EmptyState, Loading, ReadError } from "../components/States";
 
 const controls = [
   { key: "q", label: "Nombre o descripción", placeholder: "Ej. salón" },
@@ -86,11 +86,10 @@ export function Catalog() {
         {result.status === "ready" && (
           <>
             {result.data.establecimientos.length === 0 ? (
-              <div className="state" role="status">
-                <strong>No encontramos establecimientos</strong>
+              <EmptyState title="No encontramos establecimientos">
                 <p>Prueba modificando los filtros.</p>
                 <a className="button secondary" href="/establecimientos">Ver todo el catálogo</a>
-              </div>
+              </EmptyState>
             ) : (
               <>
                 <p className="results-count" role="status">

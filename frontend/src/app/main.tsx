@@ -4,6 +4,8 @@ import { EventRequest } from "../pages/EventRequest";
 import { Home } from "../pages/Home";
 import { PlaceDetail } from "../pages/PlaceDetail";
 import { RequestDetail } from "../pages/RequestDetail";
+import { OwnerPanel } from "../pages/OwnerPanel";
+import logo from "../assets/brand/logo-horizontal.png";
 import "../styles.css";
 
 function segment(value: string) {
@@ -13,6 +15,7 @@ function segment(value: string) {
 
 function App() {
   const path = location.pathname.replace(/\/+$/, "") || "/";
+  if (path === "/propietario" || path.startsWith("/propietario/")) return <OwnerPanel />;
   const catalogActive = path === "/establecimientos" || path.startsWith("/establecimientos/");
   const eventActive = path.startsWith("/solicitudes/");
   const detail = path.match(/^\/establecimientos\/([^/]+)$/);
@@ -33,12 +36,13 @@ function App() {
       <header className="site-header">
         <div className="site-width header-content">
           <a className="brand" href="/" aria-label="UrbanPulse, inicio">
-            <span className="brand-mark" aria-hidden="true">⌁</span>Urban<span>Pulse</span>
+            <img src={logo} alt="" width="156" />
           </a>
           <nav className="main-nav" aria-label="Navegación principal">
             <a aria-current={path === "/" ? "page" : undefined} href="/">Inicio</a>
             <a aria-current={catalogActive ? (detail ? "location" : "page") : undefined} href="/establecimientos">Explorar</a>
             <a className="nav-action" aria-current={eventActive ? (path === "/solicitudes/nueva" ? "page" : "location") : undefined} href="/solicitudes/nueva">Solicitar evento <span aria-hidden="true">↗</span></a>
+            <a href="/propietario">Área del propietario</a>
           </nav>
         </div>
       </header>

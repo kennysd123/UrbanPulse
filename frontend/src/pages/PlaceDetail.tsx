@@ -17,7 +17,7 @@ export function PlaceDetail({ id, backUrl }: { id: string; backUrl: string }) {
     <>
       {back}
       <header className={"detail-hero tone-" + place.categoria}>
-        <CategoryIcon category={place.categoria} />
+        <CategoryIcon category={place.categoria} variant="outline" />
         <p>{categories[place.categoria].singular} · {districts[place.ubicacion.distrito]}</p>
         <h1>{place.nombrePublico}</h1>
         {place.descripcionPublica && <p className="detail-summary">{place.descripcionPublica}</p>}

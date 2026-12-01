@@ -1,5 +1,19 @@
 import { categories, districts, type Category, type Place, type Tariff } from "../api/contracts";
 
+import glassCancha from "../assets/icons/categories/glass/canchas.svg";
+import glassKaraoke from "../assets/icons/categories/glass/karaokes.svg";
+import glassSalon from "../assets/icons/categories/glass/salones.svg";
+import glassRecreo from "../assets/icons/categories/glass/recreos.svg";
+import outlineCancha from "../assets/icons/categories/outline/canchas.svg";
+import outlineKaraoke from "../assets/icons/categories/outline/karaokes.svg";
+import outlineSalon from "../assets/icons/categories/outline/salones.svg";
+import outlineRecreo from "../assets/icons/categories/outline/recreos.svg";
+
+const icons = {
+  glass: { cancha: glassCancha, karaoke: glassKaraoke, salon: glassSalon, recreo: glassRecreo },
+  outline: { cancha: outlineCancha, karaoke: outlineKaraoke, salon: outlineSalon, recreo: outlineRecreo },
+};
+
 const criteria = { por_hora: "hora", por_evento: "evento", por_persona: "persona" };
 const money = new Intl.NumberFormat("es-PE", { style: "currency", currency: "PEN" });
 
@@ -7,8 +21,8 @@ export function tariffText(tariff: Tariff) {
   return money.format(tariff.montoCentimos / 100) + " / " + criteria[tariff.criterio];
 }
 
-export function CategoryIcon({ category }: { category: Category }) {
-  return <span className={"category-icon tone-" + category} aria-hidden="true">{categories[category].icon}</span>;
+export function CategoryIcon({ category, variant = "glass" }: { category: Category; variant?: keyof typeof icons }) {
+  return <span className={"category-icon tone-" + category} aria-hidden="true"><img src={icons[variant][category]} width="32" height="32" alt="" /></span>;
 }
 
 export function PlaceCard({ place }: { place: Place }) {
@@ -17,7 +31,7 @@ export function PlaceCard({ place }: { place: Place }) {
   return (
     <article className="place-card">
       <div className={"place-banner tone-" + categoria}>
-        <CategoryIcon category={categoria} />
+        <CategoryIcon category={categoria} variant="outline" />
         <span className="category-label">{categories[categoria].singular}</span>
       </div>
       <div className="place-body">
