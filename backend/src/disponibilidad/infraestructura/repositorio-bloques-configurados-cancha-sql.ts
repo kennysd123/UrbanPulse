@@ -32,12 +32,16 @@ CREATE TABLE IF NOT EXISTS demo_bloques_configurados_cancha (
 );
 `;
 
-const SELECT_CONFIGURACION = `
+export const FILTRO_REVISION_VIGENTE_PILOTO = `
+  AND c.revision = (SELECT v.revision FROM demo_rf09d_revision_vigente v
+    WHERE v.recurso_id = c.recurso_id AND v.fecha = c.fecha_inicio)`;
+
+const selectConfiguracion = (piloto: boolean) => `
 SELECT r.recurso_id, r.modalidad, c.fecha_inicio, c.revision,
        b.rowid IS NOT NULL AS tiene_detalle, b.bloque_id, b.inicio_minuto, b.fecha_fin, b.fin_minuto
 FROM demo_recursos_establecimiento AS r
 LEFT JOIN demo_configuraciones_cancha AS c
-  ON c.recurso_id = r.recurso_id AND c.fecha_inicio = ?
+  ON c.recurso_id = r.recurso_id AND c.fecha_inicio = ? ${piloto ? FILTRO_REVISION_VIGENTE_PILOTO : ""}
 LEFT JOIN demo_bloques_configurados_cancha AS b
   ON b.recurso_id = c.recurso_id AND b.fecha_inicio = c.fecha_inicio AND b.revision = c.revision
 WHERE r.recurso_id = ?
@@ -69,7 +73,7 @@ function leerHora(valor: SQLOutputValue): HoraCivil | undefined {
 }
 
 export class RepositorioBloquesConfiguradosCanchaSql implements PuertoLecturaBloquesCancha {
-  constructor(private readonly db: DatabaseSync) {}
+  constructor(private readonly db: DatabaseSync, private readonly piloto = false) {}
 
   async leer(entrada: EntradaConsultaBloquesCancha): Promise<LecturaBloquesCancha> {
     return this.leerSincrono(entrada);
@@ -78,7 +82,7 @@ export class RepositorioBloquesConfiguradosCanchaSql implements PuertoLecturaBlo
   leerSincrono(entrada: EntradaConsultaBloquesCancha): LecturaBloquesCancha {
     let filas: Record<string, SQLOutputValue>[];
     try {
-      const sentencia = this.db.prepare(SELECT_CONFIGURACION);
+      const sentencia = this.db.prepare(selectConfiguracion(this.piloto));
       sentencia.setReadBigInts(true);
       filas = sentencia.all(codificarFecha(entrada.fecha), entrada.recursoId);
     } catch {

@@ -40,6 +40,7 @@ import {
   type PeriodoValidado,
 } from "../dominio/periodo-temporal.js";
 import { REFERENCIA_FUNCIONAL } from "../dominio/referencia-temporal.js";
+import { FILTRO_REVISION_VIGENTE_PILOTO } from "./repositorio-bloques-configurados-cancha-sql.js";
 
 export const DDL_OCUPACIONES_SINTETICAS_CANCHA_DEMO = `
 PRAGMA foreign_keys = ON;
@@ -167,6 +168,7 @@ CREATE INDEX IF NOT EXISTS idx_demo_efectos_ocupacion_consulta
 `;
 
 export type OpcionesRepositorioOcupacionesSinteticas = Readonly<{
+  seleccionPiloto?: boolean;
   puertoBloquesExterno?: PuertoLecturaBloquesCancha;
   alFijarInstantanea?: () => void;
   antesDeRollback?: () => void;
@@ -210,12 +212,12 @@ WHERE corte_id = ?
 ORDER BY fuente_id COLLATE BINARY ASC
 `;
 
-const SELECT_RECURSO_Y_BLOQUES = `
+const selectRecursoYBloques = (piloto: boolean) => `
 SELECT r.recurso_id, r.establecimiento_id, r.modalidad, c.fecha_inicio, c.revision,
        b.rowid IS NOT NULL AS tiene_detalle, b.bloque_id, b.inicio_minuto, b.fecha_fin, b.fin_minuto
 FROM demo_recursos_establecimiento AS r
 LEFT JOIN demo_configuraciones_cancha AS c
-  ON c.recurso_id = r.recurso_id AND c.fecha_inicio = ?
+  ON c.recurso_id = r.recurso_id AND c.fecha_inicio = ? ${piloto ? FILTRO_REVISION_VIGENTE_PILOTO : ""}
 LEFT JOIN demo_bloques_configurados_cancha AS b
   ON b.recurso_id = c.recurso_id AND b.fecha_inicio = c.fecha_inicio AND b.revision = c.revision
 WHERE r.recurso_id = ?
@@ -691,6 +693,7 @@ export class RepositorioOcupacionesSinteticasCanchaSql
   private readonly puertoExterno?: PuertoLecturaBloquesCancha;
   private readonly alFijarInstantanea?: () => void;
   private readonly antesDeRollback?: () => void;
+  private readonly seleccionPiloto: boolean;
 
   constructor(
     private readonly db: DatabaseSync,
@@ -699,6 +702,7 @@ export class RepositorioOcupacionesSinteticasCanchaSql
     this.puertoExterno = opciones?.puertoBloquesExterno;
     this.alFijarInstantanea = opciones?.alFijarInstantanea;
     this.antesDeRollback = opciones?.antesDeRollback;
+    this.seleccionPiloto = opciones?.seleccionPiloto ?? false;
   }
 
   async obtener(
@@ -936,7 +940,7 @@ export class RepositorioOcupacionesSinteticasCanchaSql
 
     const filasRecursoBloques = prepararAll(
       this.db,
-      SELECT_RECURSO_Y_BLOQUES,
+      selectRecursoYBloques(this.seleccionPiloto),
       fechaIso,
       entrada.recursoId,
     );

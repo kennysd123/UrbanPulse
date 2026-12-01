@@ -1,4 +1,6 @@
 import { RUTA_SOLICITUDES_EVENTO } from "./controlador-solicitud-evento.js";
+import { RUTA_REVISION_BLOQUES } from "../../recursos/presentacion/controlador-revision-bloques-piloto.js";
+import { operacionRevisionBloquesPiloto } from "../../recursos/presentacion/openapi-revision-bloques-piloto.js";
 import {
   esquemasConfiguracionTemporal, rutasConfiguracionTemporal,
 } from "../../recursos/presentacion/openapi-configuracion-temporal-demo.js";
@@ -123,6 +125,7 @@ export function crearOpenApiDemo(
   conRecursosPropios = false,
   conConfiguracionTemporal = false,
   conAgendaCancha = false,
+  conRevisionBloques = false,
 ) {
   const paths: Record<string, unknown> = {
     [RUTA_SOLICITUDES_EVENTO]: {
@@ -256,6 +259,7 @@ export function crearOpenApiDemo(
     paths[RUTA_DISPONIBILIDAD_CANCHA] = { get: operacionDisponibilidadCancha };
   }
   if (conAgendaCancha) paths[RUTA_AGENDA_CANCHA] = { get: operacionAgendaCancha };
+  if (conRevisionBloques) paths[RUTA_REVISION_BLOQUES] = { post: operacionRevisionBloquesPiloto };
 
   if (conEstablecimientos) {
     paths["/api/v1/demo/establecimientos"] = { get: operacionCatalogoEstablecimientos() };
@@ -288,9 +292,9 @@ export function crearOpenApiDemo(
     servers: [{ url: "/", description: "Servidor local actual" }],
     paths,
     components: {
-      ...(conRegistroEstablecimiento || conSolicitudesContextuales || conRecursosPropios || conConfiguracionTemporal ? {
+      ...(conRegistroEstablecimiento || conSolicitudesContextuales || conRecursosPropios || conConfiguracionTemporal || conRevisionBloques ? {
         securitySchemes: {
-          ...(conRegistroEstablecimiento || conRecursosPropios || conConfiguracionTemporal
+          ...(conRegistroEstablecimiento || conRecursosPropios || conConfiguracionTemporal || conRevisionBloques
             ? { bearerPropietarioDemo: { type: "http", scheme: "bearer" } } : {}),
           ...(conSolicitudesContextuales ? { bearerSolicitudesDemo: { type: "http", scheme: "bearer" } } : {}),
         },

@@ -45,7 +45,7 @@ export function fechaIsoAgenda({ anio, mes, dia }: FechaCivil): string {
 export class RepositorioAgendaPublicaCanchaSql implements PuertoLecturaPublicaCancha {
   private readonly lectura: RepositorioDisponibilidadPublicaCanchaSql;
 
-  constructor(db: DatabaseSync, alFijarInstantanea?: () => void) {
+  constructor(db: DatabaseSync, alFijarInstantanea?: () => void, seleccionPiloto = false) {
     this.lectura = new RepositorioDisponibilidadPublicaCanchaSql(db, alFijarInstantanea, (recursoId, fecha) => {
       const consultadaEn = new Date().toISOString();
       const fechaIso = fechaIsoAgenda(fecha);
@@ -104,7 +104,7 @@ export class RepositorioAgendaPublicaCanchaSql implements PuertoLecturaPublicaCa
           },
         };
       };
-    });
+    }, seleccionPiloto);
   }
 
   leer(recursoId: string, fecha: FechaCivil): Promise<LecturaPublicaCancha> {

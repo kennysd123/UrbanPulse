@@ -8,6 +8,9 @@ import { ConsultarConfiguracionTemporalDemo } from "./recursos/aplicacion/consul
 import { RepositorioRecursosPropiosDemoSql } from "./recursos/infraestructura/repositorio-recursos-propios-demo-sql.js";
 import { ControladorRecursosPropiosDemo } from "./recursos/presentacion/controlador-recursos-propios-demo.js";
 import { ControladorConfiguracionTemporalDemo } from "./recursos/presentacion/controlador-configuracion-temporal-demo.js";
+import { RevisarBloquesCanchaDemo } from "./recursos/aplicacion/revisar-bloques-cancha-demo.js";
+import { esBaseRevisionBloquesPiloto, RepositorioRevisionBloquesPilotoSql } from "./recursos/infraestructura/repositorio-revision-bloques-piloto-sql.js";
+import { ControladorRevisionBloquesPiloto } from "./recursos/presentacion/controlador-revision-bloques-piloto.js";
 import { AutorizacionPropietario } from "./establecimientos/aplicacion/autorizacion-propietario.js";
 import { SolicitudesContextualesDemo } from "./solicitudes/aplicacion/solicitudes-contextuales-demo.js";
 import {
@@ -44,7 +47,7 @@ import {
   DDL_IDENTIDAD_DEMO, RepositorioIdentidadDemoSql,
 } from "./usuarios/infraestructura/repositorio-identidad-demo-sql.js";
 
-export function componerRegistroPrivadoDemo(db: DatabaseSync) {
+export function componerRegistroPrivadoDemo(db: DatabaseSync, piloto = false) {
   const cuentas = { propietario: "demo-propietario-rf08", cliente: "demo-cliente-rf08" };
   const operador = Symbol("operador del registro sintético");
   const repoUsuarios = new RepositorioIdentidadDemoSql(db);
@@ -81,7 +84,7 @@ export function componerRegistroPrivadoDemo(db: DatabaseSync) {
     repoUsuarios.verificarParticipacion(conexion);
     return identidad;
   };
-  const trabajoRecursos = () => new RepositorioRecursosPropiosDemoSql(db, identidadEnConexion);
+  const trabajoRecursos = () => new RepositorioRecursosPropiosDemoSql(db, identidadEnConexion, piloto);
   return {
     controlador: new ControladorRegistroEstablecimientoDemo(registro, consulta, edicion),
     recursosPropios: () => new ControladorRecursosPropiosDemo(
@@ -90,6 +93,9 @@ export function componerRegistroPrivadoDemo(db: DatabaseSync) {
     configuracionTemporal: () => new ControladorConfiguracionTemporalDemo(
       new ConsultarConfiguracionTemporalDemo(trabajoRecursos()),
     ),
+    revisionBloques: () => piloto ? new ControladorRevisionBloquesPiloto(
+      new RevisarBloquesCanchaDemo(trabajoRecursos(), new RepositorioRevisionBloquesPilotoSql(db)),
+    ) : undefined,
     solicitudesContextuales: () => {
       db.exec(DDL_SOLICITUDES_CONTEXTUALES_DEMO);
       const trabajo = new RepositorioSolicitudesContextualesDemoSql(db, conexion => {
@@ -114,6 +120,11 @@ async function iniciar(): Promise<void> {
   const db = new DatabaseSync(ruta);
 
   try {
+    const piloto = process.env["URBANPULSE_RF09D_PILOTO"] === "1";
+    if (piloto && (!esBaseRevisionBloquesPiloto(db) || process.env["URBANPULSE_REGISTRO_PRIVADO"] !== "1" ||
+        process.env["URBANPULSE_AGENDA_CANCHA_R3"] !== "1")) {
+      throw new Error("RF09-D requiere una SQLite sembrada para el piloto y los perfiles privado y R3.");
+    }
     db.exec("PRAGMA foreign_keys = ON;");
     db.exec(DDL_SOLICITUDES_EVENTO);
     db.exec(DDL_ESTABLECIMIENTOS);
@@ -135,7 +146,7 @@ async function iniciar(): Promise<void> {
     );
 
     const perfilPrivado = process.env["URBANPULSE_REGISTRO_PRIVADO"] === "1"
-      ? componerRegistroPrivadoDemo(db)
+      ? componerRegistroPrivadoDemo(db, piloto)
       : undefined;
     const servidor = new ServidorDemoSolicitudesHttp({
       registro: repoSolicitudes,
@@ -145,15 +156,16 @@ async function iniciar(): Promise<void> {
       fichaEstablecimiento: controladorFicha,
       conEstablecimientos: true,
       disponibilidadCancha: new ControladorDisponibilidadPublicaCancha(
-        new RepositorioDisponibilidadPublicaCanchaSql(db),
+        new RepositorioDisponibilidadPublicaCanchaSql(db, undefined, undefined, piloto),
       ),
       agendaCancha: process.env["URBANPULSE_AGENDA_CANCHA_R3"] === "1"
-        ? new ControladorDisponibilidadPublicaCancha(new RepositorioAgendaPublicaCanchaSql(db), "agenda")
+        ? new ControladorDisponibilidadPublicaCancha(new RepositorioAgendaPublicaCanchaSql(db, undefined, piloto), "agenda")
         : undefined,
       registroEstablecimiento: perfilPrivado?.controlador,
       solicitudesContextuales: perfilPrivado?.solicitudesContextuales(),
       recursosPropios: perfilPrivado?.recursosPropios(),
       configuracionTemporal: perfilPrivado?.configuracionTemporal(),
+      revisionBloques: perfilPrivado?.revisionBloques(),
     });
 
     const info = await servidor.iniciar(Number(process.env["URBANPULSE_PUERTO"]) || 3000);

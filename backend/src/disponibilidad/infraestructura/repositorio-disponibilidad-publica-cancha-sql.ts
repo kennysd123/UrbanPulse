@@ -15,8 +15,9 @@ export class RepositorioDisponibilidadPublicaCanchaSql implements PuertoLecturaP
     private readonly db: DatabaseSync,
     alFijarInstantanea?: () => void,
     private readonly capturarComplemento?: CapturarComplemento,
+    seleccionPiloto = false,
   ) {
-    this.ocupaciones = new RepositorioOcupacionesSinteticasCanchaSql(db, { alFijarInstantanea });
+    this.ocupaciones = new RepositorioOcupacionesSinteticasCanchaSql(db, { alFijarInstantanea, seleccionPiloto });
   }
 
   async leer(recursoId: string, fecha: FechaCivil): Promise<LecturaPublicaCancha> {

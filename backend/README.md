@@ -303,6 +303,29 @@ Use `estadoConfiguracion` para decidir cómo mostrar una lista vacía. Cada bloq
 
 El contrato conserva los errores de la familia R2 con JSON `{error,mensaje}`, incluido 404 neutral para canchas no públicas y 503 ante fallo de lectura. Conserve el dato de la agenda separado de cualquier inicio de reserva. La consulta devuelve `naturalezaEvidencia: "sintetica"`, `garantiaReserva: false` y `retencionCreada: false`. Las reservas y restricciones de la siembra son testigos de demo. Para reproducir exactamente los ejemplos históricos R2, utilice su siembra propia.
 
+## Piloto RF09-D de revisiones de bloques
+
+Desde `backend`, con las dependencias del lockfile instaladas, siembre una SQLite externa nueva para cada escenario. Elija una fecha civil que admita el día anterior y los dos días siguientes. Este perfil requiere los perfiles privado y R3 de la demo.
+
+```powershell
+node node_modules/typescript/bin/tsc -p tsconfig.json
+$env:URBANPULSE_SQLITE_PATH = Join-Path $env:TEMP ("urbanpulse-rf09d-" + [guid]::NewGuid() + ".sqlite")
+$env:URBANPULSE_REGISTRO_PRIVADO = '1'
+$env:URBANPULSE_AGENDA_CANCHA_R3 = '1'
+$env:URBANPULSE_RF09D_PILOTO = '1'
+$env:URBANPULSE_PUERTO = '30216'
+node dist/src/recursos/infraestructura/sembrar-revision-bloques-piloto-demo.js $env:URBANPULSE_SQLITE_PATH 2026-12-10 ausencia
+node dist/src/app-demo-establecimientos.js
+```
+
+Los escenarios son `ausencia`, `temporal`, `referencia`, `espacial`, `insuficiente`, `incoherente` y `fallo`. El fixture habilita una cobertura sintética temporalmente acotada a siete días desde la siembra y a los recursos, intervalos y hechos de su manifiesto. Para otro escenario utilice una base nueva y otro puerto.
+
+En una segunda consola privada e interactiva, desde `backend`, configure el mismo `URBANPULSE_SQLITE_PATH` y `URBANPULSE_REGISTRO_PRIVADO=1`. Emita el bearer con `node dist/src/app-demo-establecimientos.js --emitir-credencial propietario`. Úselo en **Authorize** y revoque con `--revocar-credencial <id>` al terminar. Mantenga el bearer en memoria y fuera de logs, capturas y archivos.
+
+En [Swagger](http://127.0.0.1:30216/docs), abra **Configuración temporal**. Para `demo-est-cancha-01`, `demo-rec-cancha-01-a` y `2026-12-10`, obtenga primero el GET privado de bloques. Envíe al POST `/api/v1/propietario/establecimientos/{establecimientoId}/recursos/{recursoId}/revisiones-bloques` la revisión leída como `revisionEsperada` y el conjunto completo de bloques. El ejemplo de OpenAPI conserva 00:00–00:30 y 23:00–01:00 del día siguiente, y alarga el bloque 19:00–20:00 hasta 20:30. Un 201 registra la revisión. Relea el GET privado y la [agenda pública](http://127.0.0.1:30216/api/v1/demo/canchas/demo-rec-cancha-01-a/agenda?fecha=2026-12-10). R3 acredita la configuración nueva y mantiene los bloques indeterminados cuando la evidencia espacial es insuficiente. Un POST idéntico con la revisión nueva devuelve 200 sin escritura. Repetir la revisión anterior devuelve 409 `revision_desactualizada`.
+
+Para P12, conserve el borrador ante 409 y recargue el GET privado para revisar la versión actual. Los demás escenarios producen errores sin cambiar la selección vigente. Los compromisos son sintéticos. La escritura se limita a configuración de cancha y conserva la separación respecto a disponibilidad, reservas, pagos y notificaciones.
+
 ## Solicitudes contextuales y bandeja del propietario
 
 Desde `backend`, levante esta demo con su propia SQLite externa y un puerto distinto de disponibilidad R2.

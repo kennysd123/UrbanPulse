@@ -95,6 +95,8 @@
     "test/solicitudes/presentacion/solicitudes-contextuales-demo.test.ts",
     "test/recursos/recursos-propios-demo.test.ts",
     "test/recursos/configuracion-temporal-demo.test.ts",
-    "src/recursos/infraestructura/sembrar-configuracion-temporal-demo.ts"
+    "src/recursos/infraestructura/sembrar-configuracion-temporal-demo.ts",
+    "src/recursos/infraestructura/sembrar-revision-bloques-piloto-demo.ts",
+    "test/recursos/revision-bloques-piloto.test.ts"
   ]
 }

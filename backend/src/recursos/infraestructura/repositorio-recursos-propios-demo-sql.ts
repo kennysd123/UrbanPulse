@@ -47,8 +47,9 @@ export class RepositorioRecursosPropiosDemoSql implements UnidadTrabajoRecursosP
   constructor(
     private readonly db: DatabaseSync,
     private readonly identidadParticipante: (conexion: DatabaseSync) => PuertoIdentidad,
+    seleccionPiloto = false,
   ) {
-    this.bloques = new RepositorioBloquesConfiguradosCanchaSql(db);
+    this.bloques = new RepositorioBloquesConfiguradosCanchaSql(db, seleccionPiloto);
     this.db.exec("PRAGMA foreign_keys = ON");
     this.comprobarIntegridad();
   }

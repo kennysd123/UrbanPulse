@@ -2,6 +2,7 @@ import { crearDocumentacionDemo } from "./documentacion-api-demo.js";
 import {
   esDestinoConfiguracionTemporal, type ControladorConfiguracionTemporalDemo,
 } from "../../recursos/presentacion/controlador-configuracion-temporal-demo.js";
+import { esDestinoRevisionBloques, type ControladorRevisionBloquesPiloto } from "../../recursos/presentacion/controlador-revision-bloques-piloto.js";
 import {
   esDestinoRecursosPropios, type ControladorRecursosPropiosDemo,
 } from "../../recursos/presentacion/controlador-recursos-propios-demo.js";
@@ -55,6 +56,7 @@ export type DependenciasServidorDemo = Readonly<{
   solicitudesContextuales?: ControladorSolicitudesContextualesDemo;
   recursosPropios?: ControladorRecursosPropiosDemo;
   configuracionTemporal?: ControladorConfiguracionTemporalDemo;
+  revisionBloques?: ControladorRevisionBloquesPiloto;
 }>;
 
 // Ciclo de vida y despacho unificados para demostración local.
@@ -81,6 +83,7 @@ export class ServidorDemoSolicitudesHttp {
     const recursosPropios = dependencias.recursosPropios;
     const configuracionTemporal = dependencias.configuracionTemporal;
     const agendaCancha = dependencias.agendaCancha;
+    const revisionBloques = dependencias.revisionBloques;
 
     const documentacion = crearDocumentacionDemo(
       Boolean(puertoLectura),
@@ -94,6 +97,7 @@ export class ServidorDemoSolicitudesHttp {
       Boolean(recursosPropios),
       Boolean(configuracionTemporal),
       Boolean(agendaCancha),
+      Boolean(revisionBloques),
     );
 
     this.servidor = createServer((req, res) => {
@@ -104,7 +108,9 @@ export class ServidorDemoSolicitudesHttp {
         manejarPeticion(req: IncomingMessage, res: ServerResponse): Promise<void>;
       };
 
-      if (configuracionTemporal && esDestinoConfiguracionTemporal(url)) {
+      if (revisionBloques && esDestinoRevisionBloques(url)) {
+        controladorActivo = revisionBloques;
+      } else if (configuracionTemporal && esDestinoConfiguracionTemporal(url)) {
         controladorActivo = configuracionTemporal;
       } else if (recursosPropios && esDestinoRecursosPropios(url)) {
         controladorActivo = recursosPropios;
