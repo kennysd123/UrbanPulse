@@ -1,5 +1,6 @@
 import { createRoot } from "react-dom/client";
 import { Catalog } from "../pages/Catalog";
+import { CourtAgenda } from "../pages/CourtAgenda";
 import { EventRequest } from "../pages/EventRequest";
 import { Home } from "../pages/Home";
 import { PlaceDetail } from "../pages/PlaceDetail";
@@ -18,6 +19,7 @@ function App() {
   if (path === "/propietario" || path.startsWith("/propietario/")) return <OwnerPanel />;
   const catalogActive = path === "/establecimientos" || path.startsWith("/establecimientos/");
   const eventActive = path.startsWith("/solicitudes/");
+  const courtAgenda = path.match(/^\/establecimientos\/([^/]+)\/recursos\/([^/]+)$/);
   const detail = path.match(/^\/establecimientos\/([^/]+)$/);
   const request = path.match(/^\/solicitudes\/([^/]+)$/);
   const catalogQuery = new URLSearchParams(location.search).get("catalogo");
@@ -26,6 +28,7 @@ function App() {
   if (path === "/") page = <Home />;
   else if (path === "/establecimientos") page = <Catalog />;
   else if (path === "/solicitudes/nueva") page = <EventRequest />;
+  else if (courtAgenda) page = <CourtAgenda establishmentId={segment(courtAgenda[1])} resourceId={segment(courtAgenda[2])} />;
   else if (detail) page = <PlaceDetail id={segment(detail[1])} backUrl={backUrl} />;
   else if (request) page = <RequestDetail id={segment(request[1])} />;
   else page = <div className="state"><h1>Página no encontrada</h1><a className="text-link" href="/">Volver al inicio</a></div>;

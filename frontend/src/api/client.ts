@@ -5,6 +5,7 @@ const apiBase = (import.meta.env.VITE_API_BASE_URL || "/api").replace(/\/+$/, ""
 export const catalogPath = "/v1/demo/establecimientos";
 export const requestsPath = "/v1/solicitudes-evento";
 export const availabilityOperation = "/api/v1/demo/canchas/{recursoId}/disponibilidad";
+export const agendaOperation = "/api/v1/demo/canchas/{recursoId}/agenda";
 
 export class ApiError extends Error {
   constructor(
@@ -62,6 +63,16 @@ export function requestRoute(id: string) {
 export function availabilityPath(resourceId: string, date: string) {
   return "/v1/demo/canchas/" + encodeURIComponent(resourceId) + "/disponibilidad?" +
     new URLSearchParams({ fecha: date }).toString();
+}
+
+export function agendaPath(resourceId: string, date: string) {
+  return "/v1/demo/canchas/" + encodeURIComponent(resourceId) + "/agenda?" +
+    new URLSearchParams({ fecha: date }).toString();
+}
+
+export function courtAgendaRoute(establishmentId: string, resourceId: string, date?: string) {
+  const base = "/establecimientos/" + encodeURIComponent(establishmentId) + "/recursos/" + encodeURIComponent(resourceId);
+  return date ? base + "?" + new URLSearchParams({ fecha: date }).toString() : base;
 }
 
 export function writeOwner<T>(

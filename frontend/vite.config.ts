@@ -7,6 +7,7 @@ export default defineConfig(({ mode }) => {
   const proxy = {
     "^/api/v1/demo/establecimientos(?:/[^/?]+)?(?:\\?.*)?$": route,
     "^/api/v1/demo/canchas/[^/?]+/disponibilidad(?:\\?.*)?$": route,
+    "^/api/v1/demo/canchas/[^/?]+/agenda(?:\\?.*)?$": route,
     "^/api/v1/solicitudes-evento(?:/[^/?]+)?$": route,
     "^/api/v1/propietario/establecimientos(?:/[A-Za-z0-9_-]{1,64})?(?:\\?.*)?$": route,
     "^/api/v1/propietario/establecimientos/[A-Za-z0-9_-]{1,64}/recursos(?:/[A-Za-z0-9_-]{1,64}(?:/activar)?)?(?:\\?.*)?$": route,
