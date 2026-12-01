@@ -1,5 +1,83 @@
 # API de demostración — Swagger UI
 
+## Pruebas reproducibles y cobertura
+
+Desde la raíz del repositorio, con las versiones Node y npm declaradas en `package.json`:
+
+```powershell
+npm --prefix backend ci --ignore-scripts
+npm --prefix backend test
+npm --prefix backend run coverage
+npm --prefix backend run coverage:native
+```
+
+Cada comando compila con mapas de fuente en un directorio nuevo dentro de `backend/dist`, coteja los archivos TypeScript de prueba con los emitidos y ejecuta `node:test` con `TZ=UTC` y aislamiento por proceso. Ejecuta hasta dos archivos en paralelo para reducir la presión sobre las pruebas HTTP locales. Devuelve el código de salida del runner y emite TAP. La compilación de pruebas es independiente de la compilación para levantar la demo.
+
+Puede fijarse `URBANPULSE_EVIDENCE_DIR` a una carpeta absoluta fuera del checkout. Por defecto se usa `UrbanPulse-Sprint02` dentro del temporal del sistema. Cada corrida imprime la ruta y guarda su manifiesto `run.json`. Para conservar el TAP y el resumen de texto, capture la consola sin sobrescribir salidas de otras corridas.
+
+- `coverage` genera `index.html`, `lcov.info` y un resumen de texto. Los rangos medidos se remapean a `src/**/*.ts`; el denominador incluye los módulos de producto compilados que no se ejecutaron.
+- `coverage:native` genera TAP y LCOV sobre JavaScript compilado. Su alcance se limita a la cobertura recopilada por Node y no es directamente comparable con el denominador de c8.
+- Las cuatro pruebas de enlaces simbólicos pueden omitirse en Windows si el entorno no permite crearlos. El TAP registra cada omisión. Para ejercerlas use un entorno que permita symlinks y repetir los mismos comandos.
+
+## Laboratorio EQ-01 y SQLite
+
+Use Node y npm según el manifiesto y k6 2.4.0. En Windows, el paquete de WinGet es `GrafanaLabs.k6`; también se puede usar el binario portable del [release oficial](https://github.com/grafana/k6/releases/tag/v2.4.0) tras verificar su integridad. Compruebe `k6 version` antes de iniciar.
+
+### Preparar datos y levantar Swagger
+
+Ejecute en PowerShell desde la raíz. Use una carpeta externa y un archivo SQLite nuevo:
+
+```powershell
+npm --prefix backend ci --ignore-scripts
+Push-Location backend
+node node_modules/typescript/bin/tsc -p tsconfig.json
+Pop-Location
+
+$laboratorio = Join-Path ([IO.Path]::GetTempPath()) ('urbanpulse-eq01-' + [guid]::NewGuid())
+New-Item -ItemType Directory $laboratorio | Out-Null
+$env:URBANPULSE_SQLITE_PATH = Join-Path $laboratorio 'eq01.sqlite'
+$env:URBANPULSE_PUERTO = '39893'
+node backend/performance/sqlite-eq01.mjs $env:URBANPULSE_SQLITE_PATH 20261201 |
+  Set-Content (Join-Path $laboratorio 'sqlite-eq01.json') -Encoding utf8
+node backend/dist/src/app-demo-establecimientos.js
+```
+
+Abra `http://127.0.0.1:39893/docs`. Consulte el catálogo con `ubicacion=parque sintético`, abra la ficha de `demo-est-cancha-01` y registre una solicitud con un ID nuevo. Compruebe el 201, el GET individual y el GET de colección. Use una base separada para practicar escrituras antes de medir. La colección y las fichas del ensayo solo usan GET.
+
+### Smoke, rampa y evidencia
+
+En otra terminal, sustituya `$laboratorio` por la ruta que contiene el manifiesto:
+
+```powershell
+$db = Get-Content (Join-Path $laboratorio 'sqlite-eq01.json') -Raw | ConvertFrom-Json
+$env:EQ01_FICHA_IDS = $db.fichaIds -join ','
+$env:K6_NO_USAGE_REPORT = 'true'
+$base = 'http://127.0.0.1:39893'
+k6 run -e "BASE_URL=$base" -e PROFILE=smoke backend/performance/eq01.k6.js
+# Continuar solo si smoke pasó y se puede observar el equipo.
+$muestras = Join-Path $laboratorio 'ramp-samples.json'
+k6 run -e "BASE_URL=$base" -e PROFILE=ramp --out "json=$muestras" backend/performance/eq01.k6.js
+```
+
+El perfil de 30 segundos valida código y forma de respuesta. La rampa usa 50, 200, 500, 1 000 y 2 000 VU, con 60 s de subida y 120 s de meseta por nivel, más 60 s de descenso. La mezcla 40/40/20 usa catálogo base, catálogo filtrado y ficha. El script acepta únicamente loopback y detiene la rampa por una tasa acumulada de fallos HTTP de 10 % o más tras 45 s. Para la corrida académica se supervisan, además, CPU, memoria libre y disco del anfitrión. Guarde salida, muestras parciales y motivo de detención si se alcanza un límite. VU observados y capacidad validada son estados distintos. Los umbrales de EQ-01 siguen pendientes de revisión.
+
+El manifiesto SQLite registra la semilla, la cardinalidad, la distribución, la versión, los índices, los parámetros SQL, los planes `EXPLAIN QUERY PLAN` y los tiempos de la primera lectura y 30 repeticiones. La primera lectura abre una conexión nueva, aunque el SO puede mantener páginas en memoria. ADR-010 y ADR-011 describen Redis para fichas públicas reconstruibles y RabbitMQ para sus invalidaciones. Su validación requerirá un entorno que los implemente.
+
+### Matriz de evidencia EQ
+
+| EQ | Evidencia para esta demo | Pendiente o fuera del alcance |
+| --- | --- | --- |
+| EQ-01 Rendimiento | Directa para las lecturas medidas, mediante el manifiesto SQLite y la ejecución local de k6. | Consulta pública de disponibilidad y umbrales de aceptación. |
+| EQ-02 Disponibilidad | Indirecta a partir de regresiones HTTP y manejo de fallos. | Continuidad y recuperación bajo protocolo aprobado. |
+| EQ-03 Consistencia | Indirecta mediante reglas temporales y evaluación interna sintética. | Confirmación concurrente, sujeta a PC-05 y N04. |
+| EQ-04 Seguridad | Directa parcial para proyección pública acotada. | Identidad, rol y titularidad de gestión por propietario. |
+| EQ-05 Mantenibilidad | Indirecta mediante capas, puertos y regresiones. | Ejercicio de cambio y evaluación de impacto. |
+| EQ-06 Extensibilidad | Indirecta mediante contratos y separación de modalidades. | Ejercicio de extensión y regresión. |
+| EQ-07 Usabilidad | Indirecta mediante el recorrido de Swagger. | Validación con usuarios del recorrido de producto. |
+| EQ-08 Interoperabilidad | Directa parcial para correspondencia HTTP y OpenAPI. | Sustitución y fallos de servicios externos. |
+
+Conserve SHA y huellas del código ensayado con los resultados. Una ejecución sobre el árbol de trabajo da evidencia preliminar. Repita los comandos sobre el SHA final de entrega.
+
 Desde PowerShell en esta carpeta, con las versiones Node/npm declaradas en `package.json`:
 
 ```powershell

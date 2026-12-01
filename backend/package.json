@@ -8,8 +8,14 @@
     "node": "24.22.3",
     "npm": "11.19.1"
   },
+  "scripts": {
+    "test": "node scripts/run-tests.mjs",
+    "coverage": "node scripts/run-tests.mjs c8",
+    "coverage:native": "node scripts/run-tests.mjs native"
+  },
   "devDependencies": {
     "@types/node": "24.10.0",
+    "c8": "12.0.0",
     "typescript": "5.9.3"
   },
   "dependencies": {
