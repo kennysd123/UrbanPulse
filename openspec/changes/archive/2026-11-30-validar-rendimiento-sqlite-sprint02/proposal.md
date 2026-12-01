@@ -18,7 +18,7 @@ Ninguna. Se añade un procedimiento técnico de medición.
 
 ### Modified Capabilities
 
-Ninguna. Se mide el comportamiento existente y se preserva el documento de [escenarios EQ](../../../Doc/01-analisis-de-sistema/08-escenarios-atributos-calidad.md).
+Ninguna. Se mide el comportamiento existente y se preserva el documento de [escenarios EQ](../../../../Doc/01-analisis-de-sistema/08-escenarios-atributos-calidad.md).
 
 ## Impact
 

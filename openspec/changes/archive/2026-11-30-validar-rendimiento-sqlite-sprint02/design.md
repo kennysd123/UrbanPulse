@@ -2,7 +2,7 @@
 
 ## Context
 
-El [escenario EQ-01](../../../Doc/01-analisis-de-sistema/08-escenarios-atributos-calidad.md#eq-01--rendimiento) requiere latencia y errores. Carga y umbrales siguen pendientes de validación. El [backend demo](../../../backend/src/app-demo-establecimientos.ts) escucha en loopback y consume SQLite síncrono. El [repositorio del catálogo](../../../backend/src/establecimientos/infraestructura/repositorio-catalogo-establecimientos-sql.ts) aplica filtros parametrizados antes de paginar y lee recursos por lote. La demo y el ensayo usan datos sintéticos.
+El [escenario EQ-01](../../../../Doc/01-analisis-de-sistema/08-escenarios-atributos-calidad.md#eq-01--rendimiento) requiere latencia y errores. Carga y umbrales siguen pendientes de validación. El [backend demo](../../../../backend/src/app-demo-establecimientos.ts) escucha en loopback y consume SQLite síncrono. El [repositorio del catálogo](../../../../backend/src/establecimientos/infraestructura/repositorio-catalogo-establecimientos-sql.ts) aplica filtros parametrizados antes de paginar y lee recursos por lote. La demo y el ensayo usan datos sintéticos.
 
 ## Goals / Non-Goals
 

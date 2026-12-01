@@ -18,7 +18,7 @@ Ninguna. El cambio añade herramientas de verificación de la entrega.
 
 ### Modified Capabilities
 
-Ninguna. Se conservan las specs funcionales y sus criterios. En particular, [documentacion-api-demo](../../specs/documentacion-api-demo/spec.md) sigue delimitando Swagger a las operaciones existentes.
+Ninguna. Se conservan las specs funcionales y sus criterios. En particular, [documentacion-api-demo](../../../specs/documentacion-api-demo/spec.md) sigue delimitando Swagger a las operaciones existentes.
 
 ## Impact
 

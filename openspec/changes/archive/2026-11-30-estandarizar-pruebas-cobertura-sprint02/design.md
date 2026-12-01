@@ -2,7 +2,7 @@
 
 ## Context
 
-Se conserva el flujo real de [backend/README.md](../../../backend/README.md): TypeScript NodeNext, imports relativos con extensión `.js`, `node:test` y `node:sqlite`. La base contiene 24 archivos de prueba versionados. Algunas suites abren puertos loopback y bases temporales o comprueban permisos de symlinks. El experimento de Fase 02 se registra por separado en [approval.md](approval.md).
+Se conserva el flujo real de [backend/README.md](../../../../backend/README.md): TypeScript NodeNext, imports relativos con extensión `.js`, `node:test` y `node:sqlite`. La base contiene 24 archivos de prueba versionados. Algunas suites abren puertos loopback y bases temporales o comprueban permisos de symlinks. El experimento de Fase 02 se registra por separado en [approval.md](approval.md).
 
 ## Goals / Non-Goals
 

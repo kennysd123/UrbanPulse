@@ -52,3 +52,11 @@ El responsable aprobó expresamente Apply sobre estas huellas R1 y fijó el orde
 - Trazabilidad: manifiesto externo de Fase 03, SHA-256 ee9ece701b88ac7a551a1d8bb3ac4aae5da8baeccc08c41d88ce3b09cff99114. Las 16 huellas coincidieron antes de incorporar este registro.
 - Observación: los resultados son preliminares y deben reproducirse sobre el SHA final integrado. El ensayo EQ-01 corresponde a la demo local. El asunto N04 conserva su tratamiento separado.
 - Autorización de Git: selección explícita y staging de las 16 rutas cotejadas de ambos changes. El commit y las operaciones de integración y publicación requieren autorización humana independiente.
+
+
+## Cierre humano y autorización de Archive
+
+- Fecha: 30 de noviembre de 2026, America/Lima.
+- El responsable aprobó el commit de implementación 5f16fb83273b8bdaf2b1e169fccb82b2a878ee42 y autorizó el cierre humano, Archive y commit documental de ambos changes de evidencias.
+- Base del cierre: Apply, Tests, Verify y aceptación técnica de R1 registrados en las fases anteriores. Se conserva la trazabilidad al commit de implementación y las huellas originales de la revisión.
+- El change declara skip_specs y carece de deltas para Sync. La integración local fue autorizada para integration/catalogo-disponibilidad-r1, condicionada a su estado limpio y disponibilidad. La publicación queda pendiente de autorización.
