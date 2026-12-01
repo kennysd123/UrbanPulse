@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { agendaOperation, agendaPath, ApiError, catalogPath, read } from "../api/client";
+import { useAgendaRealtime, type RealtimeStatus } from "../api/use-agenda-realtime";
 import type {
   AgendaBlockState,
   CivilInstant,
@@ -81,9 +82,16 @@ function formatConsultedAt(iso: string): string {
   }).format(parsed);
 }
 
+const realtimeMeta: Record<RealtimeStatus, { label: string; tone: string }> = {
+  active: { label: "Actualización en tiempo real activa", tone: "active" },
+  connecting: { label: "Reconectando…", tone: "reconnecting" },
+  reconnecting: { label: "Reconectando…", tone: "reconnecting" },
+  degraded: { label: "Actualización periódica", tone: "periodic" },
+  disabled: { label: "Actualización periódica", tone: "periodic" },
+};
+
 /**
- * Reusable REST polling feed for the R3 court agenda.
- * Exposes `refresh()` so future Socket.IO invalidation events can trigger immediate re-reads.
+ * Reusable REST + Socket.IO invalidation feed for the R3 court agenda.
  */
 function useAgendaFeed(resourceId: string, date: string, enabled: boolean) {
   const [state, setState] = useState<{
@@ -96,13 +104,22 @@ function useAgendaFeed(resourceId: string, date: string, enabled: boolean) {
   const requestSeq = useRef(0);
   const activeController = useRef<AbortController | null>(null);
   const inFlight = useRef(false);
+  const reconsultaPendiente = useRef(false);
 
   const fetchAgenda = useCallback(
-    async (mode: "replace" | "poll") => {
+    async (mode: "replace" | "poll" | "realtime") => {
       if (!enabled || !isIsoDate(date)) return;
       if (mode === "poll" && (inFlight.current || document.visibilityState !== "visible")) return;
+      if (mode === "realtime" && inFlight.current) {
+        reconsultaPendiente.current = true;
+        return;
+      }
 
-      activeController.current?.abort();
+      if (mode === "replace") {
+        reconsultaPendiente.current = false;
+        activeController.current?.abort();
+      }
+
       const controller = new AbortController();
       activeController.current = controller;
       inFlight.current = true;
@@ -125,16 +142,34 @@ function useAgendaFeed(resourceId: string, date: string, enabled: boolean) {
         if (seq === requestSeq.current) {
           inFlight.current = false;
           activeController.current = null;
+          if (reconsultaPendiente.current) {
+            reconsultaPendiente.current = false;
+            void fetchAgenda("realtime");
+          }
         }
       }
     },
     [resourceId, date, enabled],
   );
 
+  const handleRealtimeTrigger = useCallback(() => {
+    void fetchAgenda("realtime");
+  }, [fetchAgenda]);
+
+  const realtime = useAgendaRealtime({
+    resourceId,
+    date,
+    enabled: enabled && isIsoDate(date),
+    onSubscribed: handleRealtimeTrigger,
+    onInvalidate: handleRealtimeTrigger,
+  });
+
   useEffect(() => {
     if (!enabled || !isIsoDate(date)) return;
     void fetchAgenda("replace");
     return () => {
+      requestSeq.current += 1;
+      reconsultaPendiente.current = false;
       activeController.current?.abort();
       activeController.current = null;
       inFlight.current = false;
@@ -174,6 +209,7 @@ function useAgendaFeed(resourceId: string, date: string, enabled: boolean) {
 
   return {
     ...state,
+    realtimeStatus: realtime.status,
     refresh: () => void fetchAgenda("replace"),
   };
 }
@@ -335,11 +371,28 @@ function CourtAgendaWorkspace({
             >
               {feed.refreshing ? "Actualizando…" : "Actualizar disponibilidad"}
             </button>
-            {feed.status === "ready" && feed.data && (
-              <p className="muted agenda-updated-at" role="status">
-                Última actualización: <strong>{formatConsultedAt(feed.data.consultadaEn)}</strong> (America/Lima)
-              </p>
-            )}
+            <div className="agenda-status-row">
+              <span
+                className={"agenda-rt-badge is-" + realtimeMeta[feed.realtimeStatus].tone}
+                data-realtime-status={feed.realtimeStatus}
+              >
+                {realtimeMeta[feed.realtimeStatus].label}
+              </span>
+              {feed.refreshing && (
+                <span className="muted agenda-syncing-text" role="status">
+                  Actualizando agenda…
+                </span>
+              )}
+              {feed.status === "ready" && feed.data && (
+                <p
+                  className="muted agenda-updated-at"
+                  role="status"
+                  data-revision={feed.data.estadoConfiguracion === "acreditada" ? feed.data.revisionConfiguracion : undefined}
+                >
+                  Última consulta exitosa: <strong>{formatConsultedAt(feed.data.consultadaEn)}</strong> (America/Lima)
+                </p>
+              )}
+            </div>
           </div>
         </div>
 

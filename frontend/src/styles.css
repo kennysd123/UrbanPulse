@@ -156,6 +156,13 @@ input::placeholder, textarea::placeholder { color: #59675d; opacity: 1; }
 .agenda-controls { display: grid; gap: 14px; }
 .agenda-controls-grid { display: grid; grid-template-columns: minmax(0, 260px) minmax(0, 1fr); gap: 16px; align-items: end; }
 .agenda-refresh-box { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+.agenda-status-row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.agenda-rt-badge { display: inline-flex; align-items: center; gap: 6px; padding: .22rem .62rem; border-radius: 999px; font-size: .78rem; font-weight: 700; }
+.agenda-rt-badge::before { content: ""; width: 7px; height: 7px; border-radius: 999px; background: currentColor; }
+.agenda-rt-badge.is-active { background: #dcfce7; color: #166534; }
+.agenda-rt-badge.is-reconnecting { background: #fef3c7; color: #92400e; }
+.agenda-rt-badge.is-periodic { background: #e2e8f0; color: #334155; }
+.agenda-syncing-text { font-size: .85rem; }
 .agenda-updated-at { margin: 0; font-size: .88rem; }
 .agenda-legend { display: flex; flex-wrap: wrap; gap: 8px; list-style: none; padding: 0; margin: 0; }
 .agenda-pill { display: inline-block; padding: .24rem .68rem; border-radius: 999px; font-size: .8rem; font-weight: 750; }
