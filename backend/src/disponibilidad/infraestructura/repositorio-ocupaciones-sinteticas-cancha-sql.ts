@@ -868,78 +868,9 @@ export class RepositorioOcupacionesSinteticasCanchaSql
     this.db.exec("BEGIN DEFERRED");
     let huboErrorLectura = false;
     try {
-      const fechaIso = codificarFecha(entrada.fecha);
-
-      // Primera sentencia de lectura dentro de BEGIN DEFERRED: fija la instantánea en SQLite.
-      const cortesActivos = prepararAll(this.db, SELECT_CORTE_ACTIVO);
-
-      if (this.alFijarInstantanea) {
-        this.alFijarInstantanea();
-      }
-
-      const { dataVersion, totalChanges } = leerContadoresConexion(this.db);
-
-      let versionesCorte: Record<string, SQLOutputValue>[] = [];
-      if (cortesActivos.length === 1 && typeof cortesActivos[0].corte_id === "string") {
-        versionesCorte = prepararAll(this.db, SELECT_VERSIONES_CORTE, cortesActivos[0].corte_id);
-      }
-
-      const filasRecursoBloques = prepararAll(
-        this.db,
-        SELECT_RECURSO_Y_BLOQUES,
-        fechaIso,
-        entrada.recursoId,
-      );
-      const todosRecursosIds = prepararAll(this.db, SELECT_TODOS_RECURSOS_IDS);
-      const todosTestigosIdentidad = prepararAll(this.db, SELECT_TODOS_TESTIGOS_IDENTIDAD);
-      const todosTestigosConfiguracion = prepararAll(this.db, SELECT_TODOS_TESTIGOS_CONFIGURACION);
-      const todasConcesionesBase = prepararAll(this.db, SELECT_TODAS_CONCESIONES_BASE);
-      const todasConcesionesOcupacion = prepararAll(this.db, SELECT_TODAS_CONCESIONES_OCUPACION);
-      const todasCoberturasIds = prepararAll(this.db, SELECT_TODAS_COBERTURAS_IDS);
-      const todosEfectosIds = prepararAll(this.db, SELECT_TODOS_EFECTOS_IDS);
-      const todosContenedoresIds = prepararAll(this.db, SELECT_TODOS_CONTENEDORES_IDS);
-
-      const filasContenedor = prepararAll(
-        this.db,
-        SELECT_CONTENEDORES_CONSULTA,
-        entrada.recursoId,
-        fechaIso,
-      );
-      const filasCobertura = prepararAll(
-        this.db,
-        SELECT_COBERTURAS_CONSULTA,
-        entrada.recursoId,
-        fechaIso,
-      );
-      const filasEfecto = prepararAll(
-        this.db,
-        SELECT_EFECTOS_CONSULTA,
-        entrada.recursoId,
-        fechaIso,
-      );
-
-      if (this.antesDeRollback) {
-        this.antesDeRollback();
-      }
-
-      return {
-        dataVersion,
-        totalChanges,
-        cortesActivos,
-        versionesCorte,
-        filasRecursoBloques,
-        todosRecursosIds,
-        todosTestigosIdentidad,
-        todosTestigosConfiguracion,
-        todasConcesionesBase,
-        todasConcesionesOcupacion,
-        todasCoberturasIds,
-        todosEfectosIds,
-        todosContenedoresIds,
-        filasContenedor,
-        filasCobertura,
-        filasEfecto,
-      };
+      const instantanea = this.leerFilasInstantanea(entrada);
+      this.antesDeRollback?.();
+      return instantanea;
     } catch (err) {
       huboErrorLectura = true;
       throw err;
@@ -956,6 +887,105 @@ export class RepositorioOcupacionesSinteticasCanchaSql
         this.db.exec("ROLLBACK");
       }
     }
+  }
+
+  /**
+   * Captura síncrona en la transacción de solo lectura de la consulta pública.
+   * El evaluador recibe exclusivamente las filas materializadas de ese día.
+   */
+  capturarDiaEnTransaccion(consulta: EntradaConsultaBloquesCancha) {
+    if (!this.db.isTransaction) throw new Error("No hay instantánea de lectura");
+    const antes = leerContadoresConexion(this.db);
+    const instantanea = this.leerFilasInstantanea(consulta);
+    const despues = leerContadoresConexion(this.db);
+    if (antes.dataVersion !== despues.dataVersion || antes.totalChanges !== despues.totalChanges) {
+      throw new Error("La instantánea de lectura cambió durante la consulta");
+    }
+    return async () => {
+      const { lectura, revisionesObservadas } = construirLecturaBloquesDesdeFilas(instantanea.filasRecursoBloques);
+      const configuracion = await consultarBloquesConfiguradosCancha(consulta, { async leer() { return lectura; } });
+      const evidencias: PuertoEvidenciasDisponibilidadCancha = {
+        obtener: async (entrada) => {
+          if (entrada.recursoId !== consulta.recursoId || !fechaIgual(entrada.fecha, consulta.fecha) ||
+              configuracion.tipo === "entrada-invalida" || configuracion.tipo === "fallo-tecnico") {
+            return CONTRATO_INVALIDO;
+          }
+          return this.ensamblarPaqueteAcreditadoODegradado(entrada, instantanea, configuracion, revisionesObservadas);
+        },
+      };
+      return { configuracion, evidencias };
+    };
+  }
+
+  private leerFilasInstantanea(entrada: EntradaConsultaBloquesCancha): InstantaneaCapturada {
+    const fechaIso = codificarFecha(entrada.fecha);
+
+    // Primera sentencia de lectura dentro de BEGIN DEFERRED: fija la instantánea en SQLite.
+    const cortesActivos = prepararAll(this.db, SELECT_CORTE_ACTIVO);
+
+    if (this.alFijarInstantanea) {
+      this.alFijarInstantanea();
+    }
+
+    const { dataVersion, totalChanges } = leerContadoresConexion(this.db);
+
+    let versionesCorte: Record<string, SQLOutputValue>[] = [];
+    if (cortesActivos.length === 1 && typeof cortesActivos[0].corte_id === "string") {
+      versionesCorte = prepararAll(this.db, SELECT_VERSIONES_CORTE, cortesActivos[0].corte_id);
+    }
+
+    const filasRecursoBloques = prepararAll(
+      this.db,
+      SELECT_RECURSO_Y_BLOQUES,
+      fechaIso,
+      entrada.recursoId,
+    );
+    const todosRecursosIds = prepararAll(this.db, SELECT_TODOS_RECURSOS_IDS);
+    const todosTestigosIdentidad = prepararAll(this.db, SELECT_TODOS_TESTIGOS_IDENTIDAD);
+    const todosTestigosConfiguracion = prepararAll(this.db, SELECT_TODOS_TESTIGOS_CONFIGURACION);
+    const todasConcesionesBase = prepararAll(this.db, SELECT_TODAS_CONCESIONES_BASE);
+    const todasConcesionesOcupacion = prepararAll(this.db, SELECT_TODAS_CONCESIONES_OCUPACION);
+    const todasCoberturasIds = prepararAll(this.db, SELECT_TODAS_COBERTURAS_IDS);
+    const todosEfectosIds = prepararAll(this.db, SELECT_TODOS_EFECTOS_IDS);
+    const todosContenedoresIds = prepararAll(this.db, SELECT_TODOS_CONTENEDORES_IDS);
+
+    const filasContenedor = prepararAll(
+      this.db,
+      SELECT_CONTENEDORES_CONSULTA,
+      entrada.recursoId,
+      fechaIso,
+    );
+    const filasCobertura = prepararAll(
+      this.db,
+      SELECT_COBERTURAS_CONSULTA,
+      entrada.recursoId,
+      fechaIso,
+    );
+    const filasEfecto = prepararAll(
+      this.db,
+      SELECT_EFECTOS_CONSULTA,
+      entrada.recursoId,
+      fechaIso,
+    );
+
+    return {
+      dataVersion,
+      totalChanges,
+      cortesActivos,
+      versionesCorte,
+      filasRecursoBloques,
+      todosRecursosIds,
+      todosTestigosIdentidad,
+      todosTestigosConfiguracion,
+      todasConcesionesBase,
+      todasConcesionesOcupacion,
+      todasCoberturasIds,
+      todosEfectosIds,
+      todosContenedoresIds,
+      filasContenedor,
+      filasCobertura,
+      filasEfecto,
+    };
   }
 
   private ensamblarPaqueteAcreditadoODegradado(

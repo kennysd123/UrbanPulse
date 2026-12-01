@@ -79,6 +79,15 @@
     "test/establecimientos/presentacion/autorizacion-propietario-http.test.ts",
     "test/establecimientos/infraestructura/registro-privado-demo-sql.test.ts",
     "test/establecimientos/presentacion/registro-privado-demo-http.test.ts",
-    "test/establecimientos/presentacion/listado-privado-demo-http.test.ts"
+    "test/establecimientos/presentacion/listado-privado-demo-http.test.ts",
+    "src/disponibilidad/aplicacion/consultar-disponibilidad-publica-cancha.ts",
+    "src/disponibilidad/infraestructura/repositorio-disponibilidad-publica-cancha-sql.ts",
+    "src/disponibilidad/infraestructura/sembrar-disponibilidad-cancha-demo.ts",
+    "src/disponibilidad/presentacion/controlador-disponibilidad-publica-cancha.ts",
+    "src/disponibilidad/presentacion/openapi-disponibilidad-publica-cancha.ts",
+    "test/disponibilidad/aplicacion/consultar-disponibilidad-publica-cancha.test.ts",
+    "test/disponibilidad/infraestructura/repositorio-disponibilidad-publica-cancha-sql.test.ts",
+    "test/disponibilidad/presentacion/controlador-disponibilidad-publica-cancha.test.ts",
+    "test/disponibilidad/presentacion/correspondencia-openapi-disponibilidad-cancha.test.ts"
   ]
 }

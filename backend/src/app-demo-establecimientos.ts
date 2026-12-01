@@ -2,6 +2,11 @@ import { DatabaseSync } from "node:sqlite";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { validarRutaSqlite } from "./app-demo.js";
+import { ControladorDisponibilidadPublicaCancha } from "./disponibilidad/presentacion/controlador-disponibilidad-publica-cancha.js";
+import { RepositorioDisponibilidadPublicaCanchaSql } from "./disponibilidad/infraestructura/repositorio-disponibilidad-publica-cancha-sql.js";
+import { DDL_BLOQUES_CONFIGURADOS_CANCHA } from "./disponibilidad/infraestructura/repositorio-bloques-configurados-cancha-sql.js";
+import { DDL_ACREDITACION_SINTETICA_CANCHA_DEMO } from "./disponibilidad/infraestructura/repositorio-evidencias-sinteticas-cancha-sql.js";
+import { DDL_OCUPACIONES_SINTETICAS_CANCHA_DEMO } from "./disponibilidad/infraestructura/repositorio-ocupaciones-sinteticas-cancha-sql.js";
 import {
   DDL_SOLICITUDES_EVENTO,
   RepositorioSolicitudesEventoSql,
@@ -71,6 +76,9 @@ async function iniciar(): Promise<void> {
     db.exec("PRAGMA foreign_keys = ON;");
     db.exec(DDL_SOLICITUDES_EVENTO);
     db.exec(DDL_ESTABLECIMIENTOS);
+    db.exec(DDL_BLOQUES_CONFIGURADOS_CANCHA);
+    db.exec(DDL_ACREDITACION_SINTETICA_CANCHA_DEMO);
+    db.exec(DDL_OCUPACIONES_SINTETICAS_CANCHA_DEMO);
 
     const repoSolicitudes = new RepositorioSolicitudesEventoSql(db);
     const repoColeccion = new RepositorioColeccionSolicitudesEventoSql(db);
@@ -92,6 +100,9 @@ async function iniciar(): Promise<void> {
       catalogoEstablecimientos: controladorCatalogo,
       fichaEstablecimiento: controladorFicha,
       conEstablecimientos: true,
+      disponibilidadCancha: new ControladorDisponibilidadPublicaCancha(
+        new RepositorioDisponibilidadPublicaCanchaSql(db),
+      ),
       registroEstablecimiento: process.env["URBANPULSE_REGISTRO_PRIVADO"] === "1"
         ? componerRegistroPrivadoDemo(db).controlador
         : undefined,

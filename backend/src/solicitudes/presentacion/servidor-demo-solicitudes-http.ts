@@ -1,4 +1,8 @@
 import { crearDocumentacionDemo } from "./documentacion-api-demo.js";
+import {
+  esDestinoDisponibilidadCancha,
+  type ControladorDisponibilidadPublicaCancha,
+} from "../../disponibilidad/presentacion/controlador-disponibilidad-publica-cancha.js";
 import type { PuertoLecturaColeccionSolicitudesEvento } from "../aplicacion/consultar-coleccion-solicitudes-evento.js";
 import {
   ControladorColeccionSolicitudesEvento,
@@ -37,6 +41,7 @@ export type DependenciasServidorDemo = Readonly<{
   fichaEstablecimiento?: ControladorFichaEstablecimiento;
   registroEstablecimiento?: ControladorRegistroEstablecimientoDemo;
   conEstablecimientos?: boolean;
+  disponibilidadCancha?: ControladorDisponibilidadPublicaCancha;
 }>;
 
 // Ciclo de vida y despacho unificados para demostración local.
@@ -58,6 +63,7 @@ export class ServidorDemoSolicitudesHttp {
     const ficha = dependencias.fichaEstablecimiento;
     const registroEstablecimiento = dependencias.registroEstablecimiento;
     const conEstablecimientos = Boolean(dependencias.conEstablecimientos);
+    const disponibilidadCancha = dependencias.disponibilidadCancha;
 
     const documentacion = crearDocumentacionDemo(
       Boolean(puertoLectura),
@@ -66,6 +72,7 @@ export class ServidorDemoSolicitudesHttp {
       Boolean(registroEstablecimiento),
       registroEstablecimiento?.conListado,
       registroEstablecimiento?.conEdicion,
+      Boolean(disponibilidadCancha),
     );
 
     this.servidor = createServer((req, res) => {
@@ -76,7 +83,9 @@ export class ServidorDemoSolicitudesHttp {
         manejarPeticion(req: IncomingMessage, res: ServerResponse): Promise<void>;
       };
 
-      if (registroEstablecimiento && (esDestinoRegistroEstablecimiento(url)
+      if (disponibilidadCancha && esDestinoDisponibilidadCancha(url)) {
+        controladorActivo = disponibilidadCancha;
+      } else if (registroEstablecimiento && (esDestinoRegistroEstablecimiento(url)
         || (registroEstablecimiento.conListado
           && (esDestinoFichaBorrador(url) || (req.method === "GET" && esDestinoListadoBorradores(url)))))) {
         controladorActivo = registroEstablecimiento;

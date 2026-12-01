@@ -1,4 +1,8 @@
 import { RUTA_SOLICITUDES_EVENTO } from "./controlador-solicitud-evento.js";
+import { RUTA_DISPONIBILIDAD_CANCHA } from "../../disponibilidad/presentacion/controlador-disponibilidad-publica-cancha.js";
+import {
+  esquemasDisponibilidadCancha, operacionDisponibilidadCancha,
+} from "../../disponibilidad/presentacion/openapi-disponibilidad-publica-cancha.js";
 import { RUTA_FICHA_BORRADOR, RUTA_REGISTRO_ESTABLECIMIENTO } from "../../establecimientos/presentacion/controlador-registro-establecimiento-demo.js";
 import {
   esquemaEdicionBorradorDemo, esquemasListadoBorradoresDemo, esquemasRegistroEstablecimientoDemo,
@@ -104,6 +108,7 @@ export function crearOpenApiDemo(
   conRegistroEstablecimiento = false,
   conListadoBorradores = false,
   conEdicionBorrador = false,
+  conDisponibilidadCancha = false,
 ) {
   const paths: Record<string, unknown> = {
     [RUTA_SOLICITUDES_EVENTO]: {
@@ -229,6 +234,10 @@ export function crearOpenApiDemo(
     paths["/api/v1/demo/solicitudes-evento"] = { get: operacionColeccion() };
   }
 
+  if (conDisponibilidadCancha) {
+    paths[RUTA_DISPONIBILIDAD_CANCHA] = { get: operacionDisponibilidadCancha };
+  }
+
   if (conEstablecimientos) {
     paths["/api/v1/demo/establecimientos"] = { get: operacionCatalogoEstablecimientos() };
     paths["/api/v1/demo/establecimientos/{establecimientoId}"] = {
@@ -264,6 +273,7 @@ export function crearOpenApiDemo(
         securitySchemes: { bearerPropietarioDemo: { type: "http", scheme: "bearer" } },
       } : {}),
       schemas: {
+        ...(conDisponibilidadCancha ? esquemasDisponibilidadCancha : {}),
         ...(conRegistroEstablecimiento ? esquemasRegistroEstablecimientoDemo : {}),
         ...(conRegistroEstablecimiento && conListadoBorradores ? esquemasListadoBorradoresDemo : {}),
         ...(conRegistroEstablecimiento && conListadoBorradores && conEdicionBorrador ? esquemaEdicionBorradorDemo : {}),

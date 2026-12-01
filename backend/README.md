@@ -245,8 +245,30 @@ Pruebas unitarias de Dominio y Aplicación en `backend/test/disponibilidad/`:
 - `test/disponibilidad/dominio/evaluar-disponibilidad-cancha.test.ts`: Cubre los requisitos D1 a D6 y las precisiones normativas B1 (acreditaciones y corte), B2 (pertinencia de faltantes), B3 (respaldo explícito de inventarios) y B4 (independencia espacial mediante asignaciones y `alcanceRef`).
 - `test/disponibilidad/aplicacion/consultar-disponibilidad-cancha.test.ts`: Valida adquisición única, tratamiento de excepciones y fallos del puerto, y rechazo estructural runtime.
 
-### Límites y restricciones
+### Límites del evaluador interno
 
-- Evaluación exclusivamente sintética en memoria; no expone endpoints HTTP, controladores ni rutas web.
-- No almacena datos ni interactúa con la base SQLite o caché Redis.
-- No genera reservas ni confirma transacciones; las decisiones operativas PC-05, PC-11, RF13 y ADR-012 permanecen abiertas y pendientes.
+El evaluador puro opera en memoria sobre el paquete que recibe. La consulta pública de la demo obtiene los datos sintéticos de SQLite y usa el mismo evaluador para cada bloque. PC-05, PC-11, RF13 y ADR-012 siguen pendientes.
+
+## Demostración de disponibilidad pública de cancha
+
+Desde `backend`, compile y siembre una base sintética nueva fuera del repositorio. La ruta de demostración de este ejemplo se genera para cada ejecución.
+
+```powershell
+node node_modules/typescript/bin/tsc -p tsconfig.json
+$env:URBANPULSE_SQLITE_PATH = Join-Path $env:TEMP ("urbanpulse-disponibilidad-" + [guid]::NewGuid() + ".sqlite")
+$env:URBANPULSE_PUERTO = '3000'
+node dist/src/disponibilidad/infraestructura/sembrar-disponibilidad-cancha-demo.js $env:URBANPULSE_SQLITE_PATH
+node dist/src/app-demo-establecimientos.js
+```
+
+En [Swagger UI](http://127.0.0.1:3000/docs), abra **Disponibilidad de cancha**, pulse **Try it out** y ejecute `GET /api/v1/demo/canchas/{recursoId}/disponibilidad?fecha=YYYY-MM-DD`. Use `demo-rec-cancha-01-a` y consulte estas fechas en `America/Lima`.
+
+| Fecha | Respuesta de la base sembrada |
+| --- | --- |
+| `2028-02-29` | Configuración acreditada. El bloque 09:00–10:00 tiene una restricción sintética incompatible. Los bloques 07:00–09:00 y 23:00–01:00 tienen evidencia espacial insuficiente. El último lleva el día siguiente en `fin.fecha`. |
+| `2028-03-01` | Configuración acreditada con cero bloques. |
+| `2028-03-02` | Configuración indeterminada y lista vacía, con `motivosNoDeterminable`. |
+
+Una consulta correcta devuelve 200 y `Cache-Control: no-store`. Un recurso inexistente, inactivo o no publicado devuelve 404. Fecha, ruta o modalidad inválidas devuelven 400. El contrato en `/openapi.json` incluye también 405, 500 y 503. La demo SQLite puede acreditar impedimentos, y los casos sin evidencia espacial suficiente conservan el dictamen indeterminado. La respuesta declara `garantiaReserva: false` y `retencionCreada: false`.
+
+En desarrollo web use URLs relativas bajo `/api` y configure el proxy de mismo origen hacia `http://127.0.0.1:3000`. Swagger y la API se sirven desde el mismo origen. Si ese puerto ya está en uso, configure otro puerto en el backend y el mismo destino en el proxy.
