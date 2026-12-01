@@ -5,7 +5,7 @@
 - Validación técnica: `openspec validate gestionar-actividad-recursos-propios-rf09-demo --strict --no-interactive` conforme.
 - Aprobación Apply: explícita sobre las cinco huellas de Propose R1. Se comprobaron las cinco huellas, la rama y el HEAD antes de editar.
 - Evidencia del responsable: «URBANPULSE — RF09-B-R1-APPROVE-AND-APPLY» autoriza Apply, Tests y Verify de las cuatro tareas.
-- Staging selectivo de RF09-B autorizado para la base indicada. Commit, push, Sync y Archive requieren autorización posterior.
+- Cierre humano, Sync y Archive autorizados y completados. Push pendiente de autorización.
 
 ## Huellas SHA-256 de Propose R1
 
@@ -31,3 +31,8 @@ Las huellas corresponden a la propuesta revisada antes de Apply. El avance de im
 - Las pruebas se ejecutaron con Node 24.14.0 y npm 11.9.0. El backend declara Node 24.22.3 y npm 11.19.1.
 - Cuatro pruebas omitidas quedan pendientes de reproducción en un entorno compatible.
 - Se conservan las observaciones de RF09-A sobre el acoplamiento entre Recursos y Solicitudes por reutilización de utilidades HTTP y de paginación, y la actualización pendiente de EQ-04 para distinguir la seguridad acreditada de la demo de la seguridad de producción.
+
+## Cierre humano y sincronización
+
+- 01/12/2026 (America/Lima). «URBANPULSE — RF09-B-CLOSURE-AND-RF09-C-PROPOSE» autorizó el cierre, el commit técnico, Sync, Archive y el commit documental.
+- Commit técnico `60fd7c6c03c00428347c132cf89d8a9f51cdfcab`. AR-01 a AR-04 se sincronizaron en la [spec principal](../../../specs/actividad-privada-recursos-rf09-demo/spec.md). Se archivó el change conservando las cuatro observaciones de aceptación.
