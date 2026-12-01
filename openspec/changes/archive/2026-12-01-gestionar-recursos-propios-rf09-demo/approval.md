@@ -5,7 +5,7 @@
 - Validación técnica: `openspec validate gestionar-recursos-propios-rf09-demo --strict --no-interactive` conforme.
 - Aprobación Apply: autorizado explícitamente sobre las cinco huellas de Propose R1.
 - Evidencia del responsable: «URBANPULSE — PANEL-R1-CLOSURE-AND-RF09-PROPOSE» autoriza elaborar esta propuesta.
-- Verify: GR-01 a GR-04 comprobados y aceptados. Staging selectivo autorizado para RF09-A. Commit, push, Sync y Archive pendientes de autorización separada.
+- Verify: GR-01 a GR-04 comprobados y aceptados. Staging, commit, Sync y Archive autorizados y ejecutados. Push pendiente de autorización.
 
 ## Huellas SHA-256 aprobadas de Propose R1, antes de Apply
 
@@ -37,3 +37,8 @@
 - Recursos reutiliza utilidades HTTP y de paginación de Solicitudes. Se registra el acoplamiento entre los dos módulos.
 - La matriz de evidencia EQ-04 requiere una actualización para distinguir la seguridad acreditada en la demo de la seguridad de producción.
 - Las dos observaciones quedan registradas para seguimiento posterior. Esta aceptación se limita al incremento existente.
+
+## Cierre humano, Sync y Archive
+
+- 01/12/2026 (America/Lima). El responsable autorizó el commit técnico, el cierre humano, Sync, Archive y el commit documental en «URBANPULSE — RF09-A-CLOSURE-AND-RF09-B-PROPOSE».
+- Commit técnico `05b146560dbdebb0bf472c92e293f906e2f2d460`. GR-01 a GR-04 se sincronizaron en la [spec principal](../../../specs/gestion-privada-recursos-rf09-demo/spec.md). Se conservaron las observaciones no bloqueantes de acoplamiento y EQ-04.
