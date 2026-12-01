@@ -35,3 +35,15 @@ El responsable emitió el dictamen **CONFORME CON OBSERVACIONES** en «URBANPULS
 - La acreditación de una configuración temporal es independiente de la acreditación de disponibilidad.
 - Socket.IO, las reservas y los pagos siguen pendientes. PC-05 permanece abierto.
 - Commit, Sync, Archive y push requieren autorización posterior.
+
+## Cierre formal · 01/12/2026
+
+El responsable emitió el dictamen **CONFORME PARA COMMIT Y ARCHIVE** en «URBANPULSE — FUNCTIONAL-INTEGRATION-R1-FORMAL-CLOSURE». Aprobó las once rutas del índice, el tree `cd22bdc897126c2d70886fc3c1a81e1965e1eb63` y su SHA-256 `2a8af552539fa5ac7114be087e544baef45294bbc8a6c9e4b0b562603d2956cc` sobre 348 bytes binarios de `git cat-file tree`.
+
+- Commit técnico `357f186a76b1cd941929a316de64d3e307c8243d` sobre el merge aprobado `b73deba98aa0cb10ee197501f250ee3b75bec3ad`. Cinco tareas completas. Se conservan las cuatro huellas históricas de Propose R1 y las evidencias de Apply, Tests y Verify ya aceptadas.
+- Cierre mediante Archive con `skip_specs: true` y sin deltas de especificación. Las capacidades sincronizadas se preservan.
+- Alcance de desarrollo y demostración local. La SQLite sintética es compartida y los escenarios A y B son independientes. B permanece en `r1` en la demo activa. El manifiesto sintético de RF09-D vence siete días después de la siembra. La configuración y la disponibilidad se acreditan por separado.
+- Los flujos privados de P01–P12 se acreditaron por HTTP. La comprobación visual autenticada en navegador queda pendiente de Antigravity. P12 permanece de solo lectura y el POST RF09-D está disponible mediante HTTP y Swagger.
+- Socket.IO sigue pendiente de implementación, ADR-013 de adopción y PC-05 permanece abierto. Reservas y pagos siguen pendientes.
+
+Referencias de la propuesta desde el archivo: [R2](../../../specs/consulta-publica-disponibilidad-cancha/spec.md), [R3](../../../specs/agenda-publica-cancha-r3/spec.md), [RF09-C](../../../specs/consulta-privada-configuracion-temporal-rf09-demo/spec.md), [RF09-D](../../../specs/configuracion-operativa-bloques-cancha-rf09-demo/spec.md), [solicitudes contextuales](../../../specs/solicitudes-evento-contextuales-demo/spec.md) y [catálogo ADR](../../../../Doc/01-analisis-de-sistema/07-decisiones-arquitectonicas.md). Los enlaces relativos de proposal.md corresponden a la ubicación original de Propose R1.
