@@ -8,7 +8,7 @@ Permitir a los visitantes consultar las canchas de un establecimiento desde tarj
 
 ### Requirement: Tarjetas individuales de canchas en UI-C03
 
-La ficha pública de un establecimiento de categoría `cancha` SHALL conservar su información general publicada y presentar cada recurso de `establecimiento.recursos` en una tarjeta individual con nombre, capacidad referencial (si existe), tarifa referencial (si existe) y un enlace `Ver disponibilidad` hacia `/establecimientos/:establecimientoId/recursos/:recursoId`.
+La ficha pública de un establecimiento de categoría `cancha` SHALL conservar su información general publicada y presentar cada recurso de `establecimiento.recursos` en una tarjeta individual con nombre, capacidad referencial (si existe) y tarifa referencial (si existe). Cuando la agenda R3 esté habilitada en `/openapi.json`, cada tarjeta SHALL ofrecer un enlace `Ver disponibilidad` hacia `/establecimientos/:establecimientoId/recursos/:recursoId`; cuando R3 no se publique en el entorno, SHALL aplicarse la degradación controlada hacia R2 sin ofrecer enlaces muertos a UI-C04.
 
 #### Scenario: Navegar desde la ficha general hacia una cancha
 

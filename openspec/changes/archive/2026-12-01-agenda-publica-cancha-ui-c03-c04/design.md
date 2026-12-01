@@ -38,4 +38,4 @@ El backend R3 (`http://127.0.0.1:30211`) publica `GET /api/v1/demo/canchas/{recu
 ## Risks / Trade-offs
 
 - La actualización periódica REST puede coincidir con un cambio manual de fecha: se mitiga abortando la petición previa y validando `requestId === activeRequestId` antes de actualizar estado.
-- `CourtAvailability.tsx` dejará de montarse en `PlaceDetail.tsx` para UI-C03; sus utilidades de formato y estilos tabulares en `styles.css` se reutilizan en `CourtAgenda.tsx`.
+- `CourtAvailability.tsx` permanece montado en `PlaceDetail.tsx` únicamente como degradación controlada temporal hacia R2 cuando `/openapi.json` no publica el endpoint R3 (`/agenda`), evitando enlaces muertos en UI-C03 y sin inventar estados R3. Cuando R3 está disponible, `CourtAvailability.tsx` no se monta y sus estilos base en `styles.css` se reutilizan en `CourtAgenda.tsx`.
