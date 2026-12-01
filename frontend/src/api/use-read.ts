@@ -5,13 +5,13 @@ type Result<T> = { status: "loading" }
   | { status: "ready"; data: T }
   | { status: "error"; error: unknown };
 
-export function useRead<T>(path: string) {
+export function useRead<T>(path: string, bearer?: string) {
   const [attempt, setAttempt] = useState(0);
   const [response, setResponse] = useState<{ path: string; attempt: number; result: Result<T> }>();
 
   useEffect(() => {
     const controller = new AbortController();
-    void read<T>(path, controller.signal).then(
+    void read<T>(path, controller.signal, bearer).then(
       (data) => {
         if (!controller.signal.aborted) setResponse({ path, attempt, result: { status: "ready", data } });
       },
@@ -20,7 +20,7 @@ export function useRead<T>(path: string) {
       },
     );
     return () => controller.abort();
-  }, [path, attempt]);
+  }, [path, attempt, bearer]);
 
   const result: Result<T> = response?.path === path && response.attempt === attempt
     ? response.result

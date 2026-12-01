@@ -2,17 +2,15 @@ import tailwindcss from "@tailwindcss/vite";
 import { defineConfig, loadEnv } from "vite";
 
 export default defineConfig(({ mode }) => {
-  const { URBANPULSE_API_ORIGIN = "http://127.0.0.1:3000" } = loadEnv(mode, process.cwd(), "");
+  const { URBANPULSE_API_ORIGIN = "http://127.0.0.1:30207" } = loadEnv(mode, process.cwd(), "");
+  const route = { target: URBANPULSE_API_ORIGIN, changeOrigin: true };
   const proxy = {
-    "^/api/v1/(?:demo/establecimientos|demo/canchas/[^/?]+/disponibilidad|solicitudes-evento)(?:/|\\?|$)": {
-      target: URBANPULSE_API_ORIGIN,
-      changeOrigin: true,
-    },
-    "^/api/openapi\\.json$": {
-      target: URBANPULSE_API_ORIGIN,
-      changeOrigin: true,
-      rewrite: () => "/openapi.json",
-    },
+    "^/api/v1/demo/establecimientos(?:/[^/?]+)?(?:\\?.*)?$": route,
+    "^/api/v1/demo/canchas/[^/?]+/disponibilidad(?:\\?.*)?$": route,
+    "^/api/v1/solicitudes-evento(?:/[^/?]+)?$": route,
+    "^/api/v1/propietario/establecimientos(?:/[A-Za-z0-9_-]{1,64})?(?:\\?.*)?$": route,
+    "^/api/v1/propietario/solicitudes-evento(?:\\?.*)?$": route,
+    "^/api/openapi\\.json$": { ...route, rewrite: () => "/openapi.json" },
   };
 
   return {

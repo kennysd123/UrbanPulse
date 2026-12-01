@@ -1,12 +1,10 @@
 import { categories, type Category } from "../api/contracts";
 import { CategoryIcon } from "../components/Places";
-import pitchPhoto from "../assets/huamanga-futbol.webp";
 
 export function Home() {
   return (
     <>
       <section className="hero">
-        <img className="hero-image" src={pitchPhoto} alt="" fetchPriority="high" />
         <div className="hero-content">
           <p className="hero-location"><span aria-hidden="true">●</span> Huamanga, Ayacucho</p>
           <h1>Encuentra tu<br />próximo plan<span>.</span></h1>
