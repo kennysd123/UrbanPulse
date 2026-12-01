@@ -86,6 +86,40 @@ export type CourtAvailability = (
   | { estadoConfiguracion: "no-determinable"; motivosNoDeterminable: string[] }
 );
 
+export type AgendaBlockState = "libre" | "reservado" | "bloqueado" | "impedido" | "indeterminado";
+
+export type CourtAgendaBlock = {
+  inicio: CivilInstant;
+  fin: CivilInstant;
+} & (
+  | { estado: "libre" | "reservado" | "bloqueado" }
+  | { estado: "impedido"; motivo: string }
+  | { estado: "indeterminado"; motivos: string[] }
+);
+
+export type CourtAgendaResponse = {
+  estado: "consultada";
+  naturalezaEvidencia: "sintetica";
+  recursoId: string;
+  establecimientoId: string;
+  fecha: string;
+  referenciaTemporal: "America/Lima";
+  garantiaReserva: false;
+  retencionCreada: false;
+  consultadaEn: string;
+} & (
+  | {
+      estadoConfiguracion: "acreditada";
+      revisionConfiguracion: string;
+      bloques: CourtAgendaBlock[];
+    }
+  | {
+      estadoConfiguracion: "no-determinable";
+      motivosNoDeterminable: string[];
+      bloques: [];
+    }
+);
+
 export type EventRequest = {
   solicitudId: string;
   clienteId: string;
