@@ -1,10 +1,10 @@
 # Revisión del change
 
-- Estado metodológico: Apply, Tests y Verify de R1 completos y aceptados. Staging selectivo autorizado.
+- Estado metodológico: R3 cerrado por el responsable con dictamen **CONFORME CON OBSERVACIONES**. Especificación sincronizada y change archivado.
 - Base: Sprint 02 publicado `0690bbd3035717886c7e77b559678465b7e461b6`, rama `codex/disponibilidad-publica-cancha-r3`.
 - Evidencia del responsable: «URBANPULSE — BACKEND-CANCHA-DISPONIBILIDAD-RESERVAS-ROADMAP» autoriza preparar Propose R1.
 - «URBANPULSE — PUBLIC-COURT-AGENDA-R3-APPROVE-AND-APPLY» aprueba Apply, Tests y Verify de las cinco tareas para lectura sintética. Las cinco huellas coincidieron antes de Apply y se revisó el alcance funcional.
-- Commit, Sync, Archive, merge y push quedan pendientes de sus respectivas autorizaciones.
+- El cierre autoriza el commit técnico y el documental, Sync de agenda R3 y Archive del change. Merge y push requieren autorización posterior.
 
 ## Huellas SHA-256 de Propose R1
 
@@ -36,3 +36,11 @@ Las huellas corresponden a Propose R1 antes de Apply. La variación posterior de
 - La configuración operativa privada y sus escrituras quedan fuera de R3.
 
 Durante el staging se normalizaron las líneas vacías al final de `approval.md`, `design.md`, `proposal.md`, `spec.md` y `tasks.md`. Las huellas anteriores identifican los artefactos originales de Propose R1.
+
+## Cierre formal del 01/12/2026
+
+«URBANPULSE — PUBLIC-COURT-AGENDA-R3-FORMAL-CLOSURE» aprueba los 24 archivos del staging, el commit técnico, Sync y Archive. Se conserva el dictamen **CONFORME CON OBSERVACIONES** y sus seis observaciones.
+
+- Commit técnico `5889dca0aa069ff0295a64d0e147048091fc24d7`, padre `0690bbd3035717886c7e77b559678465b7e461b6`.
+- Árbol técnico `ccd3a736111ae311244b6cbbcd27f638798beac8` y SHA-256 `21fc827f250074c2734486b956ba6c5c30a43957e74627d7a5c534ff27130a3e`, recomputado sobre los 348 bytes de `git cat-file tree`.
+- Sync incorpora AG-01 a AG-04 en la [especificación principal](../../../specs/agenda-publica-cancha-r3/spec.md).
