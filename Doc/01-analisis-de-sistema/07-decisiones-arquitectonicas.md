@@ -315,3 +315,13 @@ RN-13 y la prohibición concurrente se conservan; PC-05 y PC-08 requieren diseñ
 | Aprobado sin confirmación, conciliación y devolución cuando corresponda | HU09 → RF19; RF14 para resumen autorizado. | RC04/RF19 → DA08 → ADR-008/ADR-012; DA06 como contexto del proveedor. | EQ-03/EQ-08: fallos, reintentos y evidencia persistida. |
 
 **Estado de ADR-012:** decisiones funcionales establecidas por solicitud; respuesta arquitectónica propuesta, proveedor y capacidades por verificar. Revisión documental, diseño, aprobación de producción y evidencias pendientes. Ningún cierre anterior acredita estos mecanismos o una integración implementada. Se conserva el antecedente de cierre ADR-001–ADR-011 del 16/10/2026; no se emite un cierre aprobado para ADR-012.
+
+---
+
+## 8. Registro y alcance de ADR-013 (Piloto de notificaciones en tiempo real de agenda)
+
+**Estado de ADR-013:** **Adoptada exclusivamente para el piloto de notificaciones de agenda pública de cancha** ([ADR-013](adr/ADR-013-notificaciones-tiempo-real-agenda.md)), aprobada con observaciones `RT-OBS-01`–`RT-OBS-05` el 01/12/2026.
+
+- **Decisión adoptada:** **Socket.IO** como canal de invalidación de agenda pública (`agenda.cambiada`), emisión directa posterior al `COMMIT` de SQLite (sin Outbox transaccional en el piloto), y recuperación autoritativa mediante **REST R3** (`GET /api/v1/demo/canchas/{recursoId}/agenda`).
+- **Alcance y límites:** Instancia única habilitada mediante `URBANPULSE_AGENDA_TIEMPO_REAL=1`; entrega *at-most-once* por defecto con posibilidad de perder notificaciones (recuperadas mediante polling REST de respaldo de 30 s, reconexión, retorno a pestaña visible y actualización manual); validación de elegibilidad pública neutral sin exponer datos privados (`RT-OBS-01`); ACK obligatorio en suscripción/desuscripción (`RT-OBS-02`); límites de seguridad y tamaño (`RT-OBS-04`); objetivo experimental `p95 <= 2 s` pendiente de medición E2E completa (`RT-OBS-05`).
+- **Restricciones preservadas:** No se extiende a reservas, pagos ni otros eventos críticos; no sustituye transacciones, guardas de concurrencia ni evidencias G7; mantiene a Redis (ADR-010) y RabbitMQ (ADR-011) en su alcance exclusivo de fichas públicas; conserva **PC-05** y **RF13** abiertos.

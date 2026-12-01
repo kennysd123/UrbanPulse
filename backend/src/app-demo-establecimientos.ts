@@ -20,6 +20,9 @@ import { ControladorSolicitudesContextualesDemo } from "./solicitudes/presentaci
 import { ControladorDisponibilidadPublicaCancha } from "./disponibilidad/presentacion/controlador-disponibilidad-publica-cancha.js";
 import { RepositorioDisponibilidadPublicaCanchaSql } from "./disponibilidad/infraestructura/repositorio-disponibilidad-publica-cancha-sql.js";
 import { RepositorioAgendaPublicaCanchaSql } from "./disponibilidad/infraestructura/repositorio-agenda-publica-cancha-sql.js";
+import type { PuertoNotificacionAgendaPublica } from "./disponibilidad/aplicacion/puerto-notificacion-agenda-publica.js";
+import { AdaptadorSocketAgendaPublica } from "./disponibilidad/infraestructura/adaptador-socket-agenda-publica.js";
+import { ServidorSocketAgendaPublica } from "./disponibilidad/infraestructura/servidor-socket-agenda-publica.js";
 import { DDL_BLOQUES_CONFIGURADOS_CANCHA } from "./disponibilidad/infraestructura/repositorio-bloques-configurados-cancha-sql.js";
 import { DDL_ACREDITACION_SINTETICA_CANCHA_DEMO } from "./disponibilidad/infraestructura/repositorio-evidencias-sinteticas-cancha-sql.js";
 import { DDL_OCUPACIONES_SINTETICAS_CANCHA_DEMO } from "./disponibilidad/infraestructura/repositorio-ocupaciones-sinteticas-cancha-sql.js";
@@ -47,7 +50,11 @@ import {
   DDL_IDENTIDAD_DEMO, RepositorioIdentidadDemoSql,
 } from "./usuarios/infraestructura/repositorio-identidad-demo-sql.js";
 
-export function componerRegistroPrivadoDemo(db: DatabaseSync, piloto = false) {
+export function componerRegistroPrivadoDemo(
+  db: DatabaseSync,
+  piloto = false,
+  notificadorAgenda?: PuertoNotificacionAgendaPublica,
+) {
   const cuentas = { propietario: "demo-propietario-rf08", cliente: "demo-cliente-rf08" };
   const operador = Symbol("operador del registro sintético");
   const repoUsuarios = new RepositorioIdentidadDemoSql(db);
@@ -95,6 +102,7 @@ export function componerRegistroPrivadoDemo(db: DatabaseSync, piloto = false) {
     ),
     revisionBloques: () => piloto ? new ControladorRevisionBloquesPiloto(
       new RevisarBloquesCanchaDemo(trabajoRecursos(), new RepositorioRevisionBloquesPilotoSql(db)),
+      notificadorAgenda,
     ) : undefined,
     solicitudesContextuales: () => {
       db.exec(DDL_SOLICITUDES_CONTEXTUALES_DEMO);
@@ -145,8 +153,16 @@ async function iniciar(): Promise<void> {
       repoFicha,
     );
 
+    const tiempoReal = process.env["URBANPULSE_AGENDA_TIEMPO_REAL"] === "1"
+      && process.env["URBANPULSE_AGENDA_CANCHA_R3"] === "1";
+    let socketAgenda: ServidorSocketAgendaPublica | undefined;
+    let adaptadorSocket: AdaptadorSocketAgendaPublica | undefined;
+    const notificadorAgenda: PuertoNotificacionAgendaPublica | undefined = tiempoReal
+      ? { notificarCambio: (cambio) => adaptadorSocket?.notificarCambio(cambio) }
+      : undefined;
+
     const perfilPrivado = process.env["URBANPULSE_REGISTRO_PRIVADO"] === "1"
-      ? componerRegistroPrivadoDemo(db, piloto)
+      ? componerRegistroPrivadoDemo(db, piloto, notificadorAgenda)
       : undefined;
     const servidor = new ServidorDemoSolicitudesHttp({
       registro: repoSolicitudes,
@@ -166,7 +182,12 @@ async function iniciar(): Promise<void> {
       recursosPropios: perfilPrivado?.recursosPropios(),
       configuracionTemporal: perfilPrivado?.configuracionTemporal(),
       revisionBloques: perfilPrivado?.revisionBloques(),
+      alDetener: async () => { await socketAgenda?.cerrar(); },
     });
+    if (tiempoReal) {
+      socketAgenda = new ServidorSocketAgendaPublica(servidor.obtenerServidorHttp(), db);
+      adaptadorSocket = new AdaptadorSocketAgendaPublica(socketAgenda);
+    }
 
     const info = await servidor.iniciar(Number(process.env["URBANPULSE_PUERTO"]) || 3000);
     console.log(

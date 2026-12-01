@@ -57,12 +57,14 @@ export type DependenciasServidorDemo = Readonly<{
   recursosPropios?: ControladorRecursosPropiosDemo;
   configuracionTemporal?: ControladorConfiguracionTemporalDemo;
   revisionBloques?: ControladorRevisionBloquesPiloto;
+  alDetener?: () => Promise<void>;
 }>;
 
 // Ciclo de vida y despacho unificados para demostración local.
 export class ServidorDemoSolicitudesHttp {
   private readonly servidor: Server;
   private readonly controlador: ControladorSolicitudEvento;
+  private readonly alDetener?: () => Promise<void>;
   private puertoAsignado: number | null = null;
 
   constructor(dependencias: DependenciasServidorDemo) {
@@ -84,6 +86,7 @@ export class ServidorDemoSolicitudesHttp {
     const configuracionTemporal = dependencias.configuracionTemporal;
     const agendaCancha = dependencias.agendaCancha;
     const revisionBloques = dependencias.revisionBloques;
+    this.alDetener = dependencias.alDetener;
 
     const documentacion = crearDocumentacionDemo(
       Boolean(puertoLectura),
@@ -169,17 +172,24 @@ export class ServidorDemoSolicitudesHttp {
     });
   }
 
-  detener(): Promise<void> {
-    return new Promise((resolve, reject) => {
-      if (!this.servidor.listening) {
-        resolve();
-        return;
-      }
+  async detener(): Promise<void> {
+    if (this.alDetener) {
+      await this.alDetener();
+    }
+    if (!this.servidor.listening) {
+      return;
+    }
+    this.servidor.closeIdleConnections?.();
+    await new Promise<void>((resolve, reject) => {
       this.servidor.close((err) => {
         if (err) reject(err);
         else resolve();
       });
     });
+  }
+
+  obtenerServidorHttp(): Server {
+    return this.servidor;
   }
 
   obtenerPuerto(): number | null {
