@@ -20,6 +20,7 @@ import type {
   UniversoSintetico,
   ReferenciaResuelta,
   ClaseHecho,
+  ClaseEfecto,
   ClaseConsulta,
   Faltante,
   LimiteFaltante,
@@ -163,10 +164,36 @@ function conjuntosIguales(a: readonly string[], b: readonly string[]): boolean {
   );
 }
 
+export type FundamentoImpedimentoCancha = Readonly<{
+  hechoId: string;
+  efectoId: string;
+  clase: ClaseEfecto;
+  periodo: PeriodoValidado;
+}>;
+
+export type ResultadoCanchaConFundamentos = ResultadoPuroCancha | Readonly<{
+  tipo: "impedido";
+  motivo: "uso-incompatible";
+  fundamentos: readonly FundamentoImpedimentoCancha[];
+}>;
+
+export function sinFundamentosCancha(resultado: ResultadoCanchaConFundamentos): ResultadoPuroCancha {
+  return "fundamentos" in resultado
+    ? { tipo: resultado.tipo, motivo: resultado.motivo }
+    : resultado;
+}
+
 export function evaluarDisponibilidadCancha(
   entrada: EntradaEvaluacionCancha,
   paquete: PaqueteEvidencias<PeriodoPreparado>,
 ): ResultadoPuroCancha {
+  return sinFundamentosCancha(evaluarDisponibilidadCanchaConFundamentos(entrada, paquete));
+}
+
+export function evaluarDisponibilidadCanchaConFundamentos(
+  entrada: EntradaEvaluacionCancha,
+  paquete: PaqueteEvidencias<PeriodoPreparado>,
+): ResultadoCanchaConFundamentos {
   // 1. Validación intrínseca de entrada
   if (
     typeof entrada.recursoId !== "string" ||
@@ -1881,7 +1908,7 @@ export function evaluarDisponibilidadCancha(
 
   // Evaluar efectos candidatos de impedimento (independiente del orden de llegada)
   const anomaliaOcupaciones = diagnosticarAnomaliasDeOcupaciones(false);
-  let hayImpedimentoConcluyente = false;
+  const fundamentos: FundamentoImpedimentoCancha[] = [];
   let hayContradiccionPertinente = anomaliaOcupaciones === "contradictorio";
   let hayVisionIncoherente = anomaliaOcupaciones === "vision-no-coherente";
   let hayDependenciaFueraDelAlcance = false;
@@ -1934,7 +1961,12 @@ export function evaluarDisponibilidadCancha(
       if (motivoFaltante === "contradictorio") hayContradiccionPertinente = true;
       else if (motivoFaltante === "vision-no-coherente") hayVisionIncoherente = true;
       else if (motivoFaltante || coberturaOcupacionesDesconocida) hayInsuficienciaOcupaciones = true;
-      else hayImpedimentoConcluyente = true;
+      else fundamentos.push({
+        hechoId: efectoEvidencia.respaldo.hechoId,
+        efectoId: ef.efectoId,
+        clase: ef.clase,
+        periodo: diagEfecto.periodoEfecto,
+      });
     } else {
       // Cruce temporal con otro recurso
       if (recursosIndependientesAcreditados.has(ef.recursoAfectadoId)) {
@@ -1977,7 +2009,7 @@ export function evaluarDisponibilidadCancha(
   // Paso 11: ambos motivos espaciales se registran solo para cruces
   // acreditados de otros recursos sin independencia demostrada.
   if (
-    hayImpedimentoConcluyente &&
+    fundamentos.length > 0 &&
     !hayEfectoDeAmbitoDesconocido &&
     !hayInsuficienciaEspacial &&
     !hayDependenciaFueraDelAlcance
@@ -1985,6 +2017,7 @@ export function evaluarDisponibilidadCancha(
     return {
       tipo: "impedido",
       motivo: "uso-incompatible",
+      fundamentos,
     };
   }
 

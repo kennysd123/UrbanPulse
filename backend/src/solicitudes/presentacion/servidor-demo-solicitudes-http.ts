@@ -9,7 +9,7 @@ import {
   esDestinoSolicitudesContextuales, type ControladorSolicitudesContextualesDemo,
 } from "./controlador-solicitudes-contextuales-demo.js";
 import {
-  esDestinoDisponibilidadCancha,
+  esDestinoAgendaCancha, esDestinoDisponibilidadCancha,
   type ControladorDisponibilidadPublicaCancha,
 } from "../../disponibilidad/presentacion/controlador-disponibilidad-publica-cancha.js";
 import type { PuertoLecturaColeccionSolicitudesEvento } from "../aplicacion/consultar-coleccion-solicitudes-evento.js";
@@ -51,6 +51,7 @@ export type DependenciasServidorDemo = Readonly<{
   registroEstablecimiento?: ControladorRegistroEstablecimientoDemo;
   conEstablecimientos?: boolean;
   disponibilidadCancha?: ControladorDisponibilidadPublicaCancha;
+  agendaCancha?: ControladorDisponibilidadPublicaCancha;
   solicitudesContextuales?: ControladorSolicitudesContextualesDemo;
   recursosPropios?: ControladorRecursosPropiosDemo;
   configuracionTemporal?: ControladorConfiguracionTemporalDemo;
@@ -79,6 +80,7 @@ export class ServidorDemoSolicitudesHttp {
     const solicitudesContextuales = dependencias.solicitudesContextuales;
     const recursosPropios = dependencias.recursosPropios;
     const configuracionTemporal = dependencias.configuracionTemporal;
+    const agendaCancha = dependencias.agendaCancha;
 
     const documentacion = crearDocumentacionDemo(
       Boolean(puertoLectura),
@@ -91,6 +93,7 @@ export class ServidorDemoSolicitudesHttp {
       Boolean(solicitudesContextuales),
       Boolean(recursosPropios),
       Boolean(configuracionTemporal),
+      Boolean(agendaCancha),
     );
 
     this.servidor = createServer((req, res) => {
@@ -107,6 +110,8 @@ export class ServidorDemoSolicitudesHttp {
         controladorActivo = recursosPropios;
       } else if (solicitudesContextuales && esDestinoSolicitudesContextuales(url)) {
         controladorActivo = solicitudesContextuales;
+      } else if (agendaCancha && esDestinoAgendaCancha(url)) {
+        controladorActivo = agendaCancha;
       } else if (disponibilidadCancha && esDestinoDisponibilidadCancha(url)) {
         controladorActivo = disponibilidadCancha;
       } else if (registroEstablecimiento && (esDestinoRegistroEstablecimiento(url)

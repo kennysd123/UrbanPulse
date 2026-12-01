@@ -84,6 +84,8 @@ const cabeceras = {
   "Cache-Control": { description: "Respuesta de solo lectura sin caché.", required: true, schema: literal("no-store") },
 };
 
+export const esquemasComunesConsultaCancha = { cerrado, literal, texto, motivos, extremos, base, cabeceras };
+
 function errorHttp(status: number, description: string) {
   const errores = Object.entries(ERRORES_DISPONIBILIDAD).filter(([, [codigo]]) => codigo === status);
   return {

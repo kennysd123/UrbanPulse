@@ -1,4 +1,5 @@
-import { consultarDisponibilidadCancha } from "./consultar-disponibilidad-cancha.js";
+import { consultarDisponibilidadCanchaConFundamentos } from "./consultar-disponibilidad-cancha.js";
+import type { ResultadoCanchaConFundamentos, FundamentoImpedimentoCancha } from "../dominio/evaluar-disponibilidad-cancha.js";
 import type { ResultadoConsultaBloquesCancha } from "./consultar-bloques-configurados-cancha.js";
 import type { PuertoEvidenciasDisponibilidadCancha } from "./puerto-evidencias-disponibilidad-cancha.js";
 import type { MotivoIndeterminado } from "../dominio/contrato-evaluacion-cancha.js";
@@ -24,17 +25,27 @@ export type LecturaPublicaCancha =
       establecimientoId: string;
       configuracion: ResultadoConsultaBloquesCancha;
       evidencias: PuertoEvidenciasDisponibilidadCancha;
+      agenda?: Readonly<{
+        consultadaEn: string;
+        atribuir(fundamento: FundamentoImpedimentoCancha): "reservado" | "bloqueado" | undefined;
+      }>;
     }>;
 
 export interface PuertoLecturaPublicaCancha {
   leer(recursoId: string, fecha: FechaCivil): Promise<LecturaPublicaCancha>;
 }
 
-type BloquePublico = Readonly<{ inicio: ExtremoCompleto; fin: ExtremoCompleto }> & (
+type ExtremosBloque = Readonly<{ inicio: ExtremoCompleto; fin: ExtremoCompleto }>;
+type BloquePublico = ExtremosBloque & (
   | { resultado: "compatible-segun-evidencia" }
   | { resultado: "impedido"; motivo: "uso-incompatible" }
   | { resultado: "no-determinable"; motivos: readonly MotivoPublico[] }
 );
+
+type DictamenBloque = Extract<ResultadoCanchaConFundamentos, {
+  tipo: "compatible-segun-evidencia" | "impedido" | "no-determinable";
+}>;
+type BloqueEvaluado = Readonly<{ extremos: ExtremosBloque; resultado: DictamenBloque }>;
 
 export function interpretarFechaPublica(texto: string): FechaCivil | undefined {
   if (texto.length !== 10 || !new RegExp(PATRON_FECHA_PUBLICA).test(texto)) return undefined;
@@ -43,7 +54,7 @@ export function interpretarFechaPublica(texto: string): FechaCivil | undefined {
   return esFechaCivilValida(fecha) ? fecha : undefined;
 }
 
-function proyectarMotivos(motivos: readonly MotivoIndeterminado[]): MotivoPublico[] {
+export function proyectarMotivos(motivos: readonly MotivoIndeterminado[]): MotivoPublico[] {
   return motivos.map(motivo => motivo === "recurso-sin-acreditar" ? "recurso-no-acreditado" : motivo);
 }
 
@@ -63,7 +74,7 @@ function resumir(bloques: readonly BloquePublico[]) {
   };
 }
 
-export async function consultarDisponibilidadPublicaCancha(
+export async function evaluarDiaPublicoCancha(
   recursoId: string,
   fechaIso: string,
   puerto: PuertoLecturaPublicaCancha,
@@ -76,7 +87,7 @@ export async function consultarDisponibilidadPublicaCancha(
 
   const lectura = await puerto.leer(recursoId, fecha);
   if (lectura.tipo !== "cancha-publicada") return lectura;
-  const { configuracion, establecimientoId, evidencias } = lectura;
+  const { configuracion, establecimientoId, evidencias, agenda } = lectura;
   if (configuracion.tipo !== "configuracion-registrada" &&
       configuracion.tipo !== "configuracion-ausente" &&
       configuracion.tipo !== "multiples-revisiones") return { tipo: "fallo-tecnico" } as const;
@@ -88,12 +99,13 @@ export async function consultarDisponibilidadPublicaCancha(
   } as const;
   const sinConfiguracion = (motivos: readonly MotivoPublico[]) => ({
     tipo: "consultada",
-    dato: { ...base, estadoConfiguracion: "no-determinable", motivosNoDeterminable: motivos, resumen: resumir([]), bloques: [] },
+    agenda,
+    dato: { ...base, estadoConfiguracion: "no-determinable", motivosNoDeterminable: motivos, bloques: [] },
   } as const);
 
   const bloques = configuracion.tipo === "configuracion-registrada" ? configuracion.bloques : [];
   const revision = configuracion.tipo === "configuracion-registrada" ? configuracion.revision : undefined;
-  const proyecciones: BloquePublico[] = [];
+  const proyecciones: BloqueEvaluado[] = [];
 
   for (const bloque of bloques.length > 0 ? bloques : [undefined]) {
     const periodoSeleccionado = {
@@ -113,7 +125,7 @@ export async function consultarDisponibilidadPublicaCancha(
     // La prueba de configuración reutiliza las guardas de identidad y configuración
     // del evaluador sin atribuir a las ocupaciones la acreditación de los bloques.
     const revisionSonda = bloque ? entrada.bloque.revisionSeleccionada : `${revision ?? ""}#sonda`;
-    const sonda = await consultarDisponibilidadCancha({
+    const sonda = await consultarDisponibilidadCanchaConFundamentos({
       ...entrada, bloque: { ...entrada.bloque, revisionSeleccionada: revisionSonda },
     }, {
       async obtener() {
@@ -135,21 +147,37 @@ export async function consultarDisponibilidadPublicaCancha(
     }
     if (!bloque) break;
 
-    const resultado = await consultarDisponibilidadCancha(entrada, { async obtener() { return evidencia; } });
+    const resultado = await consultarDisponibilidadCanchaConFundamentos(entrada, { async obtener() { return evidencia; } });
     const extremos = { inicio: extremoPublico(bloque.inicio), fin: extremoPublico(bloque.fin) };
-    if (resultado.tipo === "compatible-segun-evidencia") {
-      proyecciones.push({ ...extremos, resultado: resultado.tipo });
-    } else if (resultado.tipo === "impedido" && resultado.motivo === "uso-incompatible") {
-      proyecciones.push({ ...extremos, resultado: resultado.tipo, motivo: resultado.motivo });
-    } else if (resultado.tipo === "no-determinable") {
-      proyecciones.push({ ...extremos, resultado: resultado.tipo, motivos: proyectarMotivos(resultado.motivos) });
+    if (resultado.tipo === "compatible-segun-evidencia" ||
+        (resultado.tipo === "impedido" && resultado.motivo === "uso-incompatible") ||
+        resultado.tipo === "no-determinable") {
+      proyecciones.push({ extremos, resultado });
     } else {
       return { tipo: "fallo-tecnico" } as const;
     }
   }
   if (!revision) return sinConfiguracion(["configuracion-desconocida"]);
-  return { tipo: "consultada", dato: {
+  return { tipo: "consultada", agenda, dato: {
     ...base, estadoConfiguracion: "acreditada", revisionConfiguracion: revision,
-    resumen: resumir(proyecciones), bloques: proyecciones,
+    bloques: proyecciones,
   } } as const;
+}
+
+export async function consultarDisponibilidadPublicaCancha(
+  recursoId: string,
+  fechaIso: string,
+  puerto: PuertoLecturaPublicaCancha,
+) {
+  const dia = await evaluarDiaPublicoCancha(recursoId, fechaIso, puerto);
+  if (dia.tipo !== "consultada") return dia;
+  const { bloques: evaluados, ...datosR2 } = dia.dato;
+  const bloques = evaluados.map(({ extremos, resultado }): BloquePublico => {
+    if (resultado.tipo === "no-determinable") {
+      return { ...extremos, resultado: resultado.tipo, motivos: proyectarMotivos(resultado.motivos) };
+    }
+    if (resultado.tipo === "impedido") return { ...extremos, resultado: resultado.tipo, motivo: "uso-incompatible" };
+    return { ...extremos, resultado: resultado.tipo };
+  });
+  return { tipo: "consultada", dato: { ...datosR2, resumen: resumir(bloques), bloques } } as const;
 }

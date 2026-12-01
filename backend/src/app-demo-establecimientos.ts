@@ -16,6 +16,7 @@ import {
 import { ControladorSolicitudesContextualesDemo } from "./solicitudes/presentacion/controlador-solicitudes-contextuales-demo.js";
 import { ControladorDisponibilidadPublicaCancha } from "./disponibilidad/presentacion/controlador-disponibilidad-publica-cancha.js";
 import { RepositorioDisponibilidadPublicaCanchaSql } from "./disponibilidad/infraestructura/repositorio-disponibilidad-publica-cancha-sql.js";
+import { RepositorioAgendaPublicaCanchaSql } from "./disponibilidad/infraestructura/repositorio-agenda-publica-cancha-sql.js";
 import { DDL_BLOQUES_CONFIGURADOS_CANCHA } from "./disponibilidad/infraestructura/repositorio-bloques-configurados-cancha-sql.js";
 import { DDL_ACREDITACION_SINTETICA_CANCHA_DEMO } from "./disponibilidad/infraestructura/repositorio-evidencias-sinteticas-cancha-sql.js";
 import { DDL_OCUPACIONES_SINTETICAS_CANCHA_DEMO } from "./disponibilidad/infraestructura/repositorio-ocupaciones-sinteticas-cancha-sql.js";
@@ -146,6 +147,9 @@ async function iniciar(): Promise<void> {
       disponibilidadCancha: new ControladorDisponibilidadPublicaCancha(
         new RepositorioDisponibilidadPublicaCanchaSql(db),
       ),
+      agendaCancha: process.env["URBANPULSE_AGENDA_CANCHA_R3"] === "1"
+        ? new ControladorDisponibilidadPublicaCancha(new RepositorioAgendaPublicaCanchaSql(db), "agenda")
+        : undefined,
       registroEstablecimiento: perfilPrivado?.controlador,
       solicitudesContextuales: perfilPrivado?.solicitudesContextuales(),
       recursosPropios: perfilPrivado?.recursosPropios(),

@@ -273,6 +273,36 @@ Una consulta correcta devuelve 200 y `Cache-Control: no-store`. Un recurso inexi
 
 En desarrollo web use URLs relativas bajo `/api` y configure el proxy de mismo origen hacia `http://127.0.0.1:3000`. Swagger y la API se sirven desde el mismo origen. Si ese puerto ya está en uso, configure otro puerto en el backend y el mismo destino en el proxy.
 
+## Agenda pública de cancha R3
+
+Desde `backend`, instale con `npm ci` y ejecute el perfil local R3 con una SQLite nueva fuera del repositorio. Elija una fecha civil gregoriana que admita el día anterior y los dos posteriores. Cada ejecución de la siembra requiere una ruta nueva.
+
+```powershell
+node node_modules/typescript/bin/tsc -p tsconfig.json
+$env:URBANPULSE_SQLITE_PATH = Join-Path $env:TEMP ("urbanpulse-agenda-r3-" + [guid]::NewGuid() + ".sqlite")
+$env:URBANPULSE_AGENDA_CANCHA_R3 = '1'
+$env:URBANPULSE_PUERTO = '30211'
+node dist/src/disponibilidad/infraestructura/sembrar-agenda-publica-cancha-demo.js $env:URBANPULSE_SQLITE_PATH 2026-12-10
+node dist/src/app-demo-establecimientos.js
+```
+
+En [Swagger UI](http://127.0.0.1:30211/docs), abra **Disponibilidad de cancha → Consultar la agenda pública sintética de una cancha por fecha** y use `demo-rec-cancha-01-a` de la ficha `demo-est-cancha-01`. [OpenAPI JSON](http://127.0.0.1:30211/openapi.json) describe el mismo contrato. Configure `URBANPULSE_API_ORIGIN=http://127.0.0.1:30211` en el proxy local de mismo origen y solicite `/api/v1/demo/canchas/{recursoId}/agenda?fecha=YYYY-MM-DD`.
+
+| Fecha e intervalo civil en America/Lima | Configuración o estado público |
+| --- | --- |
+| 10 dic. 2026, 00:00–00:30 | `impedido` por un compromiso externo sintético que comienza la noche anterior |
+| 10 dic., 07:00–09:00 | `libre` según los testigos sintéticos espaciales y temporales de la consulta |
+| 10 dic., 09:00–10:00 | `reservado` por un testigo de reserva sintética |
+| 10 dic., 10:00–11:30 | `bloqueado` por un testigo de restricción operativa sintética |
+| 10 dic., 11:30–12:30 | `impedido`, con `motivo: "uso-incompatible"` |
+| 10 dic., 23:00 → 11 dic., 01:00 | `indeterminado`, con `motivos: ["evidencia-espacial-insuficiente"]` |
+| 11 dic. 2026 | `acreditada`, revisión `r1`, lista vacía |
+| 12 dic. 2026 | `no-determinable`, lista vacía y `motivosNoDeterminable` |
+
+Use `estadoConfiguracion` para decidir cómo mostrar una lista vacía. Cada bloque trae `inicio` y `fin` con fecha y hora civil completas. Los intervalos incluyen el inicio y excluyen el fin. `consultadaEn` identifica en UTC el instante de la consulta, mientras que los horarios de los bloques se muestran en America/Lima. Cada GET abre una instantánea nueva y devuelve `Cache-Control: no-store`. Vuelva a consultar al cambiar de fecha o cancha y al actualizar manualmente. Descarte respuestas de selecciones anteriores.
+
+El contrato conserva los errores de la familia R2 con JSON `{error,mensaje}`, incluido 404 neutral para canchas no públicas y 503 ante fallo de lectura. Conserve el dato de la agenda separado de cualquier inicio de reserva. La consulta devuelve `naturalezaEvidencia: "sintetica"`, `garantiaReserva: false` y `retencionCreada: false`. Las reservas y restricciones de la siembra son testigos de demo. Para reproducir exactamente los ejemplos históricos R2, utilice su siembra propia.
+
 ## Solicitudes contextuales y bandeja del propietario
 
 Desde `backend`, levante esta demo con su propia SQLite externa y un puerto distinto de disponibilidad R2.

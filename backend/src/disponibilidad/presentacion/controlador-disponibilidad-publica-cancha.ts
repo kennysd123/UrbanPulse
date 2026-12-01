@@ -1,4 +1,5 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
+import { consultarAgendaPublicaCancha } from "../aplicacion/consultar-agenda-publica-cancha.js";
 import {
   consultarDisponibilidadPublicaCancha,
   type PuertoLecturaPublicaCancha,
@@ -6,6 +7,7 @@ import {
 
 const PREFIJO = "/api/v1/demo/canchas";
 export const RUTA_DISPONIBILIDAD_CANCHA = `${PREFIJO}/{recursoId}/disponibilidad`;
+export const RUTA_AGENDA_CANCHA = `${PREFIJO}/{recursoId}/agenda`;
 
 export const ERRORES_DISPONIBILIDAD = {
   peticion_invalida: [400, "La consulta no admite cuerpo ni fragmento."],
@@ -25,8 +27,16 @@ export function esDestinoDisponibilidadCancha(destino: string): boolean {
   return ruta === PREFIJO || ruta.startsWith(`${PREFIJO}/`);
 }
 
+export function esDestinoAgendaCancha(destino: string): boolean {
+  const ruta = destino.replace(/^https?:\/\/[^/?#]+/i, "").split(/[?#]/, 1)[0];
+  return ruta.startsWith(`${PREFIJO}/`) && /\/agenda(?:\/|$)/.test(ruta.slice(PREFIJO.length + 1));
+}
+
 export class ControladorDisponibilidadPublicaCancha {
-  constructor(private readonly puerto: PuertoLecturaPublicaCancha) {}
+  constructor(
+    private readonly puerto: PuertoLecturaPublicaCancha,
+    private readonly operacion: "disponibilidad" | "agenda" = "disponibilidad",
+  ) {}
 
   async manejarPeticion(req: IncomingMessage, res: ServerResponse): Promise<void> {
     const conCuerpo = req.headers["transfer-encoding"] !== undefined ||
@@ -55,8 +65,8 @@ export class ControladorDisponibilidadPublicaCancha {
     if (conCuerpo || destino.includes("#")) return error("peticion_invalida");
     const separador = destino.indexOf("?");
     const ruta = separador < 0 ? destino : destino.slice(0, separador);
-    const coincidencia = /^\/api\/v1\/demo\/canchas\/([^/\\]+)\/disponibilidad$/.exec(ruta);
-    if (!coincidencia) return error("ruta_invalida");
+    const coincidencia = /^\/api\/v1\/demo\/canchas\/([^/\\]+)\/(disponibilidad|agenda)$/.exec(ruta);
+    if (!coincidencia || coincidencia[2] !== this.operacion) return error("ruta_invalida");
     if (req.method !== "GET") return error("metodo_no_permitido");
     let recursoId: string;
     try {
@@ -78,7 +88,8 @@ export class ControladorDisponibilidadPublicaCancha {
     }
 
     try {
-      const resultado = await consultarDisponibilidadPublicaCancha(recursoId, fecha, this.puerto);
+      const consultar = this.operacion === "agenda" ? consultarAgendaPublicaCancha : consultarDisponibilidadPublicaCancha;
+      const resultado = await consultar(recursoId, fecha, this.puerto);
       switch (resultado.tipo) {
         case "consultada": return responder(200, resultado.dato);
         case "cancha-no-publicada": return error("cancha_no_encontrada");

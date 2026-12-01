@@ -18,6 +18,33 @@ const clases: readonly ClaseEfecto[] = [
 ];
 
 export function sembrarEvidenciaDisponibilidadDemo(db: DatabaseSync): void {
+  sembrarCorteDisponibilidadSintetica(db, {
+    conBloques, sinBloques, sinRevision: "2028-03-02", vigenteHasta,
+    bloques: [
+      ["interno-manana", 420, conBloques, 540],
+      ["interno-restriccion", 540, conBloques, 600],
+      ["interno-noche", 1380, sinBloques, 60],
+    ],
+    efectos: [{
+      id: "efecto-demo-restriccion", hecho: restriccion, registro: "registro-demo-restriccion",
+      clase: "restriccion-operativa", desde: conBloques, inicio: 540, hasta: conBloques, fin: 600,
+    }],
+  });
+}
+
+export type EfectoSemillaCancha = {
+  id: string; hecho: string; registro: string; clase: ClaseEfecto;
+  desde: string; inicio: number; hasta: string; fin: number;
+};
+
+export function sembrarCorteDisponibilidadSintetica(db: DatabaseSync, datos: {
+  conBloques: string; sinBloques: string; sinRevision: string; vigenteHasta: string;
+  bloques: readonly (readonly [id: string, inicio: number, fechaFin: string, fin: number])[];
+  efectos: readonly EfectoSemillaCancha[];
+  fuenteEspacial?: boolean;
+}): void {
+  const { conBloques, sinBloques, sinRevision, vigenteHasta } = datos;
+  const primerDia = datos.efectos.reduce((dia, efecto) => efecto.desde < dia ? efecto.desde : dia, conBloques);
   db.exec(DDL_BLOQUES_CONFIGURADOS_CANCHA);
   db.exec(DDL_ACREDITACION_SINTETICA_CANCHA_DEMO);
   db.exec(DDL_OCUPACIONES_SINTETICAS_CANCHA_DEMO);
@@ -31,6 +58,9 @@ export function sembrarEvidenciaDisponibilidadDemo(db: DatabaseSync): void {
         ('corte-demo-publica', 'identidad-demo', 'ri1'),
         ('corte-demo-publica', 'configuracion-demo', 'r1'),
         ('corte-demo-publica', 'ocupaciones-demo', 'ro1');
+    `);
+    if (datos.fuenteEspacial) db.exec(`
+      INSERT INTO demo_versiones_corte_sintetico_cancha VALUES ('corte-demo-publica', 'espacial-r3', 're1');
     `);
     const concesionBase = db.prepare(`
       INSERT INTO demo_concesiones_sinteticas_cancha
@@ -49,7 +79,7 @@ export function sembrarEvidenciaDisponibilidadDemo(db: DatabaseSync): void {
       VALUES (?, ?, 'r1', ?, 'configuracion-demo', 'emisor-sintetico-demo', ?, 'completa',
               ?, ?, ?, ?, 'vigente', ?, 0, ?, 1439)
     `);
-    for (const [fecha, fin, minutoFin] of [[conBloques, sinBloques, 180], [sinBloques, "2028-03-02", 0]] as const) {
+    for (const [fecha, fin, minutoFin] of [[conBloques, sinBloques, 180], [sinBloques, sinRevision, 0]] as const) {
       const concesion = `concesion-demo-configuracion-${fecha}`;
       agregarConfiguracion.run(cancha, fecha);
       concesionBase.run(concesion, "configuracion-demo", "r1", cancha, 0, 1, 1, fecha, vigenteHasta);
@@ -59,15 +89,13 @@ export function sembrarEvidenciaDisponibilidadDemo(db: DatabaseSync): void {
       );
     }
     const bloque = db.prepare("INSERT INTO demo_bloques_configurados_cancha VALUES (?, ?, 'r1', ?, ?, ?, ?)");
-    bloque.run(cancha, conBloques, "interno-manana", 420, conBloques, 540);
-    bloque.run(cancha, conBloques, "interno-restriccion", 540, conBloques, 600);
-    bloque.run(cancha, conBloques, "interno-noche", 1380, sinBloques, 60);
+    for (const fila of datos.bloques) bloque.run(cancha, conBloques, ...fila);
 
     db.prepare(`
       INSERT INTO demo_concesiones_ocupacion_sinteticas_cancha
       VALUES ('concesion-demo-ocupacion', 'emisor-sintetico-demo', 'ocupaciones-demo', 'ro1',
               ?, 1, 1, ?, 0, ?, 1439, 'habilitada')
-    `).run(cancha, conBloques, vigenteHasta);
+    `).run(cancha, primerDia, vigenteHasta);
     db.prepare(`
       INSERT INTO demo_contenedor_ocupaciones_sinteticas_cancha
       VALUES ('contenedor-demo', ?, ?, 'conocida', 'restriccion-operativa', 'inventario-restriccion-operativa',
@@ -80,18 +108,22 @@ export function sembrarEvidenciaDisponibilidadDemo(db: DatabaseSync): void {
         0, ?, 180, 'vigente', ?, 0, ?, 1439, NULL)
     `);
     for (const clase of clases) {
-      const miembros = JSON.stringify(clase === "restriccion-operativa" ? [restriccion] : []);
+      const miembros = JSON.stringify(datos.efectos.filter(efecto => efecto.clase === clase).map(efecto => efecto.hecho));
       agregarCobertura.run(
         `cobertura-${clase}`, cancha, conBloques, clase, `inventario-${clase}`, `universo-${clase}`,
         miembros, miembros, sinBloques, conBloques, vigenteHasta,
       );
     }
-    db.prepare(`
+    const agregarEfecto = db.prepare(`
       INSERT INTO demo_efectos_ocupacion_sinteticas_cancha
-      VALUES ('registro-demo-restriccion', ?, ?, 'conocida', 'efecto-demo-restriccion', 'restriccion-operativa', ?,
-        ?, 540, ?, 600, ?, 'ocupaciones-demo', 'ro1', 'emisor-sintetico-demo', 'concesion-demo-ocupacion',
+      VALUES (?, ?, ?, 'conocida', ?, ?, ?,
+        ?, ?, ?, ?, ?, 'ocupaciones-demo', 'ro1', 'emisor-sintetico-demo', 'concesion-demo-ocupacion',
         ?, 0, ?, 180, 'vigente', ?, 0, ?, 1439, NULL, NULL)
-    `).run(cancha, conBloques, cancha, conBloques, conBloques, restriccion, conBloques, sinBloques, conBloques, vigenteHasta);
+    `);
+    for (const efecto of datos.efectos) agregarEfecto.run(
+      efecto.registro, cancha, conBloques, efecto.id, efecto.clase, cancha, efecto.desde, efecto.inicio,
+      efecto.hasta, efecto.fin, efecto.hecho, efecto.desde, sinBloques, primerDia, vigenteHasta,
+    );
     db.exec("COMMIT");
   } catch (error) {
     db.exec("ROLLBACK");

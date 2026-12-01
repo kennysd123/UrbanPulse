@@ -8,7 +8,8 @@ import {
 import {
   esquemasSolicitudesContextuales, rutasSolicitudesContextuales,
 } from "./openapi-solicitudes-contextuales-demo.js";
-import { RUTA_DISPONIBILIDAD_CANCHA } from "../../disponibilidad/presentacion/controlador-disponibilidad-publica-cancha.js";
+import { RUTA_AGENDA_CANCHA, RUTA_DISPONIBILIDAD_CANCHA } from "../../disponibilidad/presentacion/controlador-disponibilidad-publica-cancha.js";
+import { esquemasAgendaCancha, operacionAgendaCancha } from "../../disponibilidad/presentacion/openapi-agenda-publica-cancha.js";
 import {
   esquemasDisponibilidadCancha, operacionDisponibilidadCancha,
 } from "../../disponibilidad/presentacion/openapi-disponibilidad-publica-cancha.js";
@@ -121,6 +122,7 @@ export function crearOpenApiDemo(
   conSolicitudesContextuales = false,
   conRecursosPropios = false,
   conConfiguracionTemporal = false,
+  conAgendaCancha = false,
 ) {
   const paths: Record<string, unknown> = {
     [RUTA_SOLICITUDES_EVENTO]: {
@@ -253,6 +255,7 @@ export function crearOpenApiDemo(
   if (conDisponibilidadCancha) {
     paths[RUTA_DISPONIBILIDAD_CANCHA] = { get: operacionDisponibilidadCancha };
   }
+  if (conAgendaCancha) paths[RUTA_AGENDA_CANCHA] = { get: operacionAgendaCancha };
 
   if (conEstablecimientos) {
     paths["/api/v1/demo/establecimientos"] = { get: operacionCatalogoEstablecimientos() };
@@ -295,6 +298,7 @@ export function crearOpenApiDemo(
       schemas: {
         ...(conConfiguracionTemporal ? esquemasConfiguracionTemporal : {}),
         ...(conDisponibilidadCancha ? esquemasDisponibilidadCancha : {}),
+        ...(conAgendaCancha ? esquemasAgendaCancha : {}),
         ...(conRegistroEstablecimiento ? esquemasRegistroEstablecimientoDemo : {}),
         ...(conRegistroEstablecimiento && conListadoBorradores ? esquemasListadoBorradoresDemo : {}),
         ...(conRegistroEstablecimiento && conListadoBorradores && conEdicionBorrador ? esquemaEdicionBorradorDemo : {}),

@@ -23,7 +23,10 @@ import type {
   EvidenciaOcupaciones,
   CoherenciaEvidencia,
 } from "../dominio/contrato-evaluacion-cancha.js";
-import { evaluarDisponibilidadCancha } from "../dominio/evaluar-disponibilidad-cancha.js";
+import {
+  evaluarDisponibilidadCanchaConFundamentos, sinFundamentosCancha,
+  type ResultadoCanchaConFundamentos,
+} from "../dominio/evaluar-disponibilidad-cancha.js";
 import type {
   PuertoEvidenciasDisponibilidadCancha,
   ResultadoConsultaDisponibilidadCancha,
@@ -809,6 +812,14 @@ export async function consultarDisponibilidadCancha(
   entrada: EntradaEvaluacionCancha,
   puerto: PuertoEvidenciasDisponibilidadCancha,
 ): Promise<ResultadoConsultaDisponibilidadCancha> {
+  const resultado = await consultarDisponibilidadCanchaConFundamentos(entrada, puerto);
+  return resultado.tipo === "fallo-tecnico" ? resultado : sinFundamentosCancha(resultado);
+}
+
+export async function consultarDisponibilidadCanchaConFundamentos(
+  entrada: EntradaEvaluacionCancha,
+  puerto: PuertoEvidenciasDisponibilidadCancha,
+): Promise<ResultadoCanchaConFundamentos | FalloTecnico> {
   // Pre-validación de entrada (sin llamar al puerto si es intrínsecamente inválida)
   if (
     !esObjeto(entrada) ||
@@ -906,5 +917,5 @@ export async function consultarDisponibilidadCancha(
   const paquetePreparado = prepararPaquete(paqueteCrudo);
 
   // Invocación de evaluación pura en Dominio
-  return evaluarDisponibilidadCancha(entrada, paquetePreparado);
+  return evaluarDisponibilidadCanchaConFundamentos(entrada, paquetePreparado);
 }

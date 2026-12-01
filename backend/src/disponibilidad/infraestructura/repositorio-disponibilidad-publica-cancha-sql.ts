@@ -5,10 +5,17 @@ import type {
 import type { FechaCivil } from "../dominio/periodo-temporal.js";
 import { RepositorioOcupacionesSinteticasCanchaSql } from "./repositorio-ocupaciones-sinteticas-cancha-sql.js";
 
+type LecturaAcreditable = Extract<LecturaPublicaCancha, { tipo: "cancha-publicada" }>;
+type CapturarComplemento = (recursoId: string, fecha: FechaCivil) => (lectura: LecturaAcreditable) => LecturaAcreditable;
+
 export class RepositorioDisponibilidadPublicaCanchaSql implements PuertoLecturaPublicaCancha {
   private readonly ocupaciones: RepositorioOcupacionesSinteticasCanchaSql;
 
-  constructor(private readonly db: DatabaseSync, alFijarInstantanea?: () => void) {
+  constructor(
+    private readonly db: DatabaseSync,
+    alFijarInstantanea?: () => void,
+    private readonly capturarComplemento?: CapturarComplemento,
+  ) {
     this.ocupaciones = new RepositorioOcupacionesSinteticasCanchaSql(db, { alFijarInstantanea });
   }
 
@@ -17,7 +24,8 @@ export class RepositorioDisponibilidadPublicaCanchaSql implements PuertoLecturaP
       const lectura = this.capturar(recursoId, fecha);
       if (lectura.tipo !== "cancha-publicada") return lectura;
       const dia = await lectura.preparar();
-      return { tipo: lectura.tipo, establecimientoId: lectura.establecimientoId, ...dia };
+      const completa = { tipo: lectura.tipo, establecimientoId: lectura.establecimientoId, ...dia };
+      return lectura.complementar?.(completa) ?? completa;
     } catch {
       return { tipo: "fallo-tecnico" };
     }
@@ -39,6 +47,7 @@ export class RepositorioDisponibilidadPublicaCanchaSql implements PuertoLecturaP
       return {
         tipo: "cancha-publicada", establecimientoId: fila.establecimientoId,
         preparar: this.ocupaciones.capturarDiaEnTransaccion({ recursoId, fecha }),
+        complementar: this.capturarComplemento?.(recursoId, fecha),
       } as const;
     } finally {
       this.db.exec("ROLLBACK");
