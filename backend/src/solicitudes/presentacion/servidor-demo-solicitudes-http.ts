@@ -1,5 +1,8 @@
 import { crearDocumentacionDemo } from "./documentacion-api-demo.js";
 import {
+  esDestinoConfiguracionTemporal, type ControladorConfiguracionTemporalDemo,
+} from "../../recursos/presentacion/controlador-configuracion-temporal-demo.js";
+import {
   esDestinoRecursosPropios, type ControladorRecursosPropiosDemo,
 } from "../../recursos/presentacion/controlador-recursos-propios-demo.js";
 import {
@@ -50,6 +53,7 @@ export type DependenciasServidorDemo = Readonly<{
   disponibilidadCancha?: ControladorDisponibilidadPublicaCancha;
   solicitudesContextuales?: ControladorSolicitudesContextualesDemo;
   recursosPropios?: ControladorRecursosPropiosDemo;
+  configuracionTemporal?: ControladorConfiguracionTemporalDemo;
 }>;
 
 // Ciclo de vida y despacho unificados para demostración local.
@@ -74,6 +78,7 @@ export class ServidorDemoSolicitudesHttp {
     const disponibilidadCancha = dependencias.disponibilidadCancha;
     const solicitudesContextuales = dependencias.solicitudesContextuales;
     const recursosPropios = dependencias.recursosPropios;
+    const configuracionTemporal = dependencias.configuracionTemporal;
 
     const documentacion = crearDocumentacionDemo(
       Boolean(puertoLectura),
@@ -85,6 +90,7 @@ export class ServidorDemoSolicitudesHttp {
       Boolean(disponibilidadCancha),
       Boolean(solicitudesContextuales),
       Boolean(recursosPropios),
+      Boolean(configuracionTemporal),
     );
 
     this.servidor = createServer((req, res) => {
@@ -95,7 +101,9 @@ export class ServidorDemoSolicitudesHttp {
         manejarPeticion(req: IncomingMessage, res: ServerResponse): Promise<void>;
       };
 
-      if (recursosPropios && esDestinoRecursosPropios(url)) {
+      if (configuracionTemporal && esDestinoConfiguracionTemporal(url)) {
+        controladorActivo = configuracionTemporal;
+      } else if (recursosPropios && esDestinoRecursosPropios(url)) {
         controladorActivo = recursosPropios;
       } else if (solicitudesContextuales && esDestinoSolicitudesContextuales(url)) {
         controladorActivo = solicitudesContextuales;

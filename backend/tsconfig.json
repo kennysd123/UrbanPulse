@@ -91,6 +91,8 @@
     "test/disponibilidad/presentacion/correspondencia-openapi-disponibilidad-cancha.test.ts",
     "src/solicitudes/infraestructura/sembrar-solicitudes-contextuales-demo.ts",
     "test/solicitudes/presentacion/solicitudes-contextuales-demo.test.ts",
-    "test/recursos/recursos-propios-demo.test.ts"
+    "test/recursos/recursos-propios-demo.test.ts",
+    "test/recursos/configuracion-temporal-demo.test.ts",
+    "src/recursos/infraestructura/sembrar-configuracion-temporal-demo.ts"
   ]
 }

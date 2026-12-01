@@ -316,3 +316,30 @@ Para levantar una demo independiente, repita el sembrado y arranque de solicitud
 Sobre el detalle privado de un recurso propio, envíe `POST …/{recursoId}/activar` o `POST …/{recursoId}/desactivar` sin cuerpo ni query. Cree un recurso inactivo de prueba en `demo-est-salon-01` con el alta de RF09-A y conserve el ID devuelto. Activarlo devuelve `200` con `{recurso, cambioAplicado: true}` y `recurso.activo: true`. Repetir la activación o desactivar un recurso ya inactivo devuelve `200` con `cambioAplicado: false`. Desactivar el salón activo sembrado `demo-rec-salon-01-a` devuelve `409 compromisos_no_acreditados`, incluso si no tiene solicitudes registradas.
 
 Ambas acciones requieren titularidad, pertenencia y modalidad compatible. Un establecimiento retirado o una modalidad incompatible devuelve `409`. Activar conserva la publicación de la ficha. Una ficha publicada incorpora el recurso según los filtros vigentes y una ficha en borrador permanece privada. Se conservan las asociaciones, solicitudes y evidencias existentes. La activación no acredita disponibilidad, retención, confirmación ni pago. El PATCH referencial sigue rechazando el campo `activo`.
+
+## Calendario privado de solo lectura RF09-C
+
+Desde `backend`, levante la demo en una SQLite externa nueva. Este sembrado registra horarios y bloques sintéticos de prueba. La disponibilidad pública sigue indeterminada cuando faltan testigos.
+
+```powershell
+node node_modules/typescript/bin/tsc -p tsconfig.json
+$env:URBANPULSE_SQLITE_PATH = Join-Path $env:TEMP ("urbanpulse-rf09-c-" + [guid]::NewGuid() + ".sqlite")
+$env:URBANPULSE_REGISTRO_PRIVADO = '1'
+$env:URBANPULSE_PUERTO = '30207'
+node dist/src/recursos/infraestructura/sembrar-configuracion-temporal-demo.js $env:URBANPULSE_SQLITE_PATH
+node dist/src/app-demo-establecimientos.js
+```
+
+Emita una credencial temporal de propietario desde una consola privada e interactiva con la misma SQLite, según el procedimiento de solicitudes contextuales. En [Swagger](http://127.0.0.1:30207/docs), use **Authorize** con `bearerPropietarioDemo` y abra **Configuración temporal del propietario**. Para el proxy local, configure `URBANPULSE_API_ORIGIN=http://127.0.0.1:30207`. El contrato está en [OpenAPI](http://127.0.0.1:30207/openapi.json).
+
+- `GET /api/v1/propietario/establecimientos/{establecimientoId}/horarios-atencion` devuelve los horarios comerciales informados. Use `demo-est-cancha-01`.
+- `GET /api/v1/propietario/establecimientos/{establecimientoId}/recursos/{recursoId}/bloques?fecha=YYYY-MM-DD` consulta por fecha civil de inicio en America/Lima. Use `demo-rec-cancha-01-a` del mismo establecimiento.
+
+| Fecha de inicio | Resultado |
+| --- | --- |
+| `2028-02-29` | Registrada con bloques, incluido 23:00–01:00 con fin el 1 de marzo. |
+| `2028-03-01` | Registrada vacía. |
+| `2028-03-02` | Indeterminada por ausencia de revisión. |
+| `2028-03-03` | Indeterminada por revisiones múltiples. |
+
+La lectura propia incluye fichas en borrador, publicadas o retiradas y canchas activas o inactivas. Un par ajeno o cruzado devuelve `404`, una modalidad incompatible devuelve `409` y una lectura fallida devuelve `503`. Una revisión registrada describe configuración y la consulta pública aplica su propia acreditación. El calendario consulta cada fecha de inicio pertinente para mostrar arrastres de otros días.

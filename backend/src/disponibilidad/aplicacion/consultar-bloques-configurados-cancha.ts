@@ -136,7 +136,13 @@ export async function consultarBloquesConfiguradosCancha(
   } catch {
     return { tipo: "fallo-tecnico", causa: "lectura-fallida" };
   }
+  return validarLecturaBloquesCancha(entrada, lectura);
+}
 
+export function validarLecturaBloquesCancha(
+  entrada: EntradaConsultaBloquesCancha,
+  lectura: LecturaBloquesCancha,
+): ResultadoConsultaBloquesCancha {
   if (!esRegistro(lectura)) {
     return DATOS_INVALIDOS;
   }

@@ -1,5 +1,8 @@
 import { RUTA_SOLICITUDES_EVENTO } from "./controlador-solicitud-evento.js";
 import {
+  esquemasConfiguracionTemporal, rutasConfiguracionTemporal,
+} from "../../recursos/presentacion/openapi-configuracion-temporal-demo.js";
+import {
   esquemasRecursosPropios, rutasRecursosPropios,
 } from "../../recursos/presentacion/openapi-recursos-propios-demo.js";
 import {
@@ -117,6 +120,7 @@ export function crearOpenApiDemo(
   conDisponibilidadCancha = false,
   conSolicitudesContextuales = false,
   conRecursosPropios = false,
+  conConfiguracionTemporal = false,
 ) {
   const paths: Record<string, unknown> = {
     [RUTA_SOLICITUDES_EVENTO]: {
@@ -244,6 +248,7 @@ export function crearOpenApiDemo(
 
   if (conSolicitudesContextuales) Object.assign(paths, rutasSolicitudesContextuales);
   if (conRecursosPropios) Object.assign(paths, rutasRecursosPropios);
+  if (conConfiguracionTemporal) Object.assign(paths, rutasConfiguracionTemporal);
 
   if (conDisponibilidadCancha) {
     paths[RUTA_DISPONIBILIDAD_CANCHA] = { get: operacionDisponibilidadCancha };
@@ -280,14 +285,15 @@ export function crearOpenApiDemo(
     servers: [{ url: "/", description: "Servidor local actual" }],
     paths,
     components: {
-      ...(conRegistroEstablecimiento || conSolicitudesContextuales || conRecursosPropios ? {
+      ...(conRegistroEstablecimiento || conSolicitudesContextuales || conRecursosPropios || conConfiguracionTemporal ? {
         securitySchemes: {
-          ...(conRegistroEstablecimiento || conRecursosPropios
+          ...(conRegistroEstablecimiento || conRecursosPropios || conConfiguracionTemporal
             ? { bearerPropietarioDemo: { type: "http", scheme: "bearer" } } : {}),
           ...(conSolicitudesContextuales ? { bearerSolicitudesDemo: { type: "http", scheme: "bearer" } } : {}),
         },
       } : {}),
       schemas: {
+        ...(conConfiguracionTemporal ? esquemasConfiguracionTemporal : {}),
         ...(conDisponibilidadCancha ? esquemasDisponibilidadCancha : {}),
         ...(conRegistroEstablecimiento ? esquemasRegistroEstablecimientoDemo : {}),
         ...(conRegistroEstablecimiento && conListadoBorradores ? esquemasListadoBorradoresDemo : {}),

@@ -1,5 +1,8 @@
 import type { PuertoIdentidad } from "../../usuarios/aplicacion/puerto-identidad.js";
-import type { CategoriaEstablecimiento } from "../../establecimientos/dominio/establecimiento.js";
+import type { CategoriaEstablecimiento, HorarioAtencionDto } from "../../establecimientos/dominio/establecimiento.js";
+import type {
+  EntradaConsultaBloquesCancha, LecturaBloquesCancha,
+} from "../../disponibilidad/aplicacion/consultar-bloques-configurados-cancha.js";
 import {
   crearNavegacionColeccion, validarPaginacionColeccion,
   type EntradaConsultaColeccionSolicitudesEvento, type ParametrosLecturaColeccion,
@@ -19,6 +22,9 @@ export interface ContextoRecursosPropios {
   insertar(recurso: RecursoPrivadoDemo): void;
   editar(recurso: RecursoPrivadoDemo): void;
   activar(establecimientoId: string, recursoId: string): RecursoPrivadoDemo;
+  leerHorariosAtencion(establecimientoId: string): readonly HorarioAtencionDto[];
+  buscarModalidad(establecimientoId: string, recursoId: string): string | undefined;
+  leerBloquesCancha(entrada: EntradaConsultaBloquesCancha): LecturaBloquesCancha;
 }
 
 export interface UnidadTrabajoRecursosPropios {
@@ -31,7 +37,7 @@ type Operacion = { tipo: "listar"; pagina?: EntradaConsultaColeccionSolicitudesE
   | { tipo: "editar"; recursoId: string; cuerpo: unknown }
   | { tipo: "activar" | "desactivar"; recursoId: string };
 
-function identificadorValido(valor: string): boolean {
+export function identificadorValido(valor: string): boolean {
   return valor !== "" && valor === valor.trim() && valor !== "." && valor !== ".." && !/[\u0000-\u001f\u007f/\\]/.test(valor);
 }
 

@@ -72,6 +72,10 @@ export class RepositorioBloquesConfiguradosCanchaSql implements PuertoLecturaBlo
   constructor(private readonly db: DatabaseSync) {}
 
   async leer(entrada: EntradaConsultaBloquesCancha): Promise<LecturaBloquesCancha> {
+    return this.leerSincrono(entrada);
+  }
+
+  leerSincrono(entrada: EntradaConsultaBloquesCancha): LecturaBloquesCancha {
     let filas: Record<string, SQLOutputValue>[];
     try {
       const sentencia = this.db.prepare(SELECT_CONFIGURACION);

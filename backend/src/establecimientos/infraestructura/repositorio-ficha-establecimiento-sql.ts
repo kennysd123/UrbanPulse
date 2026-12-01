@@ -28,6 +28,25 @@ type FilaEstablecimientoSqlite = {
   tarifas_json: string;
 };
 
+export function parsearHorariosAtencion(jsonStr: string): readonly HorarioAtencionDto[] {
+  const parsed = JSON.parse(jsonStr);
+  if (!Array.isArray(parsed)) {
+    throw new Error("Estructura JSON inválida en horarios_json");
+  }
+  for (const h of parsed) {
+    if (
+      typeof h !== "object" ||
+      h === null ||
+      typeof h.dias !== "string" ||
+      typeof h.horaApertura !== "string" ||
+      typeof h.horaCierre !== "string"
+    ) {
+      throw new Error("Elemento de horario inválido en horarios_json");
+    }
+  }
+  return parsed as readonly HorarioAtencionDto[];
+}
+
 export class RepositorioFichaEstablecimientoSql
   implements PuertoLecturaFichaEstablecimiento, PuertoCoordinacionLectura
 {
@@ -112,7 +131,7 @@ export class RepositorioFichaEstablecimientoSql
   private mapearEstablecimiento(fila: FilaEstablecimientoSqlite): DatosBaseEstablecimientoPublico {
     const servicios = this.parsearArrayStrings(fila.servicios_json, "servicios_json");
     const condiciones = this.parsearArrayStrings(fila.condiciones_json, "condiciones_json");
-    const horarios = this.parsearHorarios(fila.horarios_json);
+    const horarios = parsearHorariosAtencion(fila.horarios_json);
     const tarifas = this.parsearTarifas(fila.tarifas_json);
 
     return {
@@ -141,25 +160,6 @@ export class RepositorioFichaEstablecimientoSql
       throw new Error(`Estructura JSON inválida en ${nombreCampo}`);
     }
     return parsed;
-  }
-
-  private parsearHorarios(jsonStr: string): readonly HorarioAtencionDto[] {
-    const parsed = JSON.parse(jsonStr);
-    if (!Array.isArray(parsed)) {
-      throw new Error("Estructura JSON inválida en horarios_json");
-    }
-    for (const h of parsed) {
-      if (
-        typeof h !== "object" ||
-        h === null ||
-        typeof h.dias !== "string" ||
-        typeof h.horaApertura !== "string" ||
-        typeof h.horaCierre !== "string"
-      ) {
-        throw new Error("Elemento de horario inválido en horarios_json");
-      }
-    }
-    return parsed as readonly HorarioAtencionDto[];
   }
 
   private parsearTarifas(jsonStr: string): readonly TarifaReferencialDto[] {

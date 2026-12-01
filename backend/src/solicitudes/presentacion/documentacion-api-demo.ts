@@ -12,9 +12,11 @@ const html = `<!doctype html>
 <link rel="stylesheet" href="/docs/swagger-ui.css"></head>
 <body><div id="swagger-ui"></div><script src="/docs/swagger-ui-bundle.js"></script>
 <script src="/docs/swagger-initializer.js"></script></body></html>`;
-function crearInicializador(conRegistro: boolean, conEdicion: boolean, conContextuales: boolean, conRecursos: boolean): string {
+function crearInicializador(
+  conRegistro: boolean, conEdicion: boolean, conContextuales: boolean, conRecursos: boolean, conTemporal: boolean,
+): string {
   const contextualesPrivadas = conContextuales ? [RUTA_ALTA_CONTEXTUAL, RUTA_BANDEJA_PROPIETARIO] : [];
-  const privacidad = conRegistro || conContextuales || conRecursos ? `
+  const privacidad = conRegistro || conContextuales || conRecursos || conTemporal ? `
     persistAuthorization: false,
     plugins: [function ocultarSolicitudPrivada() {
       function envolver(Original, sistema) {
@@ -52,6 +54,7 @@ export function crearDocumentacionDemo(
   conDisponibilidadCancha = false,
   conSolicitudesContextuales = false,
   conRecursosPropios = false,
+  conConfiguracionTemporal = false,
 ) {
   // Lista cerrada: ningún segmento de la petición llega al sistema de archivos.
   const recursos = new Map<string, { tipo: string; contenido: Buffer }>();
@@ -64,11 +67,11 @@ export function crearDocumentacionDemo(
     "application/json; charset=utf-8",
     JSON.stringify(crearOpenApiDemo(
       conLectura, conColeccion, conEstablecimientos, conRegistroEstablecimiento, conListadoBorradores, conEdicionBorrador,
-      conDisponibilidadCancha, conSolicitudesContextuales, conRecursosPropios,
+      conDisponibilidadCancha, conSolicitudesContextuales, conRecursosPropios, conConfiguracionTemporal,
     )),
   );
   agregar("/docs/swagger-initializer.js", "text/javascript; charset=utf-8", crearInicializador(
-    conRegistroEstablecimiento, conEdicionBorrador, conSolicitudesContextuales, conRecursosPropios,
+    conRegistroEstablecimiento, conEdicionBorrador, conSolicitudesContextuales, conRecursosPropios, conConfiguracionTemporal,
   ));
   for (const [nombre, tipo] of [
     ["swagger-ui.css", "text/css"],

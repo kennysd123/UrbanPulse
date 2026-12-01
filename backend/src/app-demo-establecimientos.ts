@@ -4,8 +4,10 @@ import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { validarRutaSqlite } from "./app-demo.js";
 import { GestionarRecursosPropiosDemo } from "./recursos/aplicacion/gestionar-recursos-propios-demo.js";
+import { ConsultarConfiguracionTemporalDemo } from "./recursos/aplicacion/consultar-configuracion-temporal-demo.js";
 import { RepositorioRecursosPropiosDemoSql } from "./recursos/infraestructura/repositorio-recursos-propios-demo-sql.js";
 import { ControladorRecursosPropiosDemo } from "./recursos/presentacion/controlador-recursos-propios-demo.js";
+import { ControladorConfiguracionTemporalDemo } from "./recursos/presentacion/controlador-configuracion-temporal-demo.js";
 import { AutorizacionPropietario } from "./establecimientos/aplicacion/autorizacion-propietario.js";
 import { SolicitudesContextualesDemo } from "./solicitudes/aplicacion/solicitudes-contextuales-demo.js";
 import {
@@ -74,15 +76,19 @@ export function componerRegistroPrivadoDemo(db: DatabaseSync) {
   const asignacionSintetica = new AutorizacionPropietario(
     identidad, repo, repo, { autoridad: operador, autor: "operador-local-sembrado-contextual" }, () => false,
   );
+  const identidadEnConexion = (conexion: DatabaseSync) => {
+    repoUsuarios.verificarParticipacion(conexion);
+    return identidad;
+  };
+  const trabajoRecursos = () => new RepositorioRecursosPropiosDemoSql(db, identidadEnConexion);
   return {
     controlador: new ControladorRegistroEstablecimientoDemo(registro, consulta, edicion),
-    recursosPropios: () => {
-      const trabajo = new RepositorioRecursosPropiosDemoSql(db, conexion => {
-        repoUsuarios.verificarParticipacion(conexion);
-        return identidad;
-      });
-      return new ControladorRecursosPropiosDemo(new GestionarRecursosPropiosDemo(trabajo, () => `demo-rec-${randomUUID()}`));
-    },
+    recursosPropios: () => new ControladorRecursosPropiosDemo(
+      new GestionarRecursosPropiosDemo(trabajoRecursos(), () => `demo-rec-${randomUUID()}`),
+    ),
+    configuracionTemporal: () => new ControladorConfiguracionTemporalDemo(
+      new ConsultarConfiguracionTemporalDemo(trabajoRecursos()),
+    ),
     solicitudesContextuales: () => {
       db.exec(DDL_SOLICITUDES_CONTEXTUALES_DEMO);
       const trabajo = new RepositorioSolicitudesContextualesDemoSql(db, conexion => {
@@ -143,6 +149,7 @@ async function iniciar(): Promise<void> {
       registroEstablecimiento: perfilPrivado?.controlador,
       solicitudesContextuales: perfilPrivado?.solicitudesContextuales(),
       recursosPropios: perfilPrivado?.recursosPropios(),
+      configuracionTemporal: perfilPrivado?.configuracionTemporal(),
     });
 
     const info = await servidor.iniciar(Number(process.env["URBANPULSE_PUERTO"]) || 3000);

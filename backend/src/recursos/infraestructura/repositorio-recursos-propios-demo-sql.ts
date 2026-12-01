@@ -1,6 +1,10 @@
 import type { DatabaseSync } from "node:sqlite";
 import type { PuertoIdentidad } from "../../usuarios/aplicacion/puerto-identidad.js";
 import { CATEGORIAS_VALIDAS } from "../../establecimientos/dominio/establecimiento.js";
+import { parsearHorariosAtencion } from "../../establecimientos/infraestructura/repositorio-ficha-establecimiento-sql.js";
+import {
+  RepositorioBloquesConfiguradosCanchaSql,
+} from "../../disponibilidad/infraestructura/repositorio-bloques-configurados-cancha-sql.js";
 import type { ContextoRecursosPropios, UnidadTrabajoRecursosPropios } from "../aplicacion/gestionar-recursos-propios-demo.js";
 import { leerTarifaReferencial, type RecursoPrivadoDemo } from "../dominio/recurso-privado-demo.js";
 
@@ -38,10 +42,13 @@ function datosSql(recurso: RecursoPrivadoDemo) {
 }
 
 export class RepositorioRecursosPropiosDemoSql implements UnidadTrabajoRecursosPropios {
+  private readonly bloques: RepositorioBloquesConfiguradosCanchaSql;
+
   constructor(
     private readonly db: DatabaseSync,
     private readonly identidadParticipante: (conexion: DatabaseSync) => PuertoIdentidad,
   ) {
+    this.bloques = new RepositorioBloquesConfiguradosCanchaSql(db);
     this.db.exec("PRAGMA foreign_keys = ON");
     this.comprobarIntegridad();
   }
@@ -113,6 +120,22 @@ export class RepositorioRecursosPropiosDemoSql implements UnidadTrabajoRecursosP
           if (fila?.activo !== 1) throw new Error("No se pudo acreditar la activación del recurso");
           return proyectar(fila);
         },
+        leerHorariosAtencion: id => {
+          const fila = this.db.prepare(
+            "SELECT horarios_json FROM demo_establecimientos WHERE establecimiento_id = ?",
+          ).get(id);
+          if (typeof fila?.horarios_json !== "string") throw new Error("Horario persistido inválido");
+          return parsearHorariosAtencion(fila.horarios_json);
+        },
+        buscarModalidad: (id, recurso) => {
+          const fila = this.db.prepare(`
+            SELECT modalidad FROM demo_recursos_establecimiento WHERE establecimiento_id = ? AND recurso_id = ?
+          `).get(id, recurso);
+          if (!fila) return undefined;
+          if (typeof fila.modalidad !== "string" || !fila.modalidad.trim()) throw new Error("Modalidad persistida inválida");
+          return fila.modalidad;
+        },
+        leerBloquesCancha: entrada => this.bloques.leerSincrono(entrada),
       });
       this.db.exec("COMMIT");
       return resultado;
