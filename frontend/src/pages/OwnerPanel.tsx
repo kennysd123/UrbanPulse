@@ -103,6 +103,9 @@ export function OwnerPanel() {
     published?.["/api" + ownerPath + "/{establecimientoId}/horarios-atencion"]?.get?.responses?.["200"] &&
     published?.["/api" + ownerPath + "/{establecimientoId}/recursos/{recursoId}/bloques"]?.get?.responses?.["200"],
   );
+  const canEditBlocks = Boolean(
+    published?.["/api" + ownerPath + "/{establecimientoId}/recursos/{recursoId}/revisiones-bloques"]?.post?.responses?.["201"],
+  );
   const inResources = path === ownerResourcesRoute || /^\/propietario\/establecimientos\/[^/]+\/recursos(?:\/|$)/.test(path);
   const inEstablishments = path.startsWith(ownerRoute) && !inResources;
 
@@ -158,6 +161,7 @@ export function OwnerPanel() {
               showResources={showResources}
               showInbox={showInbox}
               showCalendar={showCalendar}
+              canEditBlocks={canEditBlocks}
             />
           )}
         </main>
@@ -174,6 +178,7 @@ function OwnerSessionGate({
   showResources,
   showInbox,
   showCalendar,
+  canEditBlocks,
 }: {
   session: OwnerSession;
   path: string;
@@ -182,6 +187,7 @@ function OwnerSessionGate({
   showResources: boolean;
   showInbox: boolean;
   showCalendar: boolean;
+  canEditBlocks: boolean;
 }) {
   const [requestsCache, setRequestsCache] = useState<Record<string, OwnerRequestSummary>>({});
   const cacheRequests = useCallback((items: OwnerRequestSummary[]) => {
@@ -241,7 +247,7 @@ function OwnerSessionGate({
   }
 
   if (showCalendar && path === ownerCalendarRoute) {
-    return <OwnerCalendarPage session={session} search={search} />;
+    return <OwnerCalendarPage session={session} search={search} canEditBlocks={canEditBlocks} />;
   }
 
   const item = path.slice(ownerRoute.length).match(/^\/([A-Za-z0-9_-]{1,64})(\/editar)?$/);

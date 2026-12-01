@@ -29,7 +29,7 @@
 .owner-heading { margin-bottom: 20px; padding: clamp(20px,4vw,40px); border-radius: 18px; background: radial-gradient(ellipse at 90% 10%, #7c3aed, transparent 60%), #301065; color: white; }
 .owner-heading h1, .owner-access h1 { font-family: var(--heading); font-weight: 820; font-size: clamp(1.75rem,4.1vw,3.25rem); line-height: 1.08; letter-spacing: -.047em; overflow-wrap: anywhere; }
 .owner-heading p { margin-top: 9px; color: #f3eaff; overflow-wrap: anywhere; }
-.owner-access { max-width: 480px; margin: clamp(12px,8vh,73px) auto 0; }
+.owner-access { width: min(100%, 480px); margin: clamp(12px,8vh,73px) auto 0; }
 .owner-access img { margin-bottom: 14px; }
 .owner-access p { margin-top: 8px; }
 .owner-access form { margin-top: 18px; }
@@ -41,14 +41,14 @@
 .owner-dashboard .owner-card-grid { grid-template-columns: minmax(0,1fr); }
 .owner-draft-card h3 { font-family: var(--heading); font-size: 1.17rem; font-weight: 780; margin-bottom: 6px; }
 .owner-draft-card p { color: var(--muted); }
-.owner-card-top { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 12px; }
-.draft-badge { padding: .25rem .6rem; border-radius: 20px; background: #ede9fe; color: #5b21b6; font-size: .8rem; font-weight: 750; }
+.owner-card-top { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px 10px; margin-bottom: 12px; }
+.draft-badge { padding: .25rem .6rem; border-radius: 20px; background: #ede9fe; color: #5b21b6; font-size: .8rem; font-weight: 750; white-space: nowrap; flex-shrink: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
 .owner-form fieldset { min-width: 0; border: 0; padding: 0; }
 .owner-form section { min-width: 0; }
 .owner-form label { margin-top: 12px; }
 .owner-notice { margin-block: 14px; padding: 10px 13px; border-radius: 8px; background: #ede9fe; color: #4c1d95; }
 .owner-problem { background: #fbece8; color: #812b21; }
-.status-badge { padding: .25rem .65rem; border-radius: 20px; font-size: .8rem; font-weight: 750; }
+.status-badge { padding: .25rem .65rem; border-radius: 20px; font-size: .8rem; font-weight: 750; white-space: nowrap; flex-shrink: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
 .status-active { background: #dcfce7; color: #166534; }
 .status-inactive { background: #f1f5f9; color: #475569; }
 .status-registered { background: #fef3c7; color: #92400e; }
@@ -76,6 +76,16 @@
 .calendar-day.is-empty { border-color: transparent; background: transparent; pointer-events: none; }
 .calendar-blocks-list { margin-top: 12px; display: grid; gap: 10px; }
 .calendar-block-item { padding: 12px; border: 1px solid var(--line); border-radius: 10px; background: #faf8ff; }
+.editor-panel { margin-top: 14px; display: grid; gap: 14px; }
+.editor-rows { display: grid; gap: 10px; }
+.editor-row { padding: 12px; border: 1px solid var(--line); border-radius: 10px; background: #faf8ff; display: grid; gap: 10px; }
+.editor-row-fields { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; align-items: end; }
+.editor-row-fields label { margin-top: 0; font-size: .84rem; }
+.editor-summary-box { padding: 12px; border: 1px solid var(--line); border-radius: 10px; background: #fff; }
+.editor-summary-box h3, .editor-conflict-box h3 { margin: 0 0 8px; font-size: .98rem; font-weight: 760; }
+.editor-conflict-box { padding: 14px; border: 1px solid #e1b8b0; border-radius: 10px; background: #fff8f6; display: grid; gap: 12px; }
+.editor-conflict-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.editor-conflict-col { padding: 10px; border: 1px solid var(--line); border-radius: 8px; background: #fff; }
 @media (max-width: 780px) {
   .owner-layout { grid-template-columns: 1fr; }
   .owner-sidebar { position: static; flex-direction: row; flex-wrap: wrap; align-items: center; min-height: 0; gap: 8px; padding: 10px 16px; border-right: 0; border-bottom: 1px solid #e5def8; }
@@ -83,10 +93,10 @@
   .owner-sidebar nav a { padding: 9px; font-size: .86rem; }
   .owner-logout { margin: 0; }
   .owner-main { padding-top: 18px; }
-  .owner-calendar-grid-layout { grid-template-columns: minmax(0, 1fr); }
+  .owner-calendar-grid-layout, .editor-conflict-grid { grid-template-columns: minmax(0, 1fr); }
 }
 @media (max-width: 600px) {
-  .owner-dashboard, .owner-detail-grid, .owner-card-grid, .owner-request-list { grid-template-columns: minmax(0,1fr); }
+  .owner-dashboard, .owner-detail-grid, .owner-card-grid, .owner-request-list, .editor-row-fields { grid-template-columns: minmax(0,1fr); }
   .owner-brand img { width: 36px; }
   .owner-logout { min-height: 38px; }
 }

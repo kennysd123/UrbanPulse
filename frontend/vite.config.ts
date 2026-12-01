@@ -13,6 +13,7 @@ export default defineConfig(({ mode }) => {
     "^/api/v1/propietario/establecimientos/[A-Za-z0-9_-]{1,64}/recursos(?:/[A-Za-z0-9_-]{1,64}(?:/activar)?)?(?:\\?.*)?$": route,
     "^/api/v1/propietario/establecimientos/[A-Za-z0-9_-]{1,64}/horarios-atencion(?:\\?.*)?$": route,
     "^/api/v1/propietario/establecimientos/[A-Za-z0-9_-]{1,64}/recursos/[A-Za-z0-9_-]{1,64}/bloques(?:\\?.*)?$": route,
+    "^/api/v1/propietario/establecimientos/[A-Za-z0-9_-]{1,64}/recursos/[A-Za-z0-9_-]{1,64}/revisiones-bloques$": route,
     "^/api/v1/propietario/solicitudes-evento(?:\\?.*)?$": route,
     "^/api/openapi\\.json$": { ...route, rewrite: () => "/openapi.json" },
   };

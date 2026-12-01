@@ -93,6 +93,26 @@ export type OwnerBlock = {
   fin: { fecha: string; hora: string };
 };
 
+export type OwnerBlockDraft = {
+  inicio: { fecha: string; hora: string };
+  fin: { fecha: string; hora: string };
+};
+
+export type OwnerBlocksRevisionInput = {
+  fecha: string;
+  revisionEsperada: string;
+  bloques: OwnerBlockDraft[];
+};
+
+export type OwnerBlocksRevisionResponse = {
+  establecimientoId: string;
+  recursoId: string;
+  fecha: string;
+  revisionConfiguracion: string;
+  referenciaTemporal: "America/Lima";
+  cambioAplicado: boolean;
+};
+
 export type OwnerBlocksResponse =
   | {
       establecimientoId: string;
@@ -139,6 +159,10 @@ export function hoursApiPath(establishmentId: string) {
 
 export function blocksApiPath(establishmentId: string, resourceId: string, date: string) {
   return resourceApiPath(establishmentId, resourceId) + "/bloques?" + new URLSearchParams({ fecha: date }).toString();
+}
+
+export function revisionBlocksApiPath(establishmentId: string, resourceId: string) {
+  return resourceApiPath(establishmentId, resourceId) + "/revisiones-bloques";
 }
 
 export function resourcesRoute(establishmentId: string) {

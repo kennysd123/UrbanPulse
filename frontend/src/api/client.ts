@@ -17,9 +17,10 @@ export class ApiError extends Error {
   }
 }
 
-async function call<T>(path: string, expectedStatus: number, options: RequestInit): Promise<T> {
+async function call<T>(path: string, expectedStatus: number | number[], options: RequestInit): Promise<T> {
   const response = await fetch(apiBase + path, { ...options, cache: "no-store" });
-  if (response.status !== expectedStatus) {
+  const allowed = Array.isArray(expectedStatus) ? expectedStatus : [expectedStatus];
+  if (!allowed.includes(response.status)) {
     const body = await response.json().catch(() => null);
     const reasons: unknown[] = Array.isArray(body?.motivos) ? body.motivos : [];
     const fields = reasons.flatMap((reason) => (
@@ -78,7 +79,7 @@ export function courtAgendaRoute(establishmentId: string, resourceId: string, da
 export function writeOwner<T>(
   path: string,
   method: "POST" | "PATCH",
-  expectedStatus: number,
+  expectedStatus: number | number[],
   bearer: string,
   signal: AbortSignal,
   body?: object,
