@@ -1,11 +1,11 @@
 # Revisión del change
 
-- Estado metodológico: Apply, Tests y Verify de R3 aceptados con observaciones. Staging selectivo autorizado.
+- Estado metodológico: RF09-D cerrado con Sync y Archive autorizados por el responsable. Se conservan las observaciones de aceptación técnica.
 - Base: `8b14e5bde08bf3c1cd666a531120b58222e49a95`, rama `codex/disponibilidad-publica-cancha-r3`.
 - «URBANPULSE — PUBLIC-COURT-AGENDA-R3-FORMAL-CLOSURE» autoriza preparar esta propuesta tras el cierre de R3.
 - «URBANPULSE — RF09-D-PILOT-DECISIONS-AND-REMEDIATION-R2» confirma las cinco huellas de R1 y autoriza actualizar los artefactos Propose. R2 formaliza las condiciones restrictivas del piloto y propone una fuente sintética de escritura separada de la proyección R3.
 - «URBANPULSE — RF09-D-CONFIGURATION-AUTHORITY-DECISION-AND-APPLY» aprueba los siete escenarios R2 y autoriza al registro transaccional del backend piloto a emitir el testigo G7 de configuración, con concesión explícita y sin extender otras evidencias.
-- Commit, Sync, Archive, merge y push de RF09-D requieren autorización separada.
+- Merge y push de RF09-D requieren autorización separada.
 
 ## Huellas SHA-256 históricas de Propose R1
 
@@ -59,3 +59,11 @@ La huella R3 de `tasks.md` corresponde al inicio de Apply. Los cambios posterior
 - Socket.IO sigue pendiente de implementación y ADR-013 de adopción.
 - El inicio de reserva directa y el pago siguen pendientes.
 - La demo 30216 permanece en `r1` para repetir el recorrido.
+
+## Cierre formal del 01/12/2026
+
+«URBANPULSE — RF09-D-FORMAL-CLOSURE-AND-INTEGRATION-PREPARE» aprueba el commit técnico, Sync de CB-01 a CB-04, Archive y commit documental. El cierre conserva la decisión de autoridad G7, las huellas originales R1, R2 y R3, y las diez observaciones técnicas.
+
+- Commit técnico `4f3f390f3fcf3ea97d80b1d85ccba5a0bdebd4ea`, padre `8b14e5bde08bf3c1cd666a531120b58222e49a95`.
+- Árbol `5e1ebb8000263d63e5e176b3988576ad3040482d` y SHA-256 `1a5405f4c25d805e199c5c1da7e71bc71f59eb7f64745efc4720bedbd1166c59`, recomputado sobre los 348 bytes binarios de `git cat-file tree`.
+- [Especificación principal sincronizada](../../../specs/configuracion-operativa-bloques-cancha-rf09-demo/spec.md).
