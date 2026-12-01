@@ -2,13 +2,13 @@
 
 - Estado metodológico: **Apply, Tests y Verify aceptados técnicamente. Dictamen: CONFORME CON OBSERVACIONES.**
 - Base consolidada: `417a931bcf49847f419041af87939c0ad3f2055f`, con `a41571a0bae66e9a7396f3cefd096bd260022f33` como primer padre y `c3468f79a64b6b29094954aed71549563e9de81d` como segundo padre.
-- Prerrequisito G7-F13: aceptado, incorporado y [archivado](../archive/2026-11-30-acreditar-ocupaciones-sinteticas-cancha-demo/approval.md).
+- Prerrequisito G7-F13: aceptado, incorporado y [archivado](../2026-11-30-acreditar-ocupaciones-sinteticas-cancha-demo/approval.md).
 - Revisión de artefactos: el responsable autorizó preparar los tres ajustes de R2 el 30/11/2026, America/Lima, en «UrbanPulse — Sprint 02 / Backend R2 y consolidación». La aprobación humana explícita de las cinco huellas consta en el historial de Apply.
 - Validación técnica: `openspec validate consultar-disponibilidad-publica-cancha-demo --strict --no-interactive` válido. Validación global estricta: 18 aprobadas, 0 fallidas.
 - Aprobación Apply: autorizada explícitamente por el responsable sobre las cinco huellas registradas de R2. Completadas 7/7 tareas.
 - Verify: C01–C06 comprobados antes de revisión Git, incluidos OpenAPI, Swagger, instantánea SQLite y regresión.
 - Selección/staging: autorizado exclusivamente para implementación, pruebas, README y artefactos OpenSpec de R2, en la rama y base indicadas. Commit pendiente de autorización separada.
-- Push/PR, Sync y cierre/Archive: pendientes.
+- Sync y Archive autorizados y ejecutados tras el cierre humano. Push/PR pendiente.
 
 ## Huellas aprobadas (Propose R2, antes de Apply)
 
@@ -66,3 +66,5 @@ OpenSpec muestra `all_done` y 7/7 tareas. La validación estricta del change y l
 
 - 30/11/2026 (America/Lima). El responsable emitió el dictamen **CONFORME CON OBSERVACIONES** en «UrbanPulse — Backend R2 / Aceptación técnica y staging». Aceptó Apply, Tests y Verify, las siete tareas, la cobertura C01–C06 y las limitaciones explícitas de disponibilidad sintética.
 - Autorizó staging selectivo de R2 en `codex/sprint02-backend-integracion` sobre `417a931bcf49847f419041af87939c0ad3f2055f`. Quedan fuera de esta autorización commit, Sync, Archive y push.
+
+- 30/11/2026 (America/Lima). El responsable autorizó el cierre humano, Sync, Archive y commit documental en «URBANPULSE — BACKEND-PANEL-R1-APPROVE-AND-APPLY». Commit técnico: 31887cd2ec905613fb7c8d918509f0aa76c9844d. Se sincronizaron C01–C06 y se ajustaron únicamente enlaces relativos en los artefactos archivados.
