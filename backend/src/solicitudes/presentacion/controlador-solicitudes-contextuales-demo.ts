@@ -26,7 +26,7 @@ export function esDestinoSolicitudesContextuales(destino: string): boolean {
   return ruta === RUTA_ALTA_CONTEXTUAL || ruta === RUTA_BANDEJA_PROPIETARIO;
 }
 
-async function recibirJson(req: IncomingMessage): Promise<unknown> {
+export async function recibirJson(req: IncomingMessage): Promise<unknown> {
   if (!/^application\/json(\s*;.*)?$/i.test(req.headers["content-type"]?.trim() ?? "") ||
       Number(req.headers["content-length"] ?? 0) > LIMITE_BYTES_CUERPO) return undefined;
   const trozos: Buffer[] = [];

@@ -1,7 +1,11 @@
 import { DatabaseSync } from "node:sqlite";
+import { randomUUID } from "node:crypto";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { validarRutaSqlite } from "./app-demo.js";
+import { GestionarRecursosPropiosDemo } from "./recursos/aplicacion/gestionar-recursos-propios-demo.js";
+import { RepositorioRecursosPropiosDemoSql } from "./recursos/infraestructura/repositorio-recursos-propios-demo-sql.js";
+import { ControladorRecursosPropiosDemo } from "./recursos/presentacion/controlador-recursos-propios-demo.js";
 import { AutorizacionPropietario } from "./establecimientos/aplicacion/autorizacion-propietario.js";
 import { SolicitudesContextualesDemo } from "./solicitudes/aplicacion/solicitudes-contextuales-demo.js";
 import {
@@ -72,6 +76,13 @@ export function componerRegistroPrivadoDemo(db: DatabaseSync) {
   );
   return {
     controlador: new ControladorRegistroEstablecimientoDemo(registro, consulta, edicion),
+    recursosPropios: () => {
+      const trabajo = new RepositorioRecursosPropiosDemoSql(db, conexion => {
+        repoUsuarios.verificarParticipacion(conexion);
+        return identidad;
+      });
+      return new ControladorRecursosPropiosDemo(new GestionarRecursosPropiosDemo(trabajo, () => `demo-rec-${randomUUID()}`));
+    },
     solicitudesContextuales: () => {
       db.exec(DDL_SOLICITUDES_CONTEXTUALES_DEMO);
       const trabajo = new RepositorioSolicitudesContextualesDemoSql(db, conexion => {
@@ -131,6 +142,7 @@ async function iniciar(): Promise<void> {
       ),
       registroEstablecimiento: perfilPrivado?.controlador,
       solicitudesContextuales: perfilPrivado?.solicitudesContextuales(),
+      recursosPropios: perfilPrivado?.recursosPropios(),
     });
 
     const info = await servidor.iniciar(Number(process.env["URBANPULSE_PUERTO"]) || 3000);

@@ -12,9 +12,9 @@ const html = `<!doctype html>
 <link rel="stylesheet" href="/docs/swagger-ui.css"></head>
 <body><div id="swagger-ui"></div><script src="/docs/swagger-ui-bundle.js"></script>
 <script src="/docs/swagger-initializer.js"></script></body></html>`;
-function crearInicializador(conRegistro: boolean, conEdicion: boolean, conContextuales: boolean): string {
+function crearInicializador(conRegistro: boolean, conEdicion: boolean, conContextuales: boolean, conRecursos: boolean): string {
   const contextualesPrivadas = conContextuales ? [RUTA_ALTA_CONTEXTUAL, RUTA_BANDEJA_PROPIETARIO] : [];
-  const privacidad = conRegistro || conContextuales ? `
+  const privacidad = conRegistro || conContextuales || conRecursos ? `
     persistAuthorization: false,
     plugins: [function ocultarSolicitudPrivada() {
       function envolver(Original, sistema) {
@@ -35,7 +35,7 @@ function crearInicializador(conRegistro: boolean, conEdicion: boolean, conContex
   return `window.onload = function () {
   window.ui = SwaggerUIBundle({
     url: "/openapi.json", dom_id: "#swagger-ui", deepLinking: true,
-    validatorUrl: null, supportedSubmitMethods: ${JSON.stringify(conEdicion ? ["get", "post", "patch"] : ["get", "post"])},
+    validatorUrl: null, supportedSubmitMethods: ${JSON.stringify(conEdicion || conRecursos ? ["get", "post", "patch"] : ["get", "post"])},
     ${privacidad}
     presets: [SwaggerUIBundle.presets.apis], layout: "BaseLayout"
   });
@@ -51,6 +51,7 @@ export function crearDocumentacionDemo(
   conEdicionBorrador = false,
   conDisponibilidadCancha = false,
   conSolicitudesContextuales = false,
+  conRecursosPropios = false,
 ) {
   // Lista cerrada: ningún segmento de la petición llega al sistema de archivos.
   const recursos = new Map<string, { tipo: string; contenido: Buffer }>();
@@ -63,10 +64,12 @@ export function crearDocumentacionDemo(
     "application/json; charset=utf-8",
     JSON.stringify(crearOpenApiDemo(
       conLectura, conColeccion, conEstablecimientos, conRegistroEstablecimiento, conListadoBorradores, conEdicionBorrador,
-      conDisponibilidadCancha, conSolicitudesContextuales,
+      conDisponibilidadCancha, conSolicitudesContextuales, conRecursosPropios,
     )),
   );
-  agregar("/docs/swagger-initializer.js", "text/javascript; charset=utf-8", crearInicializador(conRegistroEstablecimiento, conEdicionBorrador, conSolicitudesContextuales));
+  agregar("/docs/swagger-initializer.js", "text/javascript; charset=utf-8", crearInicializador(
+    conRegistroEstablecimiento, conEdicionBorrador, conSolicitudesContextuales, conRecursosPropios,
+  ));
   for (const [nombre, tipo] of [
     ["swagger-ui.css", "text/css"],
     ["swagger-ui-bundle.js", "text/javascript"],

@@ -1,5 +1,8 @@
 import { RUTA_SOLICITUDES_EVENTO } from "./controlador-solicitud-evento.js";
 import {
+  esquemasRecursosPropios, rutasRecursosPropios,
+} from "../../recursos/presentacion/openapi-recursos-propios-demo.js";
+import {
   esquemasSolicitudesContextuales, rutasSolicitudesContextuales,
 } from "./openapi-solicitudes-contextuales-demo.js";
 import { RUTA_DISPONIBILIDAD_CANCHA } from "../../disponibilidad/presentacion/controlador-disponibilidad-publica-cancha.js";
@@ -113,6 +116,7 @@ export function crearOpenApiDemo(
   conEdicionBorrador = false,
   conDisponibilidadCancha = false,
   conSolicitudesContextuales = false,
+  conRecursosPropios = false,
 ) {
   const paths: Record<string, unknown> = {
     [RUTA_SOLICITUDES_EVENTO]: {
@@ -239,6 +243,7 @@ export function crearOpenApiDemo(
   }
 
   if (conSolicitudesContextuales) Object.assign(paths, rutasSolicitudesContextuales);
+  if (conRecursosPropios) Object.assign(paths, rutasRecursosPropios);
 
   if (conDisponibilidadCancha) {
     paths[RUTA_DISPONIBILIDAD_CANCHA] = { get: operacionDisponibilidadCancha };
@@ -275,9 +280,10 @@ export function crearOpenApiDemo(
     servers: [{ url: "/", description: "Servidor local actual" }],
     paths,
     components: {
-      ...(conRegistroEstablecimiento || conSolicitudesContextuales ? {
+      ...(conRegistroEstablecimiento || conSolicitudesContextuales || conRecursosPropios ? {
         securitySchemes: {
-          ...(conRegistroEstablecimiento ? { bearerPropietarioDemo: { type: "http", scheme: "bearer" } } : {}),
+          ...(conRegistroEstablecimiento || conRecursosPropios
+            ? { bearerPropietarioDemo: { type: "http", scheme: "bearer" } } : {}),
           ...(conSolicitudesContextuales ? { bearerSolicitudesDemo: { type: "http", scheme: "bearer" } } : {}),
         },
       } : {}),
@@ -289,6 +295,10 @@ export function crearOpenApiDemo(
         ...(conColeccion ? esquemasColeccion() : {}),
         ...(conSolicitudesContextuales ? {
           ...esquemasSolicitudesContextuales,
+          NavegacionColeccion: esquemasColeccion().NavegacionColeccion,
+        } : {}),
+        ...(conRecursosPropios ? {
+          ...esquemasRecursosPropios,
           NavegacionColeccion: esquemasColeccion().NavegacionColeccion,
         } : {}),
         ...(conEstablecimientos ? esquemasEstablecimientos() : {}),

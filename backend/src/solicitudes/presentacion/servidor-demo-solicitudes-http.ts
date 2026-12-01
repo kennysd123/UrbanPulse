@@ -1,5 +1,8 @@
 import { crearDocumentacionDemo } from "./documentacion-api-demo.js";
 import {
+  esDestinoRecursosPropios, type ControladorRecursosPropiosDemo,
+} from "../../recursos/presentacion/controlador-recursos-propios-demo.js";
+import {
   esDestinoSolicitudesContextuales, type ControladorSolicitudesContextualesDemo,
 } from "./controlador-solicitudes-contextuales-demo.js";
 import {
@@ -46,6 +49,7 @@ export type DependenciasServidorDemo = Readonly<{
   conEstablecimientos?: boolean;
   disponibilidadCancha?: ControladorDisponibilidadPublicaCancha;
   solicitudesContextuales?: ControladorSolicitudesContextualesDemo;
+  recursosPropios?: ControladorRecursosPropiosDemo;
 }>;
 
 // Ciclo de vida y despacho unificados para demostración local.
@@ -69,6 +73,7 @@ export class ServidorDemoSolicitudesHttp {
     const conEstablecimientos = Boolean(dependencias.conEstablecimientos);
     const disponibilidadCancha = dependencias.disponibilidadCancha;
     const solicitudesContextuales = dependencias.solicitudesContextuales;
+    const recursosPropios = dependencias.recursosPropios;
 
     const documentacion = crearDocumentacionDemo(
       Boolean(puertoLectura),
@@ -79,6 +84,7 @@ export class ServidorDemoSolicitudesHttp {
       registroEstablecimiento?.conEdicion,
       Boolean(disponibilidadCancha),
       Boolean(solicitudesContextuales),
+      Boolean(recursosPropios),
     );
 
     this.servidor = createServer((req, res) => {
@@ -89,7 +95,9 @@ export class ServidorDemoSolicitudesHttp {
         manejarPeticion(req: IncomingMessage, res: ServerResponse): Promise<void>;
       };
 
-      if (solicitudesContextuales && esDestinoSolicitudesContextuales(url)) {
+      if (recursosPropios && esDestinoRecursosPropios(url)) {
+        controladorActivo = recursosPropios;
+      } else if (solicitudesContextuales && esDestinoSolicitudesContextuales(url)) {
         controladorActivo = solicitudesContextuales;
       } else if (disponibilidadCancha && esDestinoDisponibilidadCancha(url)) {
         controladorActivo = disponibilidadCancha;
