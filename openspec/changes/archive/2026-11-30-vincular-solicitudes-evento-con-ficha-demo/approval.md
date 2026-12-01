@@ -6,7 +6,7 @@
 - Aprobación Apply: autorizado explícitamente sobre las cinco huellas de Propose R1.
 - Evidencia del responsable: «URBANPULSE — BACKEND-PANEL-FUNCTIONAL-01» autoriza preparar la propuesta y coordinar los contratos vigentes.
 - Verify: SEC-01, SEC-02 y SEC-03 conformes en la demo aislada.
-- Staging: autorizado exclusivamente para el incremento R1. Commit, push, Sync y Archive pendientes de autorización separada.
+- Staging, commit, Sync y Archive autorizados y ejecutados. Push pendiente de autorización.
 
 ## Huellas SHA-256 aprobadas de Propose R1, antes de Apply
 
@@ -33,3 +33,8 @@
 
 - 30/11/2026 (America/Lima). En «URBANPULSE — PANEL-R1-TECHNICAL-ACCEPTANCE-STAGING», el responsable emitió el dictamen **CONFORME CON OBSERVACIONES** y aceptó Apply, Tests y Verify, las cinco tareas y el alcance de registro contextual y lectura por titular.
 - Autorizó staging selectivo de R1 en `codex/solicitudes-contextuales-panel-propietario` sobre `6d1d1455f08521add4d7bd66297150b910638fa2`. La autorización se limita a implementación, persistencia, pruebas, Swagger, README y artefactos OpenSpec del incremento.
+
+## Cierre humano, Sync y Archive
+
+- 30/11/2026 (America/Lima). El responsable autorizó el commit técnico, el cierre humano, Sync, Archive y el commit documental en «URBANPULSE — PANEL-R1-CLOSURE-AND-RF09-PROPOSE».
+- Commit técnico `2febfb814f67f3b150f57b6d145347f16f810fef`. Se sincronizaron SEC-01 a SEC-03 en la [spec principal](../../../specs/solicitudes-evento-contextuales-demo/spec.md) y se ajustaron los enlaces relativos de la propuesta archivada.
