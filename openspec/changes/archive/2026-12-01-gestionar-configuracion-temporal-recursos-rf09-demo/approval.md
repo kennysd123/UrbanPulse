@@ -4,7 +4,7 @@
 - Base de propuesta: cierre de RF09-B `8cdc7e499b6977aa0e217e5eaa74043b3b13dab9`, rama `codex/solicitudes-contextuales-panel-propietario`.
 - Evidencia del responsable: «URBANPULSE — RF09-B-CLOSURE-AND-RF09-C-PROPOSE» autoriza preparar la propuesta.
 - Aprobación Apply: explícita sobre las cinco huellas en «URBANPULSE — RF09-C-R1-APPROVE-AND-APPLY». Rama, SHA base y huellas se confirmaron antes de editar.
-- Staging selectivo de RF09-C autorizado sobre la base indicada. Commit, push, Sync y Archive requieren autorización posterior.
+- Cierre humano, Sync y Archive autorizados y completados. Push pendiente de autorización.
 
 ## Huellas SHA-256 de Propose R1
 
@@ -32,3 +32,8 @@ Las huellas corresponden a la revisión aprobada antes de Apply. Las casillas de
 - Las pruebas se ejecutaron con Node 24.14.0 y npm 11.9.0. El backend declara Node 24.22.3 y npm 11.19.1.
 - Cuatro pruebas omitidas quedan pendientes de reproducción en un entorno compatible.
 - Se mantienen las observaciones de RF09-A sobre las utilidades HTTP y de paginación compartidas entre Recursos y Solicitudes y la actualización pendiente de EQ-04. Se conserva la guarda de RF09-B sobre la desactivación efectiva de recursos activos hasta contar con evidencia completa de compromisos y reglas aprobadas, junto con sus observaciones de entorno y pruebas omitidas.
+
+## Cierre humano y sincronización
+
+- 01/12/2026 (America/Lima). «URBANPULSE — RF09-C-CLOSURE-AND-SPRINT02-BACKEND-BASELINE» autorizó el cierre, el commit técnico, Sync, Archive y el commit documental.
+- Commit técnico `6782feeb1d7f00c3947bdf88b647562bcecd8e5b`. CT-01 a CT-04 se sincronizaron en la [spec principal](../../../specs/consulta-privada-configuracion-temporal-rf09-demo/spec.md). El archivo conserva las seis observaciones de aceptación.
