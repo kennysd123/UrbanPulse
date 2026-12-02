@@ -2,7 +2,7 @@
 
 ## Context
 
-La base integrada `de5ff25884de4bdb837622925b081a6ea7bb46a0` conserva F00 y el piloto de M01. El alta demo ya deriva el vínculo del principal y lo guarda junto al borrador. Sus lecturas privadas se limitan a borradores. El catálogo y la ficha demo solo proyectan publicados. [Identidad HTTPS](../../specs/identidad-acceso-usuarios/spec.md) · [Guardas RF08](../../specs/identidad-autorizacion-propietario-rf08/spec.md)
+La base integrada `de5ff25884de4bdb837622925b081a6ea7bb46a0` conserva F00 y el piloto de M01. El alta demo ya deriva el vínculo del principal y lo guarda junto al borrador. Sus lecturas privadas se limitan a borradores. El catálogo y la ficha demo solo proyectan publicados. [Identidad HTTPS](../../../specs/identidad-acceso-usuarios/spec.md) · [Guardas RF08](../../../specs/identidad-autorizacion-propietario-rf08/spec.md)
 
 ## Goals / Non-Goals
 
@@ -47,7 +47,7 @@ Todas las rutas de la tabla tienen prefijo `/api/v1`. Toda escritura privada ver
 
 ### Cobertura territorial y contacto
 
-El contexto aprobado es Huamanga. La enumeración implementada para la demo contiene `ayacucho`, `san_juan_bautista`, `carmen_alto`, `jesus_nazareno`, `quinua` y `andres_avelino_caceres`. Esas seis claves constituyen la cobertura inicial ratificada del piloto. La lista demo no acredita la cobertura exhaustiva de la provincia. Ubicación civil y par de coordenadas se conservan. Admitir latitud entre −90 y 90 y longitud entre −180 y 180, ambas finitas. El par numérico permite que un futuro frontend use Leaflet con una capa de un proveedor compatible con OpenStreetMap, URL configurable y atribución correspondiente. El proveedor y la prueba del mapa se tratarán aparte. [Enum de origen](../../../backend/src/establecimientos/dominio/establecimiento.ts) · [Referencia de Leaflet](https://leafletjs.com/reference.html)
+El contexto aprobado es Huamanga. La enumeración implementada para la demo contiene `ayacucho`, `san_juan_bautista`, `carmen_alto`, `jesus_nazareno`, `quinua` y `andres_avelino_caceres`. Esas seis claves constituyen la cobertura inicial ratificada del piloto. La lista demo no acredita la cobertura exhaustiva de la provincia. Ubicación civil y par de coordenadas se conservan. Admitir latitud entre −90 y 90 y longitud entre −180 y 180, ambas finitas. El par numérico permite que un futuro frontend use Leaflet con una capa de un proveedor compatible con OpenStreetMap, URL configurable y atribución correspondiente. El proveedor y la prueba del mapa se tratarán aparte. [Enum de origen](../../../../backend/src/establecimientos/dominio/establecimiento.ts) · [Referencia de Leaflet](https://leafletjs.com/reference.html)
 
 `contactoWhatsApp:{numero,autorizarPublicacion}` es un dato opcional propio del establecimiento. Normalizar a prefijo internacional `+` y entre 8 y 15 dígitos, primer dígito distinto de cero, después de recortar y quitar separadores de presentación admitidos (espacio, guion y paréntesis). Es la política de formato del piloto, sin atribuir verificación del número a WhatsApp. Se exige booleano explícito y se conserva autor y fecha de autorización o cambio. `false`, campo ausente o eliminación impiden proyectar el enlace. El backend construye el destino HTTPS exclusivamente como https://wa.me/ seguido de los dígitos normalizados sin el signo +. Excluir enlaces arbitrarios, URLs del cliente, conversaciones y uso contractual del contacto.
 
