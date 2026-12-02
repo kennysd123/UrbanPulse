@@ -103,6 +103,7 @@
     "src/disponibilidad/aplicacion/puerto-notificacion-agenda-publica.ts",
     "src/disponibilidad/infraestructura/servidor-socket-agenda-publica.ts",
     "src/disponibilidad/infraestructura/adaptador-socket-agenda-publica.ts",
-    "test/integracion/notificacion-tiempo-real-agenda.test.ts"
+    "test/integracion/notificacion-tiempo-real-agenda.test.ts",
+    "test/integracion/notificacion-tiempo-real-agenda-limites.test.ts"
   ]
 }

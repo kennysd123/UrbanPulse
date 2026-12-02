@@ -432,24 +432,33 @@ npm --prefix frontend run preview -- --port 5180
 
 En una consola privada e interactiva configure la misma `URBANPULSE_SQLITE_PATH` y `URBANPULSE_REGISTRO_PRIVADO=1`. Emita con `node backend/dist/src/app-demo-establecimientos.js --emitir-credencial propietario`. El propietario de la consola puede consultar B, el borrador `demo-est-borrador-01` y el salón. Quite la sesión del navegador y revoque mediante `node backend/dist/src/app-demo-establecimientos.js --revocar-credencial <id>`. Para el alta contextual emita con el rol `cliente` y revoque del mismo modo. Mantenga el bearer en memoria.
 
-RF09-D y el alta contextual se prueban contra Swagger o por HTTP directo. El calendario web P12 es de lectura. Para el recorrido RF09-D use una SQLite de verificación separada y el [ejemplo OpenAPI](http://127.0.0.1:30218/openapi.json) de la operación `registrarRevisionBloquesCanchaDemo`. Relea RF09-C y R3 tras el 201 y vuelva a enviar la revisión anterior para observar 409 `revision_desactualizada`.
+RF09-D y el alta contextual se prueban contra Swagger, por HTTP directo o desde el **editor web P12** (cuando está habilitado en el frontend integrado, además de su vista de lectura). Para el recorrido RF09-D use una SQLite de verificación separada y el [ejemplo OpenAPI](http://127.0.0.1:30218/openapi.json) de la operación `registrarRevisionBloquesCanchaDemo`. Relea RF09-C y R3 tras el 201 y vuelva a enviar la revisión anterior para observar 409 `revision_desactualizada`.
 
-## Piloto de notificaciones en tiempo real (ADR-013, puerto 30221)
+## Piloto integrado en tiempo real (ADR-013, frontend `5187` → backend `30232`)
 
-Para ejecutar el piloto backend con Socket.IO (`agenda.cambiada` post-commit de RF09-D) en una SQLite sintética aislada sin alterar los entornos `30218` ni `30222`:
+Para ejecutar la demostración integrada con Socket.IO (`agenda.cambiada` post-commit de RF09-D), editor **P12** y agenda **UI-C04** en una SQLite sintética aislada sin alterar los entornos `30218`, `30221` ni `30222`:
 
 ```powershell
-$env:URBANPULSE_SQLITE_PATH = Join-Path $env:TEMP 'UrbanPulse-TiempoReal-Agenda/piloto-rt.sqlite'
+$env:URBANPULSE_SQLITE_PATH = Join-Path $env:TEMP 'UrbanPulse-Demo-TiempoReal\integrada-rt.sqlite'
 $env:URBANPULSE_REGISTRO_PRIVADO = '1'
 $env:URBANPULSE_AGENDA_CANCHA_R3 = '1'
 $env:URBANPULSE_RF09D_PILOTO = '1'
 $env:URBANPULSE_AGENDA_TIEMPO_REAL = '1'
-$env:URBANPULSE_PUERTO = '30221'
+$env:URBANPULSE_PUERTO = '30232'
+$env:URBANPULSE_WS_ORIGENES = 'http://127.0.0.1:5187,http://localhost:5187'
 node backend/dist/src/sembrar-entorno-funcional-demo.js $env:URBANPULSE_SQLITE_PATH 2026-12-10
 node backend/dist/src/app-demo-establecimientos.js
 ```
 
-- Canal Socket.IO: `http://127.0.0.1:30221` con `path: "/socket.io"`.
+En otra consola para el frontend:
+
+```powershell
+$env:VITE_API_BASE_URL = '/api'
+$env:URBANPULSE_API_ORIGIN = 'http://127.0.0.1:30232'
+npm --prefix frontend run preview -- --host 127.0.0.1 --port 5187 --strictPort
+```
+
+- Canal Socket.IO: `path: "/socket.io"` (mismo origen vía proxy Vite en `5187`, o directo en `http://127.0.0.1:30232`).
 - Eventos cliente → servidor (con ACK obligatorio): `agenda.suscribir` y `agenda.desuscribir` con `{ "recursoId": "..." }`.
 - Evento servidor → cliente (post-commit): `agenda.cambiada` con `{ "eventoId": "...", "recursoId": "...", "fechas": ["YYYY-MM-DD"] }`.
-- Cuando `URBANPULSE_AGENDA_TIEMPO_REAL` no vale `'1'`, el servidor preserva íntegramente el comportamiento REST anterior.
+- Cuando `URBANPULSE_AGENDA_TIEMPO_REAL` no vale `'1'`, el servidor preserva íntegramente el comportamiento REST anterior. Véase también la guía completa en [README.md](../README.md#guía-reproducible-de-demostración-integrada-windows-powershell).
