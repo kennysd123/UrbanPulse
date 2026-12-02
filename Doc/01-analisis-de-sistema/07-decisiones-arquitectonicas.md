@@ -229,6 +229,14 @@ Permanece abierta la selección entre **publicación directa posterior al commit
 
 ADR-002/ADR-006 aportan el criterio de desacoplamiento mediante contratos y adaptadores; **ADR-006 no había aprobado RabbitMQ desde el inicio**. Esta adopción corresponde a ADR-011. Los mensajes técnicos no cambian estados de Reserva, resultado del pago ni registro del saldo y no sustituyen evidencia obligatoria, aceptación interna o confirmación.
 
+---
+
+### ADR-014 — Arquitectura Frontend Modular (Feature-Based Architecture)
+
+**Estado:** adoptada (alcance estructural frontend del Sprint 03). Fuente: [ADR-014](adr/ADR-014-arquitectura-frontend-modular.md).
+
+Se organiza `frontend/src/` como un **monolito frontend modular** en `app/`, `modules/`, `shared/` y `assets/` sin microfrontends ni cambios en `backend/`. Los módulos activos son `usuarios`, `establecimientos`, `recursos`, `disponibilidad` y `solicitudes`; `reservas`, `pagos` y `servicios` quedan reservados documentalmente sin carpetas vacías. Las fronteras (DAG acíclico, `shared/` sin dependencia hacia `modules/`/`app/`, consumo externo por `index.ts` y sin auto-imports de barrel) se verifican estáticamente con `frontend/scripts/check-module-boundaries.mjs`. Se preservan intactos `ADR-001–ADR-013`.
+
 ## 2. Estado y consecuencias de las decisiones existentes
 
 Las nueve ADR se mantienen como decisiones adoptadas en la documentación existente. Su estado no acredita implementación ni validación técnica. Las consecuencias siguientes se derivan de su contenido y no seleccionan tecnologías.
