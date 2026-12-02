@@ -29,3 +29,13 @@
 - Confirmó conteo por puntos de código, rechazo de sustitutos aislados, validación compartida, ausencia de límites HTML incompatibles, confirmación exacta y texto de ayuda. También confirmó la preservación de AuthProvider, useUserSession, Retry-After y recursos visuales, y compatibilidad OpenAPI y de las nueve operaciones M02. No reportó observaciones materiales.
 - Ambas huellas OpenAPI del dictamen se cotejaron con las capturas locales. El responsable autorizó el cierre documental y la integración local por fast-forward.
 - Candidato inicial tree `78f06fd49a933660f331479133204da8b686b84d`, manifiesto staged SHA-256 `92cc9495d1a9285e7800f22cbd489a596d5b46d5f86b502603c51ffc8333bbe8` y manifiesto documental SHA-256 `467bf89f842dd7368715b325bb909cfb0008ee92e002e465fd73deaf9def39dd`, preservados en el contexto local.
+
+## Archive y cierre formal
+
+- Commit técnico `07b643fb81de88edf375e09e7da86eb1f31df175`. Tree definitivo `4c082e9c92efbdb2ee0ce5ad267b756c6e547506`. Manifiesto staged definitivo SHA-256 `4cf2f66bda57d21661a28b0a24bff0d08989c7f62b86c5452412348c8a273858`. Solo cambiaron los blobs del acta y del manifiesto documental respecto del candidato inicial.
+- Sync `6a7f5148aea7eadb9ac934c31caee278e0bac87c`, limitado a las capabilities aprobadas. OpenSpec strict 34/34 y escenarios ajenos preservados.
+- identidad-acceso-usuarios. SHA-256 del delta `41287b78d25b6c8e59a3efad6bfda193a2c3933c71939ebd65f0c7b73febc0c4` y de la spec principal `142c91d71a7e10bd1912b3f5de1957a53277df4f60132def5f221815f21caff1`.
+- identidad-acceso-usuarios-web. SHA-256 del delta `de721bd932bbe900d3c9a8ca9926779f4e8037c432a66964f364502ebe8b6883` y de la spec principal `2415283286922357498e2ae60c2f496c87107471e0c04ca21c3e74f0fdc1be4b`.
+- El responsable aceptó Verify con 7/7 tareas y 10 pruebas aprobadas, 0 fallidas y 0 omitidas, y comunicó la conformidad de Antigravity. Se reutilizó la evidencia aceptada.
+- El manifiesto documental conservado corresponde a los blobs del commit técnico en la ruta activa original. SHA-256 `3bee05c8709a5eb73b28770df4c1b243021be02e4014a051b51ac2b36618e74a`.
+- Archive e integración local por fast-forward autorizados. La publicación queda pendiente. Autorregistro deshabilitado por defecto, PC-11 abierto y revisión de la política previa a una apertura pública sin MFA.
