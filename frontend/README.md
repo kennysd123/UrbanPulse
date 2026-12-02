@@ -49,12 +49,53 @@ Abre la ficha de Cancha Sintética Demo Alfa y selecciona el recurso `demo-rec-c
 
 ```powershell
 npm --prefix frontend run typecheck
+npm --prefix frontend run check:boundaries
 npm --prefix frontend run build
-openspec validate sprint02-frontend-mvp --strict --no-interactive
+openspec validate --all --strict --no-interactive
 git diff --check
 ```
 
 Para previsualizar el build local con el mismo proxy, ejecuta `npm --prefix frontend run preview` y abre [la vista previa](http://127.0.0.1:4173).
+
+## Arquitectura Frontend Modular (ADR-014)
+
+`frontend/src/` sigue una **Feature-Based Architecture** (monolito frontend modular, sin microfrontends):
+
+```text
+frontend/src/
+├── app/       # Composición raíz (main.tsx, App.tsx), layouts (PublicLayout, OwnerLayout / P01), estilos globales
+├── modules/   # Módulos de negocio con interfaz pública única en index.ts
+│   ├── usuarios/         # Estado y comportamiento de sesión temporal Bearer en memoria, login y PrivateError
+│   ├── establecimientos/ # UI-C01–UI-C03, P02–P05, EstablishmentSelector
+│   ├── recursos/         # P06–P09 (inventario, detalle, alta/edición, activación)
+│   ├── disponibilidad/   # UI-C04 (agenda R3 + Socket.IO + polling REST), fallback R2, P12 (calendario/editor)
+│   └── solicitudes/      # Solicitud pública de evento, detalle público y P10–P11
+├── shared/    # httpClient, useRead, States, OwnerUi base, tipos civiles/tarifarios y formateadores
+└── assets/    # Recursos gráficos UrbanPulse V1
+```
+
+Módulos reservados para Sprint 03 (sin carpetas vacías hasta su implementación): `reservas` (`UI-C05`, `UI-C07`, `Mis reservas`), `pagos` (`UI-C06`) y `servicios`.
+
+### Fronteras y grafo de dependencias
+
+- `shared/` nunca importa de `modules/` ni de `app/`.
+- `modules/*` nunca importa de `app/`.
+- Todo consumo externo a un módulo pasa exclusivamente por `modules/<modulo>/index.ts`.
+- Ningún archivo interno de un módulo importa su propio `index.ts`.
+- Grafo permitido entre módulos:
+  - `usuarios` → `[]`
+  - `establecimientos` → `["usuarios"]`
+  - `recursos` → `["establecimientos", "usuarios"]`
+  - `disponibilidad` → `["establecimientos", "usuarios"]`
+  - `solicitudes` → `["usuarios"]`
+- Verificación estática: `npm --prefix frontend run check:boundaries` (`frontend/scripts/check-module-boundaries.mjs`).
+
+### Cómo agregar un nuevo módulo
+
+1. Crear `frontend/src/modules/<nombre>/` con las subcarpetas necesarias (`api/`, `components/`, `hooks/`, `pages/`, `types/`, `utils/`) y un `index.ts` mínimo.
+2. Registrar el módulo y sus dependencias permitidas en `ALLOWED_MODULE_DEPS` dentro de `frontend/scripts/check-module-boundaries.mjs`.
+3. Conectar sus rutas y composición en `frontend/src/app/App.tsx` o `OwnerLayout.tsx` (usando props/slots si se requiere composición cruzada sin crear ciclos).
+4. Ejecutar `npm --prefix frontend run typecheck`, `npm --prefix frontend run check:boundaries` y `npm --prefix frontend run build`.
 
 ## Área del propietario UI/UX V1
 
