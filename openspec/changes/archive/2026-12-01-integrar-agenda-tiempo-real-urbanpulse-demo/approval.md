@@ -4,8 +4,9 @@
 - Rama: `integration/urbanpulse-tiempo-real` (`e410940c70e5e8dd835bf255d966bc6ce645879c`)
 - Primer padre del merge: `32428732abbe616643152c499b63b0a0dc086647` (`codex/frontend-agenda-tiempo-real`)
 - Segundo padre del merge: `b79f9c72f28f6c1ceb22471716b9484394e5a69c` (`codex/agenda-tiempo-real`)
-- Estado metodológico: **Aprobada para commit técnico y Archive (`skip_specs: true`)**
+- Estado metodológico: **Archivada (`skip_specs: true`)**
 - Validación técnica: `openspec validate --all --strict --no-interactive` — **PASS** (01/12/2026)
+- SHA técnico: `bbc6c5bd3fa30f0952e245bd322bcbbcdf884184` (tree `77093256a40c4ccb9e0953a40469abe1852c68bf`, SHA-256 índice `9ed239b621aedb6960d6c0a9bbd194dc52b8bc472ad57bc50eb63dfe9f1330d8`)
 - Aprobación Apply y ampliación de alcance:
   - Dictamen `CONFORME PARA FINALIZAR APPLY DOCUMENTAL Y STAGING CONDICIONADO` (01/12/2026)
   - Dictamen `CONFORME PARA AMPLIACIÓN DE STAGING, COMMIT TÉCNICO Y ARCHIVE` (01/12/2026): autorizada la incorporación de `backend/tsconfig.json` como noveno archivo (limitado a incluir `test/integracion/notificacion-tiempo-real-agenda-limites.test.ts` para descubrimiento por `tsc` y `npm test`).
