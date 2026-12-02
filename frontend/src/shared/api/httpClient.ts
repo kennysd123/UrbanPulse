@@ -9,13 +9,24 @@ export class ApiError extends Error {
     readonly status: number,
     readonly fields: string[] = [],
     readonly code?: string,
+    readonly retryAfterSeconds?: number,
   ) {
     super("HTTP " + status);
   }
 }
 
+function parseRetryAfter(header: string | null): number | undefined {
+  if (!header) return undefined;
+  const parsed = Number.parseInt(header.trim(), 10);
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : undefined;
+}
+
+export async function callRaw(path: string, options: RequestInit = {}): Promise<Response> {
+  return fetch(apiBase + path, { ...options, cache: "no-store" });
+}
+
 export async function call<T>(path: string, expectedStatus: number | number[], options: RequestInit): Promise<T> {
-  const response = await fetch(apiBase + path, { ...options, cache: "no-store" });
+  const response = await callRaw(path, options);
   const allowed = Array.isArray(expectedStatus) ? expectedStatus : [expectedStatus];
   if (!allowed.includes(response.status)) {
     const body = await response.json().catch(() => null);
@@ -28,9 +39,14 @@ export async function call<T>(path: string, expectedStatus: number | number[], o
     const code = body && typeof body === "object" && "error" in body && typeof body.error === "string"
       ? body.error
       : undefined;
-    throw new ApiError(response.status, fields, code);
+    throw new ApiError(response.status, fields, code, parseRetryAfter(response.headers.get("retry-after")));
   }
-  return await response.json() as T;
+  if (response.status === 202 || response.status === 204) {
+    return undefined as T;
+  }
+  const text = await response.text();
+  if (!text) return undefined as T;
+  return JSON.parse(text) as T;
 }
 
 export function read<T>(path: string, signal?: AbortSignal, bearer?: string) {

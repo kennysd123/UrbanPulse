@@ -10,3 +10,26 @@ export type OwnerSessionState = {
   bearer: string;
   generation: number;
 };
+
+export type UserRole = "cliente" | "propietario" | "administrador";
+
+export type UserPrincipal = {
+  usuarioId: string;
+  roles: UserRole[];
+};
+
+export type AuthStatus =
+  | "loading"
+  | "authenticated"
+  | "anonymous"
+  | "ended"
+  | "logout_uncertain"
+  | "unavailable";
+
+export type RegistrationAvailability =
+  | "loading"
+  | "enabled"
+  | "disabled"
+  | "indeterminate";
+
+export type SessionNoticeReason = "ended" | "expired" | "logout_uncertain" | "none";

@@ -1,6 +1,15 @@
+import { useEffect, useState } from "react";
 import { CourtAgendaPage, CourtAvailabilityPanel, courtAgendaRoute } from "../modules/disponibilidad";
 import { CatalogPage, HomePage, PlaceDetailPage } from "../modules/establecimientos";
 import { EventRequestPage, RequestDetailPage } from "../modules/solicitudes";
+import {
+  AccountPage,
+  accountRoute,
+  LoginPage,
+  loginRoute,
+  RegisterPage,
+  registerRoute,
+} from "../modules/usuarios";
 import { OwnerLayout } from "./layouts/OwnerLayout";
 import { PublicLayout } from "./layouts/PublicLayout";
 
@@ -10,8 +19,25 @@ function segment(value: string) {
 }
 
 export function App() {
-  const path = location.pathname.replace(/\/+$/, "") || "/";
+  const [url, setUrl] = useState(() => location.pathname + location.search);
+
+  useEffect(() => {
+    const onPop = () => setUrl(location.pathname + location.search);
+    window.addEventListener("popstate", onPop);
+    return () => window.removeEventListener("popstate", onPop);
+  }, []);
+
+  const navigate = (to: string) => {
+    if (to !== url) history.pushState(null, "", to);
+    setUrl(to);
+  };
+
+  const path = url.split("?")[0].replace(/\/+$/, "") || "/";
   if (path === "/propietario" || path.startsWith("/propietario/")) return <OwnerLayout />;
+  if (path === loginRoute) return <LoginPage onNavigate={navigate} />;
+  if (path === registerRoute) return <RegisterPage onNavigate={navigate} />;
+  if (path === accountRoute) return <AccountPage onNavigate={navigate} />;
+
   const catalogActive = path === "/establecimientos" || path.startsWith("/establecimientos/");
   const eventActive = path.startsWith("/solicitudes/");
   const courtAgenda = path.match(/^\/establecimientos\/([^/]+)\/recursos\/([^/]+)$/);
