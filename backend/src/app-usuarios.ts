@@ -1,0 +1,103 @@
+import { randomUUID } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { createServer } from "node:https";
+import { userInfo } from "node:os";
+import { AccesoUsuarios } from "./usuarios/aplicacion/acceso-usuarios.js";
+import { LimitadorAcceso } from "./usuarios/aplicacion/limites-acceso.js";
+import { validarDatosAcceso } from "./usuarios/dominio/datos-acceso.js";
+import { abrirBaseUsuarios, RepositorioAccesoSql } from "./usuarios/infraestructura/repositorio-acceso-sql.js";
+import { SecretosUsuarios } from "./usuarios/infraestructura/secretos-acceso.js";
+import { crearHttpUsuarios } from "./usuarios/presentacion/http-usuarios.js";
+import { crearSwaggerUsuarios } from "./usuarios/presentacion/swagger-usuarios.js";
+
+function requerido(nombre: string): string {
+  const valor = process.env[nombre];
+  if (!valor) throw new Error("Configuración incompleta");
+  return valor;
+}
+
+function entero(nombre: string, predeterminado: number, maximo: number): number {
+  const bruto = process.env[nombre];
+  if (bruto === undefined) return predeterminado;
+  const valor = Number(bruto);
+  if (!/^\d+$/.test(bruto) || !Number.isSafeInteger(valor) || valor < 1 || valor > maximo) {
+    throw new Error("Configuración numérica inválida");
+  }
+  return valor;
+}
+
+function habilitado(nombre: string): boolean {
+  const valor = process.env[nombre] ?? "0";
+  if (valor !== "0" && valor !== "1") throw new Error("Configuración booleana inválida");
+  return valor === "1";
+}
+
+async function aprovisionar(acceso: AccesoUsuarios): Promise<void> {
+  const [, , operacion, rol, correo, ...extra] = process.argv;
+  if (operacion !== "--aprovisionar" || (rol !== "propietario" && rol !== "administrador")
+    || !correo || extra.length || process.stdin.isTTY) throw new Error("Operación inválida");
+  // El actor proviene de la cuenta efectiva del sistema con acceso al archivo protegido.
+  const operador = userInfo().username;
+  const partes: Buffer[] = [];
+  let bytes = 0;
+  for await (const parte of process.stdin) {
+    const buffer = Buffer.from(parte);
+    bytes += buffer.length;
+    if (bytes > 512) throw new Error("Entrada inválida");
+    partes.push(buffer);
+  }
+  const datos = validarDatosAcceso({
+    correo, contrasena: new TextDecoder("utf-8", { fatal: true }).decode(Buffer.concat(partes)),
+  });
+  if (!datos || !await acceso.aprovisionar(datos, rol, operador)) throw new Error("Provisión denegada");
+  console.info("Cuenta aprovisionada.");
+}
+
+async function iniciar(): Promise<void> {
+  const vigenciaMs = entero("URBANPULSE_USUARIOS_SESION_MIN", 60, 1440) * 60_000;
+  const db = abrirBaseUsuarios(requerido("URBANPULSE_USUARIOS_SQLITE"));
+  const acceso = new AccesoUsuarios(new RepositorioAccesoSql(db), new SecretosUsuarios(),
+    randomUUID, Date.now, vigenciaMs);
+  if (process.argv.length > 2) {
+    try {
+      await aprovisionar(acceso);
+    } finally {
+      db.close();
+    }
+    return;
+  }
+
+  try {
+    const registro = habilitado("URBANPULSE_USUARIOS_REGISTRO");
+    const documentacion = habilitado("URBANPULSE_USUARIOS_DOCS") ? crearSwaggerUsuarios(registro) : undefined;
+    const origen = requerido("URBANPULSE_USUARIOS_ORIGEN");
+    const puerto = entero("URBANPULSE_USUARIOS_PUERTO", 3443, 65_535);
+    const limitador = new LimitadorAcceso({
+      ventanaMs: entero("URBANPULSE_USUARIOS_VENTANA_SEG", 60, 3600) * 1000,
+      porRed: entero("URBANPULSE_USUARIOS_LIMITE_RED", 20, 10_000),
+      porCorreo: entero("URBANPULSE_USUARIOS_LIMITE_CORREO", 5, 1000),
+      global: entero("URBANPULSE_USUARIOS_LIMITE_GLOBAL", 120, 10_000),
+      simultaneas: entero("URBANPULSE_USUARIOS_DERIVACIONES", 2, 4),
+    }, () => performance.now());
+    const servidor = createServer({
+      key: readFileSync(requerido("URBANPULSE_USUARIOS_TLS_CLAVE")),
+      cert: readFileSync(requerido("URBANPULSE_USUARIOS_TLS_CERT")),
+      minVersion: "TLSv1.2", headersTimeout: 10_000, requestTimeout: 15_000, connectionsCheckingInterval: 1000,
+    }, crearHttpUsuarios(acceso, limitador, origen, registro, documentacion));
+    servidor.on("error", () => {
+      console.error("No se pudo iniciar el perfil de Usuarios.");
+      db.close();
+      process.exitCode = 1;
+    });
+    servidor.once("close", () => db.close());
+    servidor.listen(puerto, "127.0.0.1", () => console.info(`Usuarios HTTPS en https://127.0.0.1:${puerto}`));
+  } catch (error) {
+    db.close();
+    throw error;
+  }
+}
+
+iniciar().catch(() => {
+  console.error("No se pudo completar la operación de Usuarios.");
+  process.exitCode = 1;
+});

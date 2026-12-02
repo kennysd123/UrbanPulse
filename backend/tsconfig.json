@@ -104,6 +104,9 @@
     "src/disponibilidad/infraestructura/servidor-socket-agenda-publica.ts",
     "src/disponibilidad/infraestructura/adaptador-socket-agenda-publica.ts",
     "test/integracion/notificacion-tiempo-real-agenda.test.ts",
-    "test/integracion/notificacion-tiempo-real-agenda-limites.test.ts"
+    "test/integracion/notificacion-tiempo-real-agenda-limites.test.ts",
+    "src/app-usuarios.ts",
+    "test/usuarios/infraestructura/acceso-sql.test.ts",
+    "test/usuarios/presentacion/usuarios-https.test.ts"
   ]
 }

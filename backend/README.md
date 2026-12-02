@@ -462,3 +462,25 @@ npm --prefix frontend run preview -- --host 127.0.0.1 --port 5187 --strictPort
 - Eventos cliente → servidor (con ACK obligatorio): `agenda.suscribir` y `agenda.desuscribir` con `{ "recursoId": "..." }`.
 - Evento servidor → cliente (post-commit): `agenda.cambiada` con `{ "eventoId": "...", "recursoId": "...", "fechas": ["YYYY-MM-DD"] }`.
 - Cuando `URBANPULSE_AGENDA_TIEMPO_REAL` no vale `'1'`, el servidor preserva íntegramente el comportamiento REST anterior. Véase también la guía completa en [README.md](../README.md#guía-reproducible-de-demostración-integrada-windows-powershell).
+
+## Piloto HTTPS de Usuarios (Sprint 03)
+
+El punto de entrada separado `dist/src/app-usuarios.js` escucha en `127.0.0.1`. Compilar desde `backend` con la versión de TypeScript del proyecto. Configurar una base SQLite exclusiva para Usuarios y un certificado TLS local cuyo nombre o IP corresponda al origen. El proceso y el cliente deben validar la configuración y el certificado. Conservar la base y la clave TLS en un directorio restringido a las cuentas operativas autorizadas.
+
+| Variable | Valor |
+|---|---|
+| `URBANPULSE_USUARIOS_SQLITE` | Ruta absoluta de una base exclusiva del piloto, con directorio padre existente |
+| `URBANPULSE_USUARIOS_TLS_CLAVE`, `URBANPULSE_USUARIOS_TLS_CERT` | Rutas a los PEM de la instancia |
+| `URBANPULSE_USUARIOS_ORIGEN` | Origen HTTPS exacto permitido para escrituras, por ejemplo `https://127.0.0.1:3443` |
+| `URBANPULSE_USUARIOS_PUERTO` | `3443` por defecto |
+| `URBANPULSE_USUARIOS_REGISTRO`, `URBANPULSE_USUARIOS_DOCS` | `0` por defecto. `1` habilita respectivamente registro de cliente y documentación para la instancia controlada |
+| `URBANPULSE_USUARIOS_SESION_MIN` | Vencimiento absoluto en minutos, `60` por defecto |
+| `URBANPULSE_USUARIOS_VENTANA_SEG` | Ventana fija de `60` s |
+| `URBANPULSE_USUARIOS_LIMITE_RED`, `URBANPULSE_USUARIOS_LIMITE_CORREO`, `URBANPULSE_USUARIOS_LIMITE_GLOBAL` | `20`, `5` y `120` intentos admitidos por ventana |
+| `URBANPULSE_USUARIOS_DERIVACIONES` | `2` derivaciones simultáneas por defecto, máximo configurable de `4` |
+
+Ejecutar `node dist/src/app-usuarios.js` desde `backend`. En la instancia controlada con documentación habilitada, abrir `https://127.0.0.1:3443/docs` o consultar `/openapi.json`. Swagger usa la cookie gestionada por el navegador al iniciar, consultar y cerrar sesión. Seleccionar un certificado confiable para el cliente de prueba. El test HTTPS automatizado genera su propio certificado efímero y requiere `openssl` en PATH.
+
+Para crear una cuenta privilegiada, el operador con acceso al directorio protegido ejecuta `node dist/src/app-usuarios.js --aprovisionar propietario correo@example.test` o usa `administrador` como rol. El invocador autorizado suministra la contraseña UTF-8 exacta por entrada estándar privada no interactiva, sin salto de línea agregado, parámetros de consola ni eco. La operación registra la cuenta efectiva del sistema, el rol y la fecha. Una cuenta existente conserva su rol y credencial.
+
+SQLite aplica la migración `user_version=1` en transacción y rechaza bases ajenas al piloto. El limitador usa la IP de conexión directa y el correo normalizado. Su alcance es un proceso y sus contadores se reinician al reiniciar Node. Un proxy agrupa las conexiones bajo su IP. La autenticación usa scrypt v1 según el diseño R1. El correo es declarado. Verificación de correo, cambio o recuperación de contraseña y MFA quedan fuera del piloto. La apertura del autorregistro en Internet requiere decisión de publicación.

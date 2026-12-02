@@ -1,0 +1,45 @@
+# Diseño R1 — Identidad y acceso de Usuarios
+
+## Context
+
+`PuertoIdentidad`, `PrincipalAutenticado` y `PuertoElegibilidadPropietario` ya separan la acreditación de la titularidad. `ServicioIdentidadDemo` resuelve cuentas habilitadas y roles, y persiste huellas de bearer opacos mediante el adaptador SQL. La emisión y revocación se usan por operador local. `autorizacion-propietario.ts` y el repositorio de titularidad pertenecen a Establecimientos. El servidor demo de solicitudes opera en loopback y conserva rutas históricas donde el cliente declarado puede ser sintético. Esas rutas se excluyen del perfil público.
+
+## Goals / Non-Goals
+
+- **Goals** — Disponer de acceso real y persistido para los tres roles, contrato de navegador integrable y validación trazable de aislamiento, autorización y titularidad.
+- **Non-Goals** — Gestión de usuarios por administrador, edición de roles por HTTP, cambio o recuperación de contraseña, migración de datos demo, verificación de correo, publicación de módulos de negocio fuera de su alcance aprobado, integración financiera y cambio del motor relacional.
+
+## Decisions
+
+El responsable ratificó las decisiones de alcance del R1 el 2026-12-02. Aplican las precisiones operativas de esta sección.
+
+1. **Alta y autoridad.** Autorregistro de cliente con correo y contraseña. El correo sirve como identificador de acceso y su aceptación no acredita control del buzón. Ninguna regla de negocio debe tratarlo como verificado. Para propietario y administrador, aprovisionamiento restringido al operador de despliegue con trazabilidad de actor, cuenta, rol y fecha. Provisión de credencial inicial mediante canal seguro y entrada sin argumentos visibles ni impresión de secretos. Sin permisos administrativos para gestionar usuarios. Deshabilitar la cuenta o retirar un rol surte efecto en la siguiente solicitud, sin confiar en el frontend. Revisar con el responsable el alta cliente, el canal inicial y la exclusión de recuperación y verificación antes de habilitar altas públicas.
+2. **Reutilización.** Usuarios entrega el mismo principal mínimo y resuelve elegibilidad mediante su puerto. Presentación extrae la cookie para el adaptador público y conserva el adaptador Bearer para la demo. Establecimientos conserva la autoridad de titularidad y revalida dentro de la misma unidad atómica del efecto. Si se habilita un alta privada de borrador en M02, el vínculo se deriva del principal y se persiste junto con el nuevo registro conforme al R2. Las lecturas privadas se filtran en el backend. Los controles de rol y operación preceden a buscar el registro. Adoptar un perfil HTTP público explícito que falle de forma cerrada y monte solo operaciones revisadas.
+3. **Sesión.** Cookie propuesta `__Host-urbanpulse_sesion`, `Secure`, `HttpOnly`, `SameSite=Lax`, `Path=/` sin `Domain`. Token opaco aleatorio de 32 bytes, con huella SHA-256, vencimiento absoluto configurable con candidato inicial de 60 minutos y revocación persistida. Un inicio exitoso invalida la sesión anterior presentada en ese navegador y emite otra dentro de la operación persistente. Cerrar sesión revoca la sesión de ese navegador y elimina su cookie tras confirmar el resultado. Sin refresh en R1. Revisar límite de intentos y defensa contra enumeración, incluidas las rutas válidas sobre cuentas inexistentes. Comparar un origen autorizado exacto para escrituras de navegador (incluidos login, registro y logout) y rechazar origen ausente o no permitido. HTTPS y mismo origen forman parte del perfil.
+4. **Persistencia.** Repositorios relacionales con unicidad del correo normalizado (recorte y minúsculas para el identificador de este contrato), claves foráneas, migración versionada y transacciones de alta de cuenta/rol/credencial y de sustitución de sesión. Derivación de contraseña con KDF de memoria, sal aleatoria y parámetros tunables y versionados (scrypt candidato para el runtime existente), con límites de longitud y carga calibrados antes de publicación. Separar bases, credenciales operativas y arranque del perfil público y demo, y verificar reinicio, persistencia y revocación. El piloto usa SQLite independiente con migración versionada. La selección de motor de producción sigue abierta.
+5. **REST.** Base candidata `/api/v1/usuarios`. Cuerpos JSON de credenciales `{correo, contrasena}`; DTO de éxito, cuando hay principal, `{usuarioId, roles}` con los roles `cliente`, `propietario`, `administrador`. El servidor valida entradas y desconoce cualquier rol, identificador o titularidad aportados por el navegador como autoridad. Las respuestas de identidad llevan `Cache-Control: no-store`.
+
+| Método y ruta candidata | Éxito | Errores esperados |
+|---|---|---|
+| POST `/registro` | 202, cuerpo vacío uniforme para alta procesada o correo ya existente. Luego el cliente intenta iniciar sesión. | 400, 403 por origen, 429, 503 |
+| POST `/sesion` | 200 con principal y `Set-Cookie` | 400, 401 genérico, 403 por origen, 429, 503 |
+| GET `/sesion` | 200 con principal actual | 401, 503 |
+| DELETE `/sesion` | 204 sin cuerpo, borra cookie también si ya no hay sesión válida | 403 por origen, 503 si falla resolver o revocar |
+
+Cuerpo de error compatible en forma `{error,mensaje}`, con códigos estables candidatos `solicitud_invalida` (400), `no_autenticado` (401), `acceso_denegado` (403), `no_encontrado` (404 en consumo privado de recursos), `limite_intentos` (429 con `Retry-After`) y `servicio_no_disponible` (503). Para sesión pública, proponer `WWW-Authenticate: Session realm="UrbanPulse"` como desafío propio documentado, sujeto a revisión de interoperabilidad. El desafío Bearer existente corresponde a su composición demo. El 503 permite reintentar según contrato sin presentar éxito ni revelar diagnósticos.
+
+6. **Swagger/OpenAPI.** Documentar `apiKey` en cookie, precedencia, cabeceras y ejemplos sintéticos saneados. Swagger UI de verificación opera en el origen de una instancia controlada, iniciando sesión mediante HTTP para que el navegador gestione la cookie. Verificar respuesta, cookies y pruebas positivas y negativas. Exponer documentación pública requiere una decisión explícita de publicación.
+
+### Precisiones operativas ratificadas y parámetros del piloto
+
+- Registro deshabilitado por defecto. Solo una instancia controlada puede habilitarlo por configuración. La documentación de verificación también es optativa y se sirve únicamente en loopback. El arranque HTTPS se limita a loopback en este incremento. El correo es declarado. Diferir verificación, recuperación, cambio de contraseña y MFA.
+- scrypt v1: N=131072, r=8, p=1, maxmem=160 MiB, sal aleatoria de 16 bytes y salida de 32 bytes. Política de 15–128 puntos de código Unicode sin truncar ni reglas de composición. Derivación equivalente para cuentas ausentes e inhabilitadas, comparación de longitud fija. Referencias: [Node.js](https://nodejs.org/docs/latest-v24.x/api/crypto.html#cryptoscryptpassword-salt-keylen-options-callback), [OWASP](https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html).
+- Registro y login comparten una ventana fija configurable de 60 s, con 20 intentos por IP de conexión, 5 por correo normalizado y 120 intentos globales; máximo 2 derivaciones simultáneas sin encolar. Respuesta 429 con Retry-After (al menos 1 s para saturación). No se usan cabeceras de proxy para identificar el origen de red. Estado en memoria por proceso: reiniciar reinicia contadores y varias instancias no comparten límites. Detrás de un proxy, el límite de conexión agrupa clientes hasta disponer de una política de proxy confiable revisada.
+- Límite JSON 4096 bytes. Tipo application/json UTF-8. Solo se aceptan las dos claves acordadas. La ruta de registro ausente devuelve 404 cuando está deshabilitada. Métodos no admitidos devuelven 405 con Allow. El desafío Session es propio del piloto. SQLite utiliza identificador de aplicación y rechaza bases existentes ajenas, incluida la demo. El aprovisionamiento fuera de HTTP usa la identidad efectiva del operador del sistema, el acceso al archivo protegido por permisos del sistema operativo y contraseña desde entrada estándar no interactiva, sin argumento ni salida con el secreto.
+
+## Risks / Trade-offs
+
+- Sin verificación de correo ni recuperación, existe riesgo de registro anticipado de un identificador y pérdida de acceso. La aprobación de la política y las salvaguardas de alta/reaprovisionamiento preceden a una publicación abierta.
+- Resolver sesión y rol desde persistencia evita autoridad desactualizada entre solicitudes. El despliegue debe medir latencia, coste de derivación y efectos del limitador con reinicios y concurrencia.
+- El adaptador público necesita un inventario explícito de rutas permitidas para evitar montar endpoints históricos que aceptan un cliente declarado. Reusar las guardas y los casos de uso no requiere publicar el servidor demo.
+- PC-11 se mantiene abierto más allá del alcance R1 y se revisa si cambian permisos, alta, sesión o contratos. Las guardas de M01 no resuelven PC-05/N04, RF13, DF-02 ni la vinculación financiera.

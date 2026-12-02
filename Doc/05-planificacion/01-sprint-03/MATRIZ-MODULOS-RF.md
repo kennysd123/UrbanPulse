@@ -1,0 +1,28 @@
+# Matriz M01–M08 y RF01–RF20
+
+Base `c14680e2916d9a5b9f4e3575297650dd2e950d5c`. Responsable indica quién lidera el backlog del RF. Colaboradores aportan contratos o contexto sin crear una HU, un driver ni un RF nuevo. Ver [RF oficiales](../../01-analisis-de-sistema/03-requisitos-funcionales.md) y el [plan](PLAN-MAESTRO-MODULAR-V2.md).
+
+| RF | HU documentada | Responsable | Colaboradores | Cobertura y salida pendiente |
+|---|---|---|---|---|
+| RF01 | HU01 | M02 | M03, M04 | Catálogo demo por búsqueda, categoría y ubicación. Falta filtro por disponibilidad respaldada. |
+| RF02 | HU02 | M02 | M03, M07 | Ficha demo con recursos activos y oferta informativa. Revisar proyección pública operativa. |
+| RF03 | HU03 | M04 | M02, M03 | Consulta y agenda sintéticas por bloques de cancha. Falta evidencia operativa. |
+| RF04 | HU03 (contextual) | M05 | M01, M03, M04, M08 | Pendiente reserva directa por bloque con pago aplicado y PC-05/N04. |
+| RF05 | HU04 | M04 | M02, M03 | Pendiente consulta real por sala, fecha e intervalo. |
+| RF06 | HU04 (contextual) | M05 | M01, M03, M04, M08 | Pendiente reserva directa de karaoke con pago y N04. |
+| RF07 | HU05 | M06 | M01, M02, M03, M04, M07 | Alta contextual demo. Falta identidad de cliente pública y validación de unidad del evento con datos operativos. |
+| RF08 | HU06 | M02 | M01, M07, M08 | Borradores propios y titularidad demo. Falta gestión integral y condiciones/receptor según alcance. |
+| RF09 | HU07 | M03 | M01, M02, M04, M08 | Gestión y revisión temporal demo de cancha. Faltan cobertura de modalidades y adelanto por cancha/karaoke. |
+| RF10 | HU08 | M06 | M01, M02, M05, M07 | Lectura por titular en demo. Falta gestión, revisión y coordinación según DF-02. |
+| RF11 | HU09 | M08 | M01, M02, M03, M05, M06 | Pendiente intención real, importes y receptor fijados e idempotencia. |
+| RF12 | HU08 | M05 | M01, M04, M06, M08 | Precondición temporal parcial. Falta confirmación consistente con guardas conjuntas. |
+| RF13 | Sin HU | M05 | M01, M04, M08 si se aprueba | Pendiente de decisión funcional. Carril independiente de devolución financiera. |
+| RF14 | HU10, HU14 | M05 | M01, M08 | Pendiente consulta autorizada de reservas y resumen de «aplicado», «pendiente» y «recibido». |
+| RF15 | HU11 | M02 | M01 | Pendiente gestión de establecimientos por administrador. Alcance limitado a establecimientos. |
+| RF16 | HU13 | M02 | — | Ubicación presente en ficha demo. Falta verificar recorrido operativo con proveedor de mapas revisado. |
+| RF17 | HU12 | M02 | — | Contacto en alcance de ficha. Pendiente verificar redirección en el perfil público. |
+| RF18 | HU09 | M08 | M02, M05 | Pendiente verificación de proveedor y procesamiento idempotente de resultados. |
+| RF19 | HU09 | M08 | M05 | Pendiente reflejar resultado/aplicación en Reserva, conciliación y posible devolución. M05 lidera la confirmación N04. |
+| RF20 | HU14 | M08 | M01, M02, M05 | Pendiente registro autorizado completo positivo, unicidad, correcciones e historial. |
+
+M01 habilita operaciones según el actor y M07 aporta oferta y servicios acordados. Tras el SHA base, M01 implementó y verificó identidad y sesión HTTPS del piloto. Esto habilita la futura integración de los módulos consumidores. El R1 permanece en el worktree de Usuarios y su integración y publicación siguen pendientes. El estado de cada RF en la tabla conserva el alcance acreditado de la base. Ambos tienen criterios de cierre en el plan y conservan la trazabilidad existente. RF02/RF09/RF10 carecen de origen explícito en drivers. RF04/RF06 conservan su relación contextual con HU. DF-02 está aprobada funcionalmente, con formalización detallada pendiente.
