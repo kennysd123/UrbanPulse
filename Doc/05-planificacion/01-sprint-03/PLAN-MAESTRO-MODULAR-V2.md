@@ -1,6 +1,6 @@
 # UrbanPulse — Plan Maestro Modular V2
 
-Sprint 03 · Base `c14680e2916d9a5b9f4e3575297650dd2e950d5c` · Plan aceptado el 2026-12-02. Estado de M01 actualizado para revisión de cierre.
+Sprint 03 · Base `c14680e2916d9a5b9f4e3575297650dd2e950d5c` · Plan aceptado el 2026-12-02. Cierre formal del backend M01 registrado.
 
 Preservar el backend existente y completar recorridos por módulos, con un change acotado por incremento y un único punto de revisión de sus artefactos. La evidencia es una lectura dirigida del árbol versionado y sus contratos. «Implementado en demo» identifica una capacidad presente en el SHA con alcance sintético o local. «Parcial» indica un recorrido o RF con trabajo funcional pendiente. Los cierres de la tabla son objetivos de planificación. La fila M01 incluye el avance posterior al SHA base, en el worktree de Usuarios.
 
@@ -21,8 +21,8 @@ Fuentes normativas: [AGENTS](../../../AGENTS.md), [SDD](../../../SDD.md), [HU](.
 
 | Ámbito | Estado de M01 R1 |
 |---|---|
-| Worktree | Implementado y verificado en `codex/sprint03-modulo-usuarios`. Conforme para integración frontend. Contrato aceptado por Antigravity y tarea 4.2 completada. |
-| Integrado | El SHA base `c14680e2916d9a5b9f4e3575297650dd2e950d5c` contiene las capacidades de demostración de la tabla. M01 R1 permanece en el worktree. |
+| Backend cerrado | Implementado, verificado, sincronizado y archivado en `codex/sprint03-modulo-usuarios`. Contrato aceptado por Antigravity y tarea 4.2 completada. |
+| Integrado | El SHA base `c14680e2916d9a5b9f4e3575297650dd2e950d5c` contiene las capacidades de demostración de la tabla. La integración F00 + M01 y la interfaz de Usuarios siguen pendientes. |
 | Publicado | Perfil R1 probado por HTTPS en loopback. La publicación en Internet sigue pendiente de decisión y el autorregistro está deshabilitado por defecto. |
 
 El cierre técnico del backend acredita el piloto y su contrato. El cierre integral de M01 requiere integrar frontend y verificar su recorrido. La aceptación contractual de la tarea 4.2 precedió a la implementación de la interfaz. PC-11 sigue abierto fuera del piloto.
@@ -36,4 +36,4 @@ El cierre técnico del backend acredita el piloto y su contrato. El cierre integ
 
 ## Coordinación y control de avance
 
-Antigravity trabaja en `codex/sprint03-frontend-modular-v2`. Usar el [contrato R1](../../../openspec/changes/completar-identidad-acceso-usuarios/design.md) y el [OpenAPI servido por el piloto](../../../backend/README.md#piloto-https-de-usuarios-sprint-03) para coordinar la integración. Mantener una revisión SDD por revisión de artefactos y concentrar pruebas cruzadas en las guardas compartidas. Ver [matriz RF](MATRIZ-MODULOS-RF.md), [dependencias](MATRIZ-DEPENDENCIAS.md) y [backlog](BACKLOG-SPRINT03.md).
+Antigravity trabaja en `codex/sprint03-frontend-modular-v2`. Usar el [contrato R1](../../../openspec/changes/archive/2026-12-02-completar-identidad-acceso-usuarios/design.md) y el [OpenAPI servido por el piloto](../../../backend/README.md#piloto-https-de-usuarios-sprint-03) para coordinar la integración. Mantener una revisión SDD por revisión de artefactos y concentrar pruebas cruzadas en las guardas compartidas. Ver [matriz RF](MATRIZ-MODULOS-RF.md), [dependencias](MATRIZ-DEPENDENCIAS.md) y [backlog](BACKLOG-SPRINT03.md).

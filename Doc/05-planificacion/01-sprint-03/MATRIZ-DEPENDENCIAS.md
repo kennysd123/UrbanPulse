@@ -4,7 +4,7 @@ La prioridad ordena contratos y cortes funcionales. Las filas con entrada dispon
 
 | Orden | Punto | Entrada necesaria | Habilita | Puerta |
 |---|---|---|---|---|
-| 1 | Identidad y autorización · M01 | Roles aprobados, puerto actual y guardas RF08 | Principal para todos los módulos y titularidad acreditada | R1 verificado en el worktree y conforme para integración frontend. Contrato aceptado por Antigravity. Integración pendiente. PC-11 sigue abierto fuera de este alcance |
+| 1 | Identidad y autorización · M01 | Roles aprobados, puerto actual y guardas RF08 | Principal para todos los módulos y titularidad acreditada | Backend R1 cerrado con Sync y Archive. Contrato aceptado por Antigravity. Integración pendiente. PC-11 sigue abierto fuera de este alcance |
 | 2 | Establecimientos · M02 | M01 para gestión, fuentes autorizadas de titularidad | Establecimiento operable, gestión propia/administrativa, titular y condiciones | Completar permisos y publicación. Vínculo financiero requiere M08 |
 | 3 | Recursos elegibles · M03 | Identidad y establecimiento operable | Referencia del recurso, modalidad, configuración y revisiones | Alta y actividad coherentes. Adelanto por recurso sin modificar importes fijados |
 | 4 | Disponibilidad temporal y espacial · M04 | Recurso elegible, periodo comparable, fuentes de ocupación y espacio | Dictamen para inicio y confirmación | PC-04/P04-05 abiertos para ocupación y espacios compartidos. La consulta carece de retención |

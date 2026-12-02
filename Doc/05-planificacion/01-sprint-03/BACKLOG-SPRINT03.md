@@ -4,7 +4,7 @@ Los cortes definen entregas verificables. El orden evita revisar dos veces la mi
 
 | Prioridad | Incremento | Puede comenzar | Entrega y condición de paso |
 |---|---|---|---|
-| P0 | M01 acceso desplegable | R1 verificado en el worktree y conforme para integración frontend. Contrato aceptado por Antigravity | Principal persistido, autorización y OpenAPI aptos para integración. Cierre técnico y contractual del backend acreditado. La integración y comprobación frontend forman parte del cierre integral de M01. Acta y huellas enlazadas en el [R1](../../../openspec/changes/completar-identidad-acceso-usuarios/approval.md) |
+| P0 | M01 acceso desplegable | R1 verificado en el worktree y conforme para integración frontend. Contrato aceptado por Antigravity | Principal persistido, autorización y OpenAPI aptos para integración. Backend cerrado con Sync y Archive. La integración y comprobación frontend forman parte del cierre integral de M01. Acta y huellas enlazadas en el [R1](../../../openspec/changes/archive/2026-12-02-completar-identidad-acceso-usuarios/approval.md) |
 | P0 paralelo | Publicación acotada | Inventario y propuesta técnica en paralelo con M01 | Build repetible, composición sin demo, HTTPS, REST/Socket.IO, salud, configuración, secretos, respaldo/reversión verificados. Hosting y motor por aprobar |
 | P0 paralelo | Decisión PC-05/N04 | Diseño desde el contrato vigente y ejemplos de datos incompatibles | Mecanismo candidato, fallos, atomicidad y pruebas S08/S09 revisados antes de implementar confirmación |
 | P0 paralelo | Formalización DF-02 | Preparar trazabilidad HU05/HU08 y RF07/10/12 | Revisar cotización, versión, aceptación, iniciador y cambios. Dejar la habilitación completa de eventos detrás de la revisión |
