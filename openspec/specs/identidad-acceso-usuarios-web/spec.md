@@ -32,7 +32,7 @@ La aplicación web SHALL mantener una única fuente de estado de sesión persist
 
 ### Requirement: Inicio de sesión en UI-U01 (`/iniciar-sesion`)
 
-La ruta `/iniciar-sesion` SHALL presentar el diseño fiel a `UI-U01-iniciar-sesion.png` (sin marcos de dispositivo ni controles diferidos sin contrato como Google OAuth o recuperación de contraseña) con campos `correo` (máximo `254` caracteres) y `contrasena` (`15` a `128` caracteres) con alternancia visible/oculto, previniendo doble envío y consultando `GET /api/v1/usuarios/sesion` ante pérdida de respuesta de `POST` antes de repetir la mutación.
+La ruta `/iniciar-sesion` SHALL presentar el diseño fiel a `UI-U01-iniciar-sesion.png` (sin marcos de dispositivo ni controles diferidos sin contrato como Google OAuth o recuperación de contraseña) con campos `correo` (máximo `254` caracteres) y `contrasena` (`8` a `128` puntos de código Unicode inclusive y sin truncar) con alternancia visible/oculto, previniendo doble envío y consultando `GET /api/v1/usuarios/sesion` ante pérdida de respuesta de `POST` antes de repetir la mutación.
 
 #### Scenario: Login exitoso
 
@@ -64,9 +64,14 @@ La ruta `/iniciar-sesion` SHALL presentar el diseño fiel a `UI-U01-iniciar-sesi
 - **WHEN** `POST /api/v1/usuarios/sesion` responde `503 servicio_no_disponible` o falla por error de red
 - **THEN** la interfaz informa indisponibilidad temporal sin simular éxito y permite consultar el estado de sesión antes de repetir el envío.
 
+#### Scenario: Límite Unicode en el formulario de inicio
+
+- **WHEN** se introduce una contraseña de 7, 8, 128 o 129 puntos de código, incluidos caracteres fuera del plano básico
+- **THEN** el formulario bloquea 7 y 129 con aviso accesible, y envía la contraseña exacta de 8 o 128 si los demás campos son válidos.
+
 ### Requirement: Autorregistro condicionado en UI-U02 (`/crear-cuenta`)
 
-El cliente SHALL detectar la disponibilidad de autorregistro mediante `GET /api/v1/usuarios/registro` en el mismo origen (`405` con `Allow` que incluya `POST` acredita habilitación; `404` indica deshabilitación; `503`, fallo de red o respuesta inesperada indica capacidad indeterminada), impidiendo todo envío `POST` mientras no esté habilitado. Cuando esté habilitado, `/crear-cuenta` SHALL reproducir `UI-U02-crear-cuenta.png` (sin *Nombre completo*, *Términos y condiciones* ni *Google*), validar localmente `confirmarContrasena` sin enviarla, enviar únicamente `{ correo, contrasena }` y manejar `202` sin cuerpo o cambio de configuración entre sonda y `POST`.
+El cliente SHALL detectar la disponibilidad de autorregistro mediante `GET /api/v1/usuarios/registro` en el mismo origen (`405` con `Allow` que incluya `POST` acredita habilitación; `404` indica deshabilitación; `503`, fallo de red o respuesta inesperada indica capacidad indeterminada), impidiendo todo envío `POST` mientras no esté habilitado. Cuando esté habilitado, `/crear-cuenta` SHALL reproducir `UI-U02-crear-cuenta.png` (sin *Nombre completo*, *Términos y condiciones* ni *Google*), validar que `contrasena` tenga de 8 a 128 puntos de código Unicode inclusive y que `confirmarContrasena` coincida exactamente, sin enviar la confirmación ni truncar o normalizar la contraseña, enviar únicamente `{ correo, contrasena }` y manejar `202` sin cuerpo o cambio de configuración entre sonda y `POST`.
 
 #### Scenario: Registro habilitado (sonda 405 Allow: POST)
 
@@ -92,6 +97,11 @@ El cliente SHALL detectar la disponibilidad de autorregistro mediante `GET /api/
 
 - **WHEN** la sonda inicial acreditó `405 Allow: POST`, pero al enviar `POST /api/v1/usuarios/registro` el servidor responde `404`
 - **THEN** la interfaz actualiza el estado de disponibilidad a deshabilitado, bloquea nuevos envíos y muestra el aviso correspondiente con enlace a `/iniciar-sesion`.
+
+#### Scenario: Límite Unicode y confirmación en el formulario de alta
+
+- **WHEN** el autorregistro está habilitado y el usuario introduce una contraseña de 7, 8, 128 o 129 puntos de código
+- **THEN** el formulario bloquea 7 y 129, y admite 8 o 128 si el correo es válido y la confirmación coincide. Envía solo `correo` y `contrasena`.
 
 ### Requirement: Cuenta, cierre de sesión y estado UI-U04 (`/cuenta`)
 
