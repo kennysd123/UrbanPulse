@@ -1,8 +1,8 @@
 @import "tailwindcss";
 
 :root {
-  font-family: "Segoe UI", system-ui, sans-serif;
-  --heading: "Segoe UI Semibold", "Segoe UI", system-ui, sans-serif;
+  font-family: "Inter Variable", "Segoe UI", system-ui, sans-serif;
+  --heading: "Plus Jakarta Sans Variable", "Segoe UI Semibold", "Segoe UI", system-ui, sans-serif;
   --page: #F8FAFC;
   --accent: #A855F7;
   --lavender: #EDE9FE;
