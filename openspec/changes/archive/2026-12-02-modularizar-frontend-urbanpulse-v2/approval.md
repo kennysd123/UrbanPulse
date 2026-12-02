@@ -1,7 +1,8 @@
 # Revisión del change
 
-- Estado metodológico: En verificación (Apply y Verify ejecutados; pendiente revisión Git y cierre humano)
+- Estado metodológico: Archivada (cierre formal F00 autorizado)
 - Base autorizada: SHA `c14680e2916d9a5b9f4e3575297650dd2e950d5c` · rama `codex/sprint03-frontend-modular-v2`
+- Commit técnico: `6efd39930a5e7fa2e6b723718cb4ef1a726c94cc` (`HEAD^{tree}` = `015b963543d69553fa00a0a333bcd7bd49f32d6e`)
 - Revisión de artefactos (Propose R1 original):
   - `.openspec.yaml`: `D8EFFD4250259E54808D5E0540C516ADDFC248068012175D645AA3D9EDC43729`
   - `proposal.md`: `4E04C47D67F8E2263682371FE5158016F4478E1AA89B138FA49EAAD1E5835597`
@@ -17,10 +18,10 @@
 - Aprobación Apply: Aprobación condicionada otorgada por el responsable (2026-12-02) tras subsanación de F00-OBS01 a F00-OBS05.
 - Evidencia del responsable: Dictamen `PROPOSE R1 CONFORME CON OBSERVACIONES SUBSANABLES ANTES DE APPLY` y orden `F00 — RECOVER-INTERRUPTED-VERIFY` (2026-12-02).
 - Verify limpio: **PASS (20/20 tareas)** — `typecheck` (0 errores), `check:boundaries` (44 archivos, 0 violaciones, 0 ciclos), `build` (98 módulos, 393 ms), smoke funcional (`5188`/`4173`), F00-V01 recuperación de solicitudes sin duplicados (`bf448406-91cd-40eb-85b7-90b33b67de92`, 1 fila en SQLite aislada), F00-V02 Socket.IO en `vite dev` `5188` con `URBANPULSE_WS_ORIGENES`, y recorrido integrado `P12 → POST RF09-D → Socket.IO → GET R3 → UI-C04`. Credenciales temporales y SQLite aislada limpiadas al cierre.
-- Selección/staging y commit: sin autorización.
+- Selección/staging y commit: ejecutado commit técnico `6efd39930a5e7fa2e6b723718cb4ef1a726c94cc` y autorizado commit documental de cierre.
 - Push/PR: sin autorización separada.
 - Sync: omitido (`skip_specs: true`; sin cambios de specs funcionales).
-- Cierre/Archive: pendiente del responsable.
+- Cierre/Archive: autorizado (`FORMAL-CLOSURE`, 2026-12-02).
 
 ## Correcciones subsanadas antes de Apply
 
