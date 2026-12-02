@@ -1,6 +1,8 @@
 import { COOKIE_SESION, DESAFIO_SESION, ERRORES_USUARIOS, LIMITE_JSON, RUTA_REGISTRO, RUTA_SESION }
   from "./http-usuarios.js";
 
+import { LONGITUD_MAXIMA_CONTRASENA, LONGITUD_MINIMA_CONTRASENA } from "../dominio/datos-acceso.js";
+
 const json = "application/json";
 const cabeceraNoStore = { "Cache-Control": { schema: { type: "string", const: "no-store" } } };
 const referenciaPrincipal = { schema: { $ref: "#/components/schemas/Principal" } };
@@ -60,7 +62,9 @@ export function crearOpenApiUsuarios(registroHabilitado: boolean) {
       schemas: {
         Credenciales: { type: "object", additionalProperties: false, required: ["correo", "contrasena"], properties: {
           correo: { type: "string", maxLength: 254, example: "cliente@example.test" },
-          contrasena: { type: "string", minLength: 15, maxLength: 128, format: "password", writeOnly: true },
+          contrasena: { type: "string", minLength: LONGITUD_MINIMA_CONTRASENA, maxLength: LONGITUD_MAXIMA_CONTRASENA,
+            format: "password", writeOnly: true,
+            description: `Entre ${LONGITUD_MINIMA_CONTRASENA} y ${LONGITUD_MAXIMA_CONTRASENA} puntos de código Unicode.` },
         } },
         Principal: { type: "object", additionalProperties: false, required: ["usuarioId", "roles"], properties: {
           usuarioId: { type: "string", format: "uuid" },

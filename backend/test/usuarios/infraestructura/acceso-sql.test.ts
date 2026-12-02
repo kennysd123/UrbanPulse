@@ -174,5 +174,6 @@ test("La política admite Unicode y al menos 64 caracteres, y rechaza exceso sin
   assert.ok(validarDatosAcceso({ correo: " A@EXAMPLE.TEST ", contrasena: "😺".repeat(64) }));
   assert.ok(validarDatosAcceso({ ...datos, contrasena: "x".repeat(128) }));
   assert.equal(validarDatosAcceso({ ...datos, contrasena: "x".repeat(129) }), undefined);
-  assert.equal(validarDatosAcceso({ ...datos, contrasena: "x".repeat(14) }), undefined);
+  assert.ok(validarDatosAcceso({ ...datos, contrasena: "x".repeat(8) }));
+  assert.equal(validarDatosAcceso({ ...datos, contrasena: "x".repeat(7) }), undefined);
 });

@@ -5,10 +5,9 @@ import { AuthIcon } from "../components/AuthIcons";
 import { AuthLayout } from "../components/AuthLayout";
 import { SessionStatusBanner } from "../components/SessionStatusBanner";
 import { useUserSession } from "../hooks/useUserSession";
+import { isPasswordLengthValid, PASSWORD_LENGTH_ERROR } from "../validacion-contrasena";
 
 const EMAIL_MAX = 254;
-const PASSWORD_MIN = 15;
-const PASSWORD_MAX = 128;
 
 export function LoginPage({ onNavigate }: { onNavigate: (to: string) => void }) {
   const {
@@ -68,8 +67,8 @@ export function LoginPage({ onNavigate }: { onNavigate: (to: string) => void }) 
       setFieldError("Ingresa un correo electrónico válido (máximo 254 caracteres).");
       return;
     }
-    if (password.length < PASSWORD_MIN || password.length > PASSWORD_MAX) {
-      setFieldError("La contraseña debe tener entre 15 y 128 caracteres.");
+    if (!isPasswordLengthValid(password)) {
+      setFieldError(PASSWORD_LENGTH_ERROR);
       return;
     }
 
@@ -180,8 +179,6 @@ export function LoginPage({ onNavigate }: { onNavigate: (to: string) => void }) 
               className="auth-input"
               placeholder="Ingresa tu contraseña"
               autoComplete="current-password"
-              minLength={PASSWORD_MIN}
-              maxLength={PASSWORD_MAX}
               required
               value={password}
               onChange={(e) => setPassword(e.target.value)}

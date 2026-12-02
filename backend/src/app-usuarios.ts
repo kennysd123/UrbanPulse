@@ -53,7 +53,7 @@ async function aprovisionar(acceso: AccesoUsuarios): Promise<void> {
     partes.push(buffer);
   }
   const datos = validarDatosAcceso({
-    correo, contrasena: new TextDecoder("utf-8", { fatal: true }).decode(Buffer.concat(partes)),
+    correo, contrasena: new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(Buffer.concat(partes)),
   });
   if (!datos || !await acceso.aprovisionar(datos, rol, operador)) throw new Error("Provisión denegada");
   console.info("Cuenta aprovisionada.");

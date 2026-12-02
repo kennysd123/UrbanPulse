@@ -209,3 +209,27 @@ test("HTTPS: rutas privadas de demo excluidas, bearer rechazado y registro/docum
   const spec = JSON.parse((await documentado.enviar("GET", "/openapi.json")).cuerpo);
   assert.deepEqual(Object.keys(spec.paths), [RUTA_SESION]);
 });
+
+test("HTTPS R2: alta e inicio cuentan puntos de código Unicode sin truncar", async t => {
+  const { iniciar } = await preparar(t);
+  const { escribir } = await iniciar(true, true);
+  const simbolo = "\u{1F680}";
+
+  for (const [longitud, valida] of [[7, false], [8, true], [128, true], [129, false]] as const) {
+    const credenciales = {
+      correo: `limite-${longitud}@example.test`,
+      contrasena: simbolo.repeat(longitud),
+    };
+    const alta = await escribir(RUTA_REGISTRO, credenciales);
+    assert.equal(alta.estado, valida ? 202 : 400, `alta: ${longitud} puntos de código`);
+    const inicio = await escribir(RUTA_SESION, credenciales);
+    assert.equal(inicio.estado, valida ? 200 : 400, `inicio: ${longitud} puntos de código`);
+    assert.equal(Boolean(inicio.headers["set-cookie"]), valida);
+  }
+
+  const exacta = { correo: "exacta@example.test", contrasena: "  abcdé\u{1F680}" };
+  assert.equal((await escribir(RUTA_REGISTRO, exacta)).estado, 202);
+  assert.equal((await escribir(RUTA_SESION, exacta)).estado, 200);
+  assert.equal((await escribir(RUTA_SESION, { ...exacta, contrasena: exacta.contrasena.normalize("NFD") })).estado, 401);
+  assert.equal((await escribir(RUTA_REGISTRO, { ...exacta, contrasena: "1234567\uD800" })).estado, 400);
+});

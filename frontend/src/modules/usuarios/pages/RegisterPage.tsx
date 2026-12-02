@@ -4,10 +4,9 @@ import { loginRoute, registerUser } from "../api/usuarios.api";
 import { AuthIcon } from "../components/AuthIcons";
 import { AuthLayout } from "../components/AuthLayout";
 import { useUserSession } from "../hooks/useUserSession";
+import { isPasswordLengthValid, PASSWORD_LENGTH_ERROR, PASSWORD_LENGTH_HINT } from "../validacion-contrasena";
 
 const EMAIL_MAX = 254;
-const PASSWORD_MIN = 15;
-const PASSWORD_MAX = 128;
 
 export function RegisterPage({ onNavigate }: { onNavigate: (to: string) => void }) {
   const {
@@ -44,8 +43,8 @@ export function RegisterPage({ onNavigate }: { onNavigate: (to: string) => void 
       setErrorMsg("Ingresa un correo electrónico válido (máximo 254 caracteres).");
       return;
     }
-    if (password.length < PASSWORD_MIN || password.length > PASSWORD_MAX) {
-      setErrorMsg("La contraseña debe tener entre 15 y 128 caracteres.");
+    if (!isPasswordLengthValid(password)) {
+      setErrorMsg(PASSWORD_LENGTH_ERROR);
       return;
     }
     if (password !== confirmPassword) {
@@ -71,7 +70,7 @@ export function RegisterPage({ onNavigate }: { onNavigate: (to: string) => void 
           markRegistrationDisabled();
           setErrorMsg("El registro público dejó de estar habilitado en este entorno.");
         } else if (error.status === 400) {
-          setErrorMsg("Revisa el formato del correo o la longitud de la contraseña (15 a 128 caracteres).");
+          setErrorMsg("Revisa el formato del correo o la longitud de la contraseña (8 a 128 caracteres).");
         } else if (error.status === 403) {
           setErrorMsg("Acceso denegado para el registro desde este origen.");
         } else if (error.status === 429) {
@@ -203,8 +202,6 @@ export function RegisterPage({ onNavigate }: { onNavigate: (to: string) => void 
                 className="auth-input"
                 placeholder="Crea una contraseña"
                 autoComplete="new-password"
-                minLength={PASSWORD_MIN}
-                maxLength={PASSWORD_MAX}
                 aria-describedby="register-password-hint"
                 required
                 value={password}
@@ -222,7 +219,7 @@ export function RegisterPage({ onNavigate }: { onNavigate: (to: string) => void 
               </button>
             </div>
             <span id="register-password-hint" className="auth-hint">
-              Usa entre 15 y 128 caracteres.
+              {PASSWORD_LENGTH_HINT}
             </span>
           </div>
 
@@ -242,8 +239,6 @@ export function RegisterPage({ onNavigate }: { onNavigate: (to: string) => void 
                 className="auth-input"
                 placeholder="Vuelve a escribir tu contraseña"
                 autoComplete="new-password"
-                minLength={PASSWORD_MIN}
-                maxLength={PASSWORD_MAX}
                 required
                 value={confirmPassword}
                 onChange={(e) => setConfirmPassword(e.target.value)}
