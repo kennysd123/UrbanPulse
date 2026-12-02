@@ -1,0 +1,59 @@
+import { closeSync, openSync, unlinkSync } from "node:fs";
+import { isAbsolute } from "node:path";
+import { DatabaseSync } from "node:sqlite";
+import { MIGRACION_USUARIOS } from "../../usuarios/infraestructura/migracion-usuarios.js";
+import { MIGRACION_ESTABLECIMIENTOS } from "../../establecimientos/infraestructura/migracion-establecimientos.js";
+
+const APLICACION = 0x55504d31;
+
+export function enEscritura<T>(db: DatabaseSync, operacion: () => T): T {
+  db.exec("BEGIN IMMEDIATE");
+  try {
+    const resultado = operacion();
+    db.exec("COMMIT");
+    return resultado;
+  } catch (error) {
+    try {
+      if (db.isTransaction) db.exec("ROLLBACK");
+    } catch {
+      db.close();
+    }
+    throw error;
+  }
+}
+
+// El parámetro permite reproducir la v1 y probar fallos de migración con el mismo coordinador.
+export function abrirBaseHttps(ruta: string,
+  migraciones: readonly string[] = [MIGRACION_USUARIOS, MIGRACION_ESTABLECIMIENTOS]): DatabaseSync {
+  if (!isAbsolute(ruta)) throw new Error("El piloto requiere una ruta absoluta");
+  let nueva = false;
+  try {
+    closeSync(openSync(ruta, "wx", 0o600));
+    nueva = true;
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
+  }
+
+  const db = new DatabaseSync(ruta, { timeout: 1000, enableForeignKeyConstraints: true });
+  try {
+    if (!nueva && db.prepare("PRAGMA application_id").get()?.application_id !== APLICACION) {
+      throw new Error("Base ajena al piloto");
+    }
+    enEscritura(db, () => {
+      const version = Number(db.prepare("PRAGMA user_version").get()?.user_version);
+      if (!Number.isInteger(version) || version < 0 || version > migraciones.length) {
+        throw new Error("Versión de base incompatible");
+      }
+      if (nueva) db.exec(`PRAGMA application_id = ${APLICACION}`);
+      for (let i = version; i < migraciones.length; i++) {
+        db.exec(migraciones[i]);
+        db.exec(`PRAGMA user_version = ${i + 1}`);
+      }
+    });
+    return db;
+  } catch (error) {
+    if (db.isOpen) db.close();
+    if (nueva) unlinkSync(ruta);
+    throw error;
+  }
+}

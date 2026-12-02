@@ -1,84 +1,14 @@
-import { closeSync, openSync } from "node:fs";
-import { isAbsolute } from "node:path";
-import { DatabaseSync } from "node:sqlite";
+import type { DatabaseSync } from "node:sqlite";
+import { abrirBaseHttps, enEscritura } from "../../piloto/infraestructura/base-https.js";
+import { MIGRACION_USUARIOS } from "./migracion-usuarios.js";
 import type { CredencialDerivada, RepositorioAcceso, SesionPersistida } from "../aplicacion/acceso-usuarios.js";
 import type { PrincipalAutenticado, RolUsuario } from "../aplicacion/puerto-identidad.js";
 
-const APLICACION = 0x55504d31;
-const MIGRACIONES = [
-  `CREATE TABLE usuarios_cuenta (
-    id TEXT PRIMARY KEY NOT NULL,
-    correo TEXT NOT NULL UNIQUE,
-    habilitada INTEGER NOT NULL DEFAULT 1 CHECK (habilitada IN (0,1)),
-    creada_en INTEGER NOT NULL
-  ) STRICT;
-  CREATE TABLE usuarios_rol (
-    cuenta_id TEXT NOT NULL REFERENCES usuarios_cuenta(id),
-    rol TEXT NOT NULL CHECK (rol IN ('cliente','propietario','administrador')),
-    PRIMARY KEY (cuenta_id, rol)
-  ) STRICT;
-  CREATE TABLE usuarios_credencial (
-    cuenta_id TEXT PRIMARY KEY NOT NULL REFERENCES usuarios_cuenta(id),
-    version INTEGER NOT NULL,
-    sal BLOB NOT NULL,
-    derivada BLOB NOT NULL
-  ) STRICT;
-  CREATE TABLE usuarios_sesion (
-    huella TEXT PRIMARY KEY NOT NULL,
-    cuenta_id TEXT NOT NULL REFERENCES usuarios_cuenta(id),
-    emitida_en INTEGER NOT NULL,
-    vence_en INTEGER NOT NULL CHECK (vence_en > emitida_en),
-    revocada_en INTEGER
-  ) STRICT;
-  CREATE TABLE usuarios_provision (
-    cuenta_id TEXT PRIMARY KEY NOT NULL REFERENCES usuarios_cuenta(id),
-    rol TEXT NOT NULL CHECK (rol IN ('propietario','administrador')),
-    operador TEXT NOT NULL,
-    fecha INTEGER NOT NULL
-  ) STRICT;`,
-];
-
-function atomico<T>(db: DatabaseSync, operacion: () => T): T {
-  db.exec("BEGIN IMMEDIATE");
-  try {
-    const resultado = operacion();
-    db.exec("COMMIT");
-    return resultado;
-  } catch (error) {
-    db.exec("ROLLBACK");
-    throw error;
-  }
-}
-
 export function abrirBaseUsuarios(ruta: string): DatabaseSync {
-  if (!isAbsolute(ruta)) throw new Error("La base de Usuarios requiere una ruta absoluta");
-  let nueva = false;
   try {
-    closeSync(openSync(ruta, "wx", 0o600));
-    nueva = true;
+    return abrirBaseHttps(ruta, [MIGRACION_USUARIOS]);
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
-  }
-
-  const db = new DatabaseSync(ruta, { timeout: 1000 });
-  try {
-    if (!nueva && db.prepare("PRAGMA application_id").get()?.application_id !== APLICACION) {
-      throw new Error("Base ajena a Usuarios");
-    }
-    atomico(db, () => {
-      const version = Number(db.prepare("PRAGMA user_version").get()?.user_version);
-      if (!Number.isInteger(version) || version < 0 || version > MIGRACIONES.length) {
-        throw new Error("Versión de base incompatible");
-      }
-      if (nueva) db.exec(`PRAGMA application_id = ${APLICACION}`);
-      for (let i = version; i < MIGRACIONES.length; i++) {
-        db.exec(MIGRACIONES[i]);
-        db.exec(`PRAGMA user_version = ${i + 1}`);
-      }
-    });
-    return db;
-  } catch (error) {
-    db.close();
+    if (error instanceof Error && error.message === "Base ajena al piloto") throw new Error("Base ajena a Usuarios");
     throw error;
   }
 }
@@ -88,7 +18,7 @@ export class RepositorioAccesoSql implements RepositorioAcceso {
 
   crearCuenta(id: string, correo: string, rol: RolUsuario, credencial: CredencialDerivada,
     fecha: number, operador?: string): boolean {
-    return atomico(this.db, () => {
+    return enEscritura(this.db, () => {
       const alta = this.db.prepare(`INSERT INTO usuarios_cuenta(id, correo, creada_en) VALUES (?, ?, ?)
         ON CONFLICT(correo) DO NOTHING`).run(id, correo, fecha);
       if (!alta.changes) return false;
@@ -114,7 +44,7 @@ export class RepositorioAccesoSql implements RepositorioAcceso {
   }
 
   reemplazarSesion(id: string, nueva: SesionPersistida, anterior?: string): PrincipalAutenticado | undefined {
-    return atomico(this.db, () => {
+    return enEscritura(this.db, () => {
       const cuenta = this.db.prepare("SELECT id FROM usuarios_cuenta WHERE id = ? AND habilitada = 1").get(id);
       if (!cuenta) return;
       if (anterior) this.revocarSesion(anterior, nueva.emitidaEn);

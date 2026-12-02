@@ -5,10 +5,16 @@ import { userInfo } from "node:os";
 import { AccesoUsuarios } from "./usuarios/aplicacion/acceso-usuarios.js";
 import { LimitadorAcceso } from "./usuarios/aplicacion/limites-acceso.js";
 import { validarDatosAcceso } from "./usuarios/dominio/datos-acceso.js";
-import { abrirBaseUsuarios, RepositorioAccesoSql } from "./usuarios/infraestructura/repositorio-acceso-sql.js";
+import { RepositorioAccesoSql } from "./usuarios/infraestructura/repositorio-acceso-sql.js";
 import { SecretosUsuarios } from "./usuarios/infraestructura/secretos-acceso.js";
 import { crearHttpUsuarios } from "./usuarios/presentacion/http-usuarios.js";
 import { crearSwaggerUsuarios } from "./usuarios/presentacion/swagger-usuarios.js";
+
+import { abrirBaseHttps } from "./piloto/infraestructura/base-https.js";
+import { GestionEstablecimientos } from "./establecimientos/aplicacion/gestion-https.js";
+import { RepositorioEstablecimientosHttps } from "./establecimientos/infraestructura/repositorio-establecimientos-https.js";
+import { crearHttpEstablecimientos } from "./establecimientos/presentacion/http-establecimientos-https.js";
+import { openapiEstablecimientosHttps } from "./establecimientos/presentacion/openapi-establecimientos-https.js";
 
 function requerido(nombre: string): string {
   const valor = process.env[nombre];
@@ -55,7 +61,7 @@ async function aprovisionar(acceso: AccesoUsuarios): Promise<void> {
 
 async function iniciar(): Promise<void> {
   const vigenciaMs = entero("URBANPULSE_USUARIOS_SESION_MIN", 60, 1440) * 60_000;
-  const db = abrirBaseUsuarios(requerido("URBANPULSE_USUARIOS_SQLITE"));
+  const db = abrirBaseHttps(requerido("URBANPULSE_USUARIOS_SQLITE"));
   const acceso = new AccesoUsuarios(new RepositorioAccesoSql(db), new SecretosUsuarios(),
     randomUUID, Date.now, vigenciaMs);
   if (process.argv.length > 2) {
@@ -69,7 +75,7 @@ async function iniciar(): Promise<void> {
 
   try {
     const registro = habilitado("URBANPULSE_USUARIOS_REGISTRO");
-    const documentacion = habilitado("URBANPULSE_USUARIOS_DOCS") ? crearSwaggerUsuarios(registro) : undefined;
+    const documentacion = habilitado("URBANPULSE_USUARIOS_DOCS") ? crearSwaggerUsuarios(registro, openapiEstablecimientosHttps()) : undefined;
     const origen = requerido("URBANPULSE_USUARIOS_ORIGEN");
     const puerto = entero("URBANPULSE_USUARIOS_PUERTO", 3443, 65_535);
     const limitador = new LimitadorAcceso({
@@ -79,17 +85,22 @@ async function iniciar(): Promise<void> {
       global: entero("URBANPULSE_USUARIOS_LIMITE_GLOBAL", 120, 10_000),
       simultaneas: entero("URBANPULSE_USUARIOS_DERIVACIONES", 2, 4),
     }, () => performance.now());
+    const atenderUsuarios = crearHttpUsuarios(acceso, limitador, origen, registro, documentacion);
+    const atenderEstablecimientos = crearHttpEstablecimientos(
+      new GestionEstablecimientos(acceso, new RepositorioEstablecimientosHttps(db), randomUUID), origen);
     const servidor = createServer({
       key: readFileSync(requerido("URBANPULSE_USUARIOS_TLS_CLAVE")),
       cert: readFileSync(requerido("URBANPULSE_USUARIOS_TLS_CERT")),
       minVersion: "TLSv1.2", headersTimeout: 10_000, requestTimeout: 15_000, connectionsCheckingInterval: 1000,
-    }, crearHttpUsuarios(acceso, limitador, origen, registro, documentacion));
+    }, async (req, res) => {
+      if (!await atenderEstablecimientos(req, res)) await atenderUsuarios(req, res);
+    });
     servidor.on("error", () => {
       console.error("No se pudo iniciar el perfil de Usuarios.");
-      db.close();
+      if (db.isOpen) db.close();
       process.exitCode = 1;
     });
-    servidor.once("close", () => db.close());
+    servidor.once("close", () => { if (db.isOpen) db.close(); });
     servidor.listen(puerto, "127.0.0.1", () => console.info(`Usuarios HTTPS en https://127.0.0.1:${puerto}`));
   } catch (error) {
     db.close();

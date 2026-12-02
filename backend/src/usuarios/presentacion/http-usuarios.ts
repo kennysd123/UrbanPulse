@@ -27,7 +27,7 @@ function errorHttp(res: ServerResponse, estado: keyof typeof ERRORES_USUARIOS): 
   res.end(JSON.stringify(ERRORES_USUARIOS[estado]));
 }
 
-function leerToken(req: IncomingMessage): string | undefined {
+export function leerToken(req: IncomingMessage): string | undefined {
   const prefijo = COOKIE_SESION + "=";
   const coincidencias = (req.headers.cookie ?? "").split(";").map(par => par.trim())
     .filter(par => par.startsWith(prefijo));

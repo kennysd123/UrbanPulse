@@ -107,6 +107,7 @@
     "test/integracion/notificacion-tiempo-real-agenda-limites.test.ts",
     "src/app-usuarios.ts",
     "test/usuarios/infraestructura/acceso-sql.test.ts",
-    "test/usuarios/presentacion/usuarios-https.test.ts"
+    "test/usuarios/presentacion/usuarios-https.test.ts",
+    "test/establecimientos/gestion-https.test.ts"
   ]
 }

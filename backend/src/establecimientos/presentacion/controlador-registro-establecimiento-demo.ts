@@ -52,7 +52,7 @@ export const ERRORES_EDICION_BORRADOR = {
   "metodo-no-permitido": METODOS_FICHA_CON_EDICION,
 } as const;
 
-const cabecerasIdentidad = [
+export const cabecerasIdentidad = [
   "x-usuario-id", "x-user-id", "x-propietario-id", "x-owner-id", "x-titular-id",
   "x-rol", "x-role", "x-roles", "x-privilegios",
 ];

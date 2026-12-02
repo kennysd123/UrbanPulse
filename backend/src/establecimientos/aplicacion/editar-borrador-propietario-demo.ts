@@ -46,7 +46,7 @@ function ubicacionValidada(entrada: unknown): CambiosBorrador["ubicacion"] {
   return { distrito, direccionCivil, referencia, coordenadas: par };
 }
 
-function cambiosValidados(entrada: unknown): CambiosBorrador | undefined {
+export function cambiosValidados(entrada: unknown): CambiosBorrador | undefined {
   if (!objetoConCampos(entrada, ["nombrePublico", "descripcionPublica", "ubicacion"])
     || !Object.keys(entrada).length) return undefined;
 

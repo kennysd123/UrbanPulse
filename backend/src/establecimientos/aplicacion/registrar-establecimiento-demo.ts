@@ -55,7 +55,7 @@ export function coordenadas(valor: unknown): CoordenadasPublicas | undefined {
   return { latitud, longitud };
 }
 
-function datosValidados(entrada: unknown): DatosRegistro | undefined {
+export function datosValidados(entrada: unknown): DatosRegistro | undefined {
   if (!objetoConCampos(entrada, raiz) || !objetoConCampos(entrada.ubicacion, ubicacionPermitida)) {
     return undefined;
   }
