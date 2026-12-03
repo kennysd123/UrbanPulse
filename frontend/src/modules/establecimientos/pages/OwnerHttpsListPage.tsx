@@ -207,6 +207,16 @@ export function OwnerHttpsListPage({ onNavigate }: { onNavigate: (to: string) =>
                         >
                           Ver detalle
                         </a>
+                        <a
+                          href={`/cuenta/establecimientos/${encodeURIComponent(item.establecimientoId)}/recursos`}
+                          className="m02-btn m02-btn-secondary"
+                          onClick={(e) => {
+                            e.preventDefault();
+                            onNavigate(`/cuenta/establecimientos/${encodeURIComponent(item.establecimientoId)}/recursos`);
+                          }}
+                        >
+                          Recursos
+                        </a>
                         {item.estadoPublicacion === "borrador" && (
                           <a
                             href={`/cuenta/establecimientos/${encodeURIComponent(item.establecimientoId)}/editar`}
@@ -247,6 +257,16 @@ export function OwnerHttpsListPage({ onNavigate }: { onNavigate: (to: string) =>
                     }}
                   >
                     Ver detalle
+                  </a>
+                  <a
+                    href={`/cuenta/establecimientos/${encodeURIComponent(item.establecimientoId)}/recursos`}
+                    className="m02-btn m02-btn-secondary"
+                    onClick={(e) => {
+                      e.preventDefault();
+                      onNavigate(`/cuenta/establecimientos/${encodeURIComponent(item.establecimientoId)}/recursos`);
+                    }}
+                  >
+                    Recursos
                   </a>
                   {item.estadoPublicacion === "borrador" && (
                     <a
