@@ -16,6 +16,14 @@ import {
 } from "../modules/establecimientos";
 import { EventRequestPage, RequestDetailPage } from "../modules/solicitudes";
 import {
+  OwnerResourceHttpsDetailPage,
+  OwnerResourceHttpsFormPage,
+  OwnerResourcesEntryPage,
+  OwnerResourcesHttpsListPage,
+  ownerResourcesEntryHttpsRoute,
+  ownerResourcesHttpsRoute,
+} from "../modules/recursos";
+import {
   AccountPage,
   accountRoute,
   LoginPage,
@@ -99,13 +107,37 @@ export function App() {
     return <AccountPage onNavigate={navigate} renderRoleActions={renderRoleActions} />;
   }
 
-  // Propietario HTTPS (/cuenta/establecimientos/**) — static routes before dynamic :id
-  if (path === "/cuenta/establecimientos" || path.startsWith("/cuenta/establecimientos/")) {
-    const ownerEditMatch = path.match(/^\/cuenta\/establecimientos\/([^/]+)\/editar$/);
+  // Propietario HTTPS (/cuenta/establecimientos/** y /cuenta/recursos) — static & M03 routes before dynamic :id
+  if (
+    path === ownerResourcesEntryHttpsRoute ||
+    path === "/cuenta/establecimientos" ||
+    path.startsWith("/cuenta/establecimientos/")
+  ) {
+    const isResourcesEntry = path === ownerResourcesEntryHttpsRoute;
+    const resListMatch = path.match(/^\/cuenta\/establecimientos\/([^/]+)\/recursos$/);
+    const resNewMatch = path.match(/^\/cuenta\/establecimientos\/([^/]+)\/recursos\/nuevo$/);
+    const resEditMatch = path.match(/^\/cuenta\/establecimientos\/([^/]+)\/recursos\/([^/]+)\/editar$/);
+    const resDetailMatch =
+      !resNewMatch && !resEditMatch
+        ? path.match(/^\/cuenta\/establecimientos\/([^/]+)\/recursos\/([^/]+)$/)
+        : null;
+    const isResourcesRoute = Boolean(
+      isResourcesEntry || resListMatch || resNewMatch || resEditMatch || resDetailMatch,
+    );
+
+    const ownerEditMatch = !isResourcesRoute ? path.match(/^\/cuenta\/establecimientos\/([^/]+)\/editar$/) : null;
     const ownerDetailMatch =
-      path !== "/cuenta/establecimientos/nuevo" && !ownerEditMatch
+      !isResourcesRoute && path !== "/cuenta/establecimientos/nuevo" && !ownerEditMatch
         ? path.match(/^\/cuenta\/establecimientos\/([^/]+)$/)
         : null;
+
+    const activeEstId =
+      resListMatch?.[1] ??
+      resNewMatch?.[1] ??
+      resEditMatch?.[1] ??
+      resDetailMatch?.[1] ??
+      ownerEditMatch?.[1] ??
+      ownerDetailMatch?.[1];
 
     const ownerNav: PortalNavItem[] = [
       {
@@ -125,6 +157,14 @@ export function App() {
         icon: <M02Icon kind="add" size={18} />,
       },
       {
+        id: "owner-resources",
+        label: "Recursos",
+        mobileLabel: "Recursos",
+        href: activeEstId ? ownerResourcesHttpsRoute(segment(activeEstId)) : ownerResourcesEntryHttpsRoute,
+        active: isResourcesRoute,
+        icon: <M02Icon kind="places" size={18} />,
+      },
+      {
         id: "owner-account",
         label: "Mi cuenta",
         mobileLabel: "Cuenta",
@@ -136,7 +176,46 @@ export function App() {
 
     let ownerPage = <OwnerHttpsListPage onNavigate={navigate} />;
     let breadcrumb = "Propietario / Mis establecimientos";
-    if (path === "/cuenta/establecimientos/nuevo") {
+    if (isResourcesEntry) {
+      ownerPage = <OwnerResourcesEntryPage onNavigate={navigate} />;
+      breadcrumb = "Propietario / Recursos";
+    } else if (resNewMatch) {
+      ownerPage = (
+        <OwnerResourceHttpsFormPage
+          mode="create"
+          establecimientoId={segment(resNewMatch[1])}
+          onNavigate={navigate}
+        />
+      );
+      breadcrumb = "Propietario / Recursos / Registrar recurso";
+    } else if (resEditMatch) {
+      ownerPage = (
+        <OwnerResourceHttpsFormPage
+          mode="edit"
+          establecimientoId={segment(resEditMatch[1])}
+          recursoId={segment(resEditMatch[2])}
+          onNavigate={navigate}
+        />
+      );
+      breadcrumb = "Propietario / Recursos / Editar recurso";
+    } else if (resDetailMatch) {
+      ownerPage = (
+        <OwnerResourceHttpsDetailPage
+          establecimientoId={segment(resDetailMatch[1])}
+          recursoId={segment(resDetailMatch[2])}
+          onNavigate={navigate}
+        />
+      );
+      breadcrumb = "Propietario / Recursos / Detalle del recurso";
+    } else if (resListMatch) {
+      ownerPage = (
+        <OwnerResourcesHttpsListPage
+          establecimientoId={segment(resListMatch[1])}
+          onNavigate={navigate}
+        />
+      );
+      breadcrumb = "Propietario / Recursos / Inventario";
+    } else if (path === "/cuenta/establecimientos/nuevo") {
       ownerPage = <OwnerHttpsFormPage mode="create" onNavigate={navigate} />;
       breadcrumb = "Propietario / Mis establecimientos / Nuevo establecimiento";
     } else if (ownerEditMatch) {

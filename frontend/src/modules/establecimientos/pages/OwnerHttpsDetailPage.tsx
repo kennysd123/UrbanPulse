@@ -246,6 +246,16 @@ export function OwnerHttpsDetailPage({
           </div>
 
           <div style={{ display: "flex", flexWrap: "wrap", gap: 10 }}>
+            <a
+              href={`/cuenta/establecimientos/${encodeURIComponent(item.establecimientoId)}/recursos`}
+              className="m02-btn m02-btn-secondary"
+              onClick={(e) => {
+                e.preventDefault();
+                onNavigate(`/cuenta/establecimientos/${encodeURIComponent(item.establecimientoId)}/recursos`);
+              }}
+            >
+              Gestionar recursos
+            </a>
             {item.estadoPublicacion === "borrador" && (
               <a
                 href={`/cuenta/establecimientos/${encodeURIComponent(item.establecimientoId)}/editar`}

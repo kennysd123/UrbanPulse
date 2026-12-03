@@ -58,6 +58,7 @@ export default defineConfig(({ command, mode }) => {
     proxy["^/api/v1/usuarios/(?:registro|sesion)$"] = httpsProxy;
     proxy["^/api/v1/establecimientos(?:/[A-Za-z0-9_-]{1,64})?(?:\\?.*)?$"] = httpsProxy;
     proxy["^/api/v1/propietario/establecimientos(?:/[A-Za-z0-9_-]{1,64})?(?:\\?.*)?$"] = httpsProxy;
+    proxy["^/api/v1/propietario/establecimientos/[A-Za-z0-9_-]{1,64}/recursos(?:/[A-Za-z0-9_-]{1,64}(?:/(?:activar|desactivar))?)?(?:\\?.*)?$"] = httpsProxy;
     proxy["^/api/v1/admin/establecimientos(?:/[A-Za-z0-9_-]{1,64}(?:/estado-publicacion)?)?(?:\\?.*)?$"] = httpsProxy;
   } else {
     const route: ProxyOptions = { target: URBANPULSE_API_ORIGIN, changeOrigin: true };
