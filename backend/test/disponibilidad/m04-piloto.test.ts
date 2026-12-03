@@ -1,0 +1,258 @@
+import assert from "node:assert/strict";
+import { execFile, spawn, spawnSync } from "node:child_process";
+import { createHash, randomBytes, X509Certificate } from "node:crypto";
+import { once } from "node:events";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { request } from "node:https";
+import { createServer } from "node:net";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
+import { test } from "node:test";
+import { setTimeout as esperar } from "node:timers/promises";
+import { fileURLToPath } from "node:url";
+import { promisify } from "node:util";
+import { desplazar, hoyLima } from "../../src/disponibilidad/dominio/horarios-https.js";
+import { principalOperativo } from "../../src/disponibilidad/infraestructura/politica-operativa-piloto.js";
+
+test("Piloto HTTPS real y CLI OBS01: emisión, 16/17 bloques, concurrencia, revocación y dos OpenAPI", async t => {
+  const dir = mkdtempSync(join(tmpdir(), "urbanpulse-m04-https-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const ruta = join(dir, "piloto.sqlite");
+  const cert = join(dir, "cert.pem");
+  const clave = join(dir, "key.pem");
+  const config = join(dir, "openssl.cnf");
+  writeFileSync(config, "[req]\ndistinguished_name = dn\n[dn]\n");
+  assert.equal(spawnSync("openssl", ["req", "-config", config, "-x509", "-newkey", "rsa:2048", "-nodes",
+    "-days", "1", "-subj", "/CN=127.0.0.1", "-addext", "subjectAltName=IP:127.0.0.1",
+    "-keyout", clave, "-out", cert], { stdio: "ignore", windowsHide: true }).status, 0);
+  const listener = createServer().listen(0, "127.0.0.1");
+  await once(listener, "listening");
+  const local = listener.address();
+  if (!local || typeof local === "string") throw new Error("Puerto ausente");
+  await new Promise<void>(ok => listener.close(() => ok()));
+  const origen = "https://127.0.0.1:" + local.port;
+  const ca = readFileSync(cert);
+  const app = fileURLToPath(new URL("../../src/app-usuarios.js", import.meta.url));
+  const cli = fileURLToPath(new URL("../../src/app-acreditaciones-m04.js", import.meta.url));
+  const env: NodeJS.ProcessEnv = { ...process.env, URBANPULSE_USUARIOS_SQLITE: ruta,
+    URBANPULSE_USUARIOS_DOCS: "1", URBANPULSE_USUARIOS_ORIGEN: origen, URBANPULSE_USUARIOS_PUERTO: String(local.port),
+    URBANPULSE_USUARIOS_TLS_CLAVE: clave, URBANPULSE_USUARIOS_TLS_CERT: cert };
+  delete env.URBANPULSE_USUARIOS_REGISTRO;
+  const cuentas = ["titular", "ajeno", "admin"].map(id => ({
+    correo: id + "@example.test", contrasena: randomBytes(24).toString("base64url"),
+  }));
+  for (const [i, cuenta] of cuentas.entries()) {
+    assert.equal(spawnSync(process.execPath, [app, "--aprovisionar", i === 2 ? "administrador" : "propietario", cuenta.correo],
+      { env, input: cuenta.contrasena, windowsHide: true, stdio: ["pipe", "ignore", "ignore"] }).status, 0);
+  }
+
+  const enviar = (
+    method: string, path: string, cookie?: string, body?: unknown, origin = origen,
+    headers: Record<string, string> = {},
+  ) => new Promise<{ status: number | undefined; headers: import("node:http").IncomingHttpHeaders; data: string }>((ok, fail) => {
+    const req = request(origen + path, { method, ca, agent: false, headers: {
+      ...(cookie ? { Cookie: cookie } : {}), Origin: origin, ...(body === undefined ? {} : { "Content-Type": "application/json" }),
+      ...headers,
+    } }, res => {
+      let data = "";
+      res.setEncoding("utf8").on("data", s => { data += s; });
+      res.on("end", () => ok({ status: res.statusCode, headers: res.headers, data }));
+      res.on("error", fail);
+    });
+    req.on("error", fail);
+    req.setTimeout(8000, () => req.destroy(new Error("Plazo HTTPS")));
+    req.end(body === undefined ? undefined : JSON.stringify(body));
+  });
+
+  async function levantar(registro: boolean, escenario: () => Promise<void>) {
+    const ambiente = { ...env, ...(registro ? { URBANPULSE_USUARIOS_REGISTRO: "1" } : {}) };
+    const proceso = spawn(process.execPath, [app], { env: ambiente, windowsHide: true, stdio: ["ignore", "pipe", "pipe"] });
+    const salida = once(proceso, "exit");
+    let listo = false;
+    proceso.stdout.setEncoding("utf8").on("data", s => { if (s.includes(origen)) listo = true; });
+    proceso.stderr.resume();
+    try {
+      for (let i = 0; i < 120 && !listo && proceso.exitCode === null; i++) await esperar(50);
+      assert.ok(listo, "HTTPS activo");
+      await escenario();
+    } finally {
+      if (proceso.exitCode === null) proceso.kill();
+      await salida;
+    }
+  }
+
+  const correr = (...args: string[]) => spawnSync(process.execPath, [cli, ...args], { env, encoding: "utf8", windowsHide: true });
+  const ejecutar = (...args: string[]) => {
+    const r = correr(...args);
+    assert.equal(r.status, 0, args[0] + " por CLI");
+    return JSON.parse(r.stdout);
+  };
+  const snapshot = () => {
+    const db = new DatabaseSync(ruta, { readOnly: true });
+    try {
+      return { historia: db.prepare("SELECT * FROM disponibilidad_horarios ORDER BY rowid").all(),
+        selector: db.prepare("SELECT * FROM disponibilidad_selector").all() };
+    } finally { db.close(); }
+  };
+  async function contrato(registro: boolean) {
+    const res = await enviar("GET", "/openapi.json");
+    assert.equal(res.status, 200);
+    const doc = JSON.parse(res.data);
+    const verbos = new Set(["get", "put", "post", "delete", "options", "head", "patch", "trace"]);
+    const operaciones = Object.values(doc.paths as Record<string, object>)
+      .reduce((n, item) => n + Object.keys(item).filter(k => verbos.has(k)).length, 0);
+    assert.equal(operaciones, registro ? 22 : 21);
+    const baselines = process.env.URBANPULSE_M04_CONTRATO_BASE;
+    const modo = registro ? "habilitado" : "deshabilitado";
+    if (baselines) {
+      const base = JSON.parse(readFileSync(join(baselines, "openapi-m03-https-registro-" + modo + ".json"), "utf8"));
+      for (const [path, contrato] of Object.entries(base.paths)) assert.deepEqual(doc.paths[path], contrato, path);
+      for (const [name, schema] of Object.entries(base.components.schemas)) assert.deepEqual(doc.components.schemas[name], schema, name);
+      assert.deepEqual(doc.components.securitySchemes, base.components.securitySchemes);
+    }
+    const capturas = process.env.URBANPULSE_M04_CAPTURAS;
+    if (capturas) writeFileSync(join(capturas, "openapi-m04-https-registro-" + modo + ".json"), res.data);
+    assert.match((await enviar("GET", "/docs")).data, /swagger-ui-bundle/);
+    assert.match((await enviar("GET", "/docs/iniciar.js")).data, /url: "\/openapi.json"/);
+    assert.equal((await enviar("GET", "/docs/swagger-ui-bundle.js")).status, 200);
+    const navegador = process.env.URBANPULSE_M04_NAVEGADOR;
+    if (navegador && !registro) {
+      const spki = createHash("sha256").update(new X509Certificate(ca).publicKey.export({ type: "spki", format: "der" })).digest("base64");
+      const { stdout } = await promisify(execFile)(navegador, [
+        "--headless", "--no-first-run", "--disable-background-networking", "--disable-extensions",
+        "--virtual-time-budget=4000", "--dump-dom", "--user-data-dir=" + join(dir, "chrome"),
+        "--ignore-certificate-errors-spki-list=" + spki, origen + "/docs",
+      ], { timeout: 20_000, maxBuffer: 8 * 1024 * 1024, windowsHide: true });
+      assert.match(stdout, /obtenerHorarioAtencionM04/);
+      assert.match(stdout, /guardarHorarioAtencionM04/);
+      assert.match(stdout, /obtenerBloquesConfiguradosM04/);
+    }
+    assert.equal((await enviar("GET", "/api/v1/usuarios/registro")).status, registro ? 405 : 404);
+  }
+
+  await levantar(false, async () => {
+    await contrato(false);
+    const cookies = [];
+    for (const cuenta of cuentas) {
+      const login = await enviar("POST", "/api/v1/usuarios/sesion", undefined, cuenta);
+      assert.equal(login.status, 200);
+      assert.match(login.headers["set-cookie"]?.[0] ?? "", /Secure/i);
+      assert.match(login.headers["set-cookie"]?.[0] ?? "", /HttpOnly/i);
+      cookies.push(login.headers["set-cookie"]![0].split(";")[0]);
+    }
+    const [prop, otro, admin] = cookies;
+    const raiz = "/api/v1/propietario/establecimientos";
+    const alta = async (categoria = "cancha") => {
+      const res = await enviar("POST", raiz, prop, { nombrePublico: "Establecimiento aislado de prueba", categoria,
+        ubicacion: { distrito: "ayacucho", direccionCivil: "Emplazamiento de prueba" } });
+      assert.equal(res.status, 201);
+      return JSON.parse(res.data).establecimientoId as string;
+    };
+    const id = await alta();
+    const otroId = await alta();
+    const karaoke = await alta("karaoke");
+    const p = raiz + "/" + id;
+    const rutaH = p + "/horarios-atencion";
+    const fecha = hoyLima(Date.now());
+    const futura = desplazar(fecha, 1)!;
+    const posterior = desplazar(fecha, 2)!;
+    const edicion = (desde: string, rev: string | null, horaApertura = "07:00") => ({
+      vigenteDesde: desde, revisionEsperada: rev,
+      dias: Array.from({ length: 7 }, (_, i) => ({ diaSemana: i + 1,
+        intervalos: [{ horaApertura, horaCierre: "23:00", diaSiguiente: false }] })),
+    });
+    const inicial = edicion(fecha, null);
+    const conf = ruta + ".operadores-m04.json";
+    assert.equal(correr("consultar").status, 1);
+    writeFileSync(conf, JSON.stringify({ entorno: "solo-pruebas-https", revisionOperativa: "ensayo-m04-1",
+      operadores: [{ principal: "uid:999999999", referencia: "no autorizada" }] }));
+    assert.equal(correr("consultar").status, 1);
+    writeFileSync(conf, JSON.stringify({ entorno: "solo-pruebas-https", revisionOperativa: "ensayo-m04-2",
+      operadores: [{ principal: principalOperativo(), referencia: "registro-local-de-pruebas" }] }));
+    const leer = await enviar("GET", rutaH, prop);
+    assert.equal(leer.status, 200);
+    assert.equal(leer.headers["cache-control"], "no-store");
+    assert.equal(JSON.parse(leer.data).estadoHorario, "ausente");
+    assert.equal((await enviar("GET", rutaH, otro)).status, 404);
+    assert.equal((await enviar("GET", rutaH, admin)).status, 403);
+    const sinSesion = await enviar("GET", rutaH, undefined, undefined, origen, { Authorization: "Bearer demo" });
+    assert.equal(sinSesion.status, 401);
+    assert.equal(sinSesion.headers["www-authenticate"], 'Session realm="UrbanPulse"');
+    assert.equal((await enviar("GET", raiz + "/" + karaoke + "/horarios-atencion", prop)).status, 409);
+    assert.equal((await enviar("PUT", rutaH, prop, inicial, "https://otro.example")).status, 403);
+    assert.equal((await enviar("PUT", rutaH, prop, inicial, origen, { "Content-Type": "text/plain" })).status, 415);
+    assert.equal((await enviar("PUT", rutaH, prop, "x".repeat(65537))).status, 413);
+    assert.equal((await enviar("PUT", rutaH, prop, inicial, origen, { "X-Propietario-Id": "falso" })).status, 400);
+    assert.equal(JSON.parse((await enviar("PUT", rutaH, prop, inicial)).data).error, "compromisos_no_acreditados");
+    assert.deepEqual(snapshot(), { historia: [], selector: [] });
+
+    const instancia = ejecutar("consultar").instancia;
+    const archivo = join(dir, "alcance-pruebas.json");
+    writeFileSync(archivo, JSON.stringify({ instancia, entorno: "solo-pruebas-https", establecimientoId: id,
+      incluirNuevosRecursos: true, venceEn: Date.now() + 600_000, alcanceTemporal: "todo-el-ambito-afectado",
+      alcanceEspacial: "fixture-cancha-aislada", aislamiento: "declaracion-solo-base-temporal",
+      evidenciaImportaciones: "sin-importacion-en-el-fixture", inventarioFuentes: "inventario-fixture-aislado", fuentesExternas: [] }));
+    const acreditacion = ejecutar("emitir", archivo).id;
+    assert.equal(ejecutar("consultar", acreditacion).estado, "vigente");
+    const altaRecurso = await enviar("POST", p + "/recursos", prop, { nombre: "Cancha nueva de prueba" });
+    assert.equal(altaRecurso.status, 201);
+    const recurso = JSON.parse(altaRecurso.data).recurso;
+    assert.equal(recurso.activo, false);
+    const bloques = p + "/recursos/" + recurso.recursoId + "/bloques";
+    assert.equal((await enviar("GET", raiz + "/" + otroId + "/recursos/" + recurso.recursoId + "/bloques?fecha=" + fecha, prop)).status, 404);
+    assert.equal((await enviar("POST", bloques, prop)).headers.allow, "GET");
+    assert.equal((await enviar("POST", rutaH, prop)).headers.allow, "GET, PUT");
+    assert.equal((await enviar("GET", bloques + "?fecha=2026-02-29", prop)).status, 400);
+    const altas = await Promise.all([enviar("PUT", rutaH, prop, inicial), enviar("PUT", rutaH, prop, inicial)]);
+    assert.deepEqual(altas.map(x => x.status).sort(), [201, 409]);
+    const primera = altas.find(x => x.status === 201)!;
+    assert.equal(primera.headers.location, rutaH);
+    const revision1 = JSON.parse(primera.data).revisionHorario;
+    assert.equal(JSON.parse((await enviar("GET", bloques + "?fecha=" + fecha, prop)).data).bloques.length, 16);
+    const rutaRecurso = p + "/recursos/" + recurso.recursoId;
+    assert.equal((await enviar("POST", rutaRecurso + "/activar", prop)).status, 200);
+    const desactivar = await enviar("POST", rutaRecurso + "/desactivar", prop);
+    assert.equal(desactivar.status, 409);
+    assert.equal(JSON.parse(desactivar.data).error, "compromisos_no_acreditados");
+    const antes = JSON.parse((await enviar("GET", bloques + "?fecha=" + futura, prop)).data);
+    const segunda = edicion(futura, revision1, "06:00");
+    const correcciones = await Promise.all([enviar("PUT", rutaH, prop, segunda), enviar("PUT", rutaH, prop, segunda)]);
+    assert.deepEqual(correcciones.map(x => x.status).sort(), [200, 409]);
+    assert.equal(JSON.parse(correcciones.find(x => x.status === 409)!.data).error, "revision_desactualizada");
+    const revision2 = JSON.parse(correcciones.find(x => x.status === 200)!.data).revisionHorario;
+    const despues = JSON.parse((await enviar("GET", bloques + "?fecha=" + futura, prop)).data);
+    assert.equal(despues.bloques.length, 17);
+    assert.deepEqual(despues.bloques.slice(1), antes.bloques);
+    assert.equal(JSON.parse((await enviar("GET", rutaH, prop)).data).revisionVigente, revision1);
+    assert.equal(JSON.parse((await enviar("PUT", rutaH, prop, edicion(fecha, revision2, "06:00"))).data).error, "vigencia_invalida");
+    const reemplazo = edicion(futura, revision2, "05:00");
+    const reemplazada = await enviar("PUT", rutaH, prop, reemplazo);
+    assert.equal(reemplazada.status, 200);
+    const revision3 = JSON.parse(reemplazada.data).revisionHorario;
+    ejecutar("revocar", acreditacion, "fin del ensayo de aislamiento");
+    const antes409 = snapshot();
+    const revocada = await enviar("PUT", rutaH, prop, edicion(posterior, revision3, "07:00"));
+    assert.equal(revocada.status, 409);
+    assert.equal(JSON.parse(revocada.data).error, "compromisos_no_acreditados");
+    const noop = await enviar("PUT", rutaH, prop, { ...reemplazo, revisionEsperada: revision3 });
+    assert.equal(noop.status, 200);
+    assert.equal(JSON.parse(noop.data).cambioAplicado, false);
+    assert.deepEqual(snapshot(), antes409);
+    assert.equal(ejecutar("consultar", acreditacion).estado, "revocada");
+    const estadoPublicacion = "/api/v1/admin/establecimientos/" + id + "/estado-publicacion";
+    assert.equal((await enviar("PATCH", estadoPublicacion, admin, {
+      estadoEsperado: "borrador", estadoPublicacion: "publicado",
+    })).status, 200);
+    assert.equal((await enviar("PATCH", estadoPublicacion, admin, {
+      estadoEsperado: "publicado", estadoPublicacion: "retirado", motivo: "Retirada del fixture",
+    })).status, 200);
+    assert.equal((await enviar("GET", rutaH, prop)).status, 200);
+    assert.equal((await enviar("GET", bloques + "?fecha=" + futura, prop)).status, 200);
+    assert.equal(JSON.parse((await enviar("PUT", rutaH, prop, edicion(posterior, revision3))).data).error, "establecimiento_retirado");
+    assert.deepEqual(snapshot(), antes409);
+    assert.equal((await enviar("DELETE", "/api/v1/usuarios/sesion", prop)).status, 204);
+    assert.equal((await enviar("GET", rutaH, prop)).status, 401);
+  });
+  await levantar(true, () => contrato(true));
+});

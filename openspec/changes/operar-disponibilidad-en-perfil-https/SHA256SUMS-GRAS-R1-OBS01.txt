@@ -1,0 +1,13 @@
+c52bfa31539e92018f33587cc2945196ba2b1cd8be306e9a016a269a75d3a7c5  .openspec.yaml
+348ecd9734d522c541d3705f1612e97a8659381853a3c13a7317a28b5e281d74  proposal.md
+b62b1c402da18f60d53151d1f8d20ea7a9098a96b23d728c232552f51ab3a21e  design.md
+dee31def6a7ec4407d84e3d5e5a16a0d905a86f964a8b37390ca06e9e90158f6  specs/gestion-operativa-disponibilidad/spec.md
+f512f66a7832927b458301244e901f75d5996cf7b734b47a90829a23615e7965  tasks.md
+6ef0040d7061164ef9d868eb4840ef7c8b738346b7f4c84d5f1caa2ffe72523d  approval.md
+762eb77f1d086fba84b238e2614de8333b640340d55bcebe65589773befb0794  ../../../Doc/03-diseño-software/01-reglas-de-negocio.md
+255c056b18b6ba52c47543bae22648b144d4c80c3536291a0b1c76777020f3ab  ../../../Doc/01-analisis-de-sistema/03-requisitos-funcionales.md
+3d52cee8338553822698b422be3236908a999ca507246faae43b5cd146495afc  ../../../Doc/01-analisis-de-sistema/02-historias-del-usuarios.md
+8653ca0f5297cc59c043151966470efd39afab28cbb36fdd9932f433f27df8ec  ../../../.ai-context/handoff-m04-disponibilidad-frontend-preliminar.md
+d8ad7fb66312f9d5b6691eb39aa33922070e1ca2c125cc5572ce8774ebaa6a41  ../../../.ai-context/handoff-m04-disponibilidad-frontend.md
+2b63c7442cc76bb203e1a364c1f5175f273ab87fa900e34af0b2c92332a86379  ../../../.ai-context/openapi-m04-https-registro-deshabilitado.json
+69a4311fa3d81fafcc3a92975834ac75924d26104a90ae291590f75eb29e97fb  ../../../.ai-context/openapi-m04-https-registro-habilitado.json

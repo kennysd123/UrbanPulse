@@ -1,0 +1,26 @@
+# Registro de ratificación final — M04 Disponibilidad backend Gras R1
+
+- Change `operar-disponibilidad-en-perfil-https`. Base `0856e95475571ad157a64982c20d1b964feff2c4`. Rama `codex/sprint03-modulo-disponibilidad`.
+- Dictamen del responsable, «M04-DISPONIBILIDAD-BACKEND — GRAS-R1-FINAL-RATIFICATION-AND-APPLY». Propose revisado conforme. El manifiesto de entrada SHA-256 `a50689e12863decada31faa56d6b50db614182b277c8a20cb54a1ff414dec67b` y sus seis entradas, incluida `.openspec.yaml`, coinciden. Las dos revisiones anteriores y los manifiestos `SHA256SUMS.txt` y `SHA256SUMS-GRAS-R1.txt` están preservados byte a byte.
+- Modelo C y separación de fases ratificados. Gras sintético HTTPS usa tramos indivisibles de 60 minutos a horas exactas, generados por recurso desde semana ISO común de la ficha con varios intervalos, cierre y cruce explícito. SQLite v4 aditiva y las tres operaciones privadas ratificadas. Los contratos demo RF09-C/D y R2/R3 mantienen su alcance. RF03 y RF04 siguen abiertos en lo que excede configuración privada.
+- Inventario normativo exacto: [RN-02](../../../Doc/03-diseño-software/01-reglas-de-negocio.md), [RF03/RF04/RF09](../../../Doc/01-analisis-de-sistema/03-requisitos-funcionales.md), [trazabilidad HU03/HU07](../../../Doc/01-analisis-de-sistema/02-historias-del-usuarios.md).
+- OBS02 aprobada y precisada. Primera configuración de hoy o futura solo bajo guarda. Corrección de programación futura en su misma vigencia con antecedente; modificación vigente con fecha futura. Reloj controlable, historial inmutable, revisión esperada, no-op sin efecto y control de competencia. Los tramos pasados pueden consultarse sin elegibilidad de reserva.
+- OBS03 aprobada y precisada. `disponibilidad:leer` y `disponibilidad:horarios:escribir` se aplican a permisos efectivos en backend con identidad, rol y titularidad. OBS04 aprobada y precisada. Semana de siete días, HH:00, una fecha por vista previa, 64 KiB, estados y errores cerrados. GET horario distingue última programación y revisión vigente. No se fija horizonte comercial.
+- Dictamen posterior del responsable «M04 — OBS01-AUTHORITY-RATIFICATION-AND-RESUME-APPLY». Se levantó el bloqueo al ratificar al operador técnico del despliegue, la CLI independiente de M01 y la evidencia técnica y operativa exigida. Se autorizan Apply, Tests y Verify para el piloto privado. La ratificación anterior y sus diez entradas se conservan byte a byte en la copia local previa a OBS01.
+- R2 agenda pública y R3 karaoke/tiempo real diferidos. Salón y recreo siguen con M06 y DF-02. PC-05, PC-11, RF13, RF16 parcial y ADR-012 preservados. [Huellas definitivas de la revisión documental](SHA256SUMS-GRAS-R1-FINAL.txt).
+
+
+## Apply, Tests y Verify · 2026-12-03
+
+- Expediente OBS01: 7 requisitos, 18 escenarios, 9/9 tareas. Se conserva la revisión final previa y sus manifiestos históricos.
+- Compilación con Node 24.22.3 y npm 11.19.1. Siete pruebas dirigidas aprobadas, cero fallidas u omitidas: cuatro M04 (dominio, migración/snapshot/rollback, autoridad y HTTPS real) y tres de compatibilidad M03. Sin regresión histórica completa, k6 ni cobertura.
+- HTTPS real en loopback con instancia temporal v4 y evidencia aislada del fixture: alta 201, 16 bloques, corrección 200 a 17 con claves conservadas, revocación por CLI, PUT 409 compromisos_no_acreditados y horario, historial y selector de horario intactos. Acreditación M04 vigente no otorga desactivación M03. Casos de rol, sesión, titularidad, retirada y concurrencia acreditados.
+- OpenAPI real comparado con las capturas integradas: deshabilitado 21 operaciones, SHA-256 2b63c7442cc76bb203e1a364c1f5175f273ab87fa900e34af0b2c92332a86379. Habilitado 22 operaciones, SHA-256 69a4311fa3d81fafcc3a92975834ac75924d26104a90ae291590f75eb29e97fb. Preservadas las operaciones, esquemas y seguridad anteriores. Swagger UI comprobado también en DOM de Chrome aislado.
+- Verify: estado de tarea técnico, OpenSpec strict y check-sdd. La evidencia local del piloto no sustituye la acreditación operativa de un despliegue real. No se usa como autorización de integración o cierre. Windows piloto: operador por SID, directorio de sistema protegido y ACL a cargo del despliegue. La integración, Sync, Archive y PC-05/PC-11 conservan su estado previo.
+- Huellas de esta revisión en [SHA256SUMS-GRAS-R1-OBS01.txt](SHA256SUMS-GRAS-R1-OBS01.txt).
+
+## Autorización de cierre formal local · 2026-12-03
+
+- El responsable aprobó el staging selectivo de 29 archivos de M04 Gras backend R1 (7 modificados y 22 nuevos), tree de entrada 83ccbf03aafa89c64447de6d602a89bbc737430b y SHA-256 del manifiesto de entrada c4664736743d1fd592b198f20e1dea4b12651821bad20e3539909bc5db6abea5.
+- El dictamen autoriza commit técnico, Sync exclusivo de gestion-operativa-disponibilidad, Archive, actualización focalizada del Plan Maestro y handoff definitivo. Integración y publicación quedan pendientes de autorización.
+- Solo se ajustan este registro y el manifiesto OBS01 vigente. Las huellas de las rutas versionables de la revisión de cierre se calculan sobre blobs Git y las de evidencias ignoradas sobre sus archivos locales. Se preserva el manifiesto OBS01 de entrada con SHA-256 b111f1a206cdc96c0238e3eed40b57d0fad13f708de5e18fa88be6b3f4ba42c2.

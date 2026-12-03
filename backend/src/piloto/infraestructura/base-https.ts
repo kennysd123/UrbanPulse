@@ -4,8 +4,10 @@ import { DatabaseSync } from "node:sqlite";
 import { MIGRACION_USUARIOS } from "../../usuarios/infraestructura/migracion-usuarios.js";
 import { MIGRACION_ESTABLECIMIENTOS } from "../../establecimientos/infraestructura/migracion-establecimientos.js";
 import { MIGRACION_RECURSOS } from "../../recursos/infraestructura/migracion-recursos.js";
+import { MIGRACION_DISPONIBILIDAD } from "../../disponibilidad/infraestructura/migracion-disponibilidad.js";
+import { identificarMigracionDisponibilidad } from "../../disponibilidad/infraestructura/identidad-base-disponibilidad.js";
 
-const APLICACION = 0x55504d31;
+export const APLICACION_HTTPS = 0x55504d31;
 
 export function enEscritura<T>(db: DatabaseSync, operacion: () => T): T {
   db.exec("BEGIN IMMEDIATE");
@@ -25,7 +27,7 @@ export function enEscritura<T>(db: DatabaseSync, operacion: () => T): T {
 
 // El parámetro permite reproducir la v1/v2 y probar fallos de migración con el mismo coordinador.
 export function abrirBaseHttps(ruta: string,
-  migraciones: readonly string[] = [MIGRACION_USUARIOS, MIGRACION_ESTABLECIMIENTOS, MIGRACION_RECURSOS]): DatabaseSync {
+  migraciones: readonly string[] = [MIGRACION_USUARIOS, MIGRACION_ESTABLECIMIENTOS, MIGRACION_RECURSOS, MIGRACION_DISPONIBILIDAD]): DatabaseSync {
   if (!isAbsolute(ruta)) throw new Error("El piloto requiere una ruta absoluta");
   let nueva = false;
   try {
@@ -37,7 +39,7 @@ export function abrirBaseHttps(ruta: string,
 
   const db = new DatabaseSync(ruta, { timeout: 1000, enableForeignKeyConstraints: true });
   try {
-    if (!nueva && db.prepare("PRAGMA application_id").get()?.application_id !== APLICACION) {
+    if (!nueva && db.prepare("PRAGMA application_id").get()?.application_id !== APLICACION_HTTPS) {
       throw new Error("Base ajena al piloto");
     }
     enEscritura(db, () => {
@@ -45,9 +47,10 @@ export function abrirBaseHttps(ruta: string,
       if (!Number.isInteger(version) || version < 0 || version > migraciones.length) {
         throw new Error("Versión de base incompatible");
       }
-      if (nueva) db.exec(`PRAGMA application_id = ${APLICACION}`);
+      if (nueva) db.exec(`PRAGMA application_id = ${APLICACION_HTTPS}`);
       for (let i = version; i < migraciones.length; i++) {
         db.exec(migraciones[i]);
+        if (migraciones[i] === MIGRACION_DISPONIBILIDAD) identificarMigracionDisponibilidad(db);
         db.exec(`PRAGMA user_version = ${i + 1}`);
       }
     });

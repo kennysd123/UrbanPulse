@@ -19,13 +19,13 @@ debe permitir realizar.
 |---|---|---|
 | **RF01** | El sistema debe permitir buscar establecimientos mediante criterios como categoría, ubicación y disponibilidad. | Descubrimiento |
 | **RF02** | El sistema debe permitir consultar la información de un establecimiento. | Establecimientos |
-| **RF03** | El sistema debe permitir consultar la disponibilidad de una cancha por fecha y horario. | Canchas |
-| **RF04** | El sistema debe permitir reservar directamente una cancha por recurso, fecha y bloque configurado, solo con pago total o adelanto configurado verificado y aplicado y disponibilidad válida al confirmar, impidiendo confirmaciones incompatibles concurrentes. | Canchas |
+| **RF03** | El sistema debe permitir consultar la disponibilidad de una cancha por fecha y horario. En `gras_sintetico` HTTPS, la agenda cliente muestra todos los bloques generados desde el horario operativo, incluidos los ocupados y bloqueados. Los estados de conflicto o indeterminación impiden seleccionar el bloque. La consulta no constituye reserva. La agenda pública queda fuera del alcance de configuración privada M04-R1. | Canchas |
+| **RF04** | El sistema debe permitir reservar directamente una cancha por recurso, fecha y bloque configurado. Para `gras_sintetico` HTTPS, cada bloque es indivisible, de 60 minutos, alineado a horas exactas en `America/Lima` y generado desde el horario operativo. La reserva directa está permitida solo con pago total o adelanto configurado verificado y aplicado y disponibilidad válida al confirmar, impidiendo confirmaciones incompatibles concurrentes. | Canchas |
 | **RF05** | El sistema debe permitir consultar la disponibilidad de una sala de karaoke por fecha y horario. | Karaoke |
 | **RF06** | El sistema debe permitir reservar directamente karaoke por sala, fecha e intervalo, solo con pago total o adelanto configurado verificado y aplicado y disponibilidad válida al confirmar, impidiendo confirmaciones incompatibles concurrentes. | Karaoke |
 | **RF07** | El sistema debe permitir solicitar la reserva de un salón o recreo indicando fecha, cantidad de personas y servicios requeridos. | Salones / Recreos |
 | **RF08** | El sistema debe permitir al propietario gestionar la información de su establecimiento y sus condiciones de pago, identificando al propietario receptor sin presumir una vinculación financiera validada. | Gestión de establecimientos |
-| **RF09** | El sistema debe permitir al propietario autorizado gestionar recursos, horarios y disponibilidad y configurar el adelanto por recurso de cancha o karaoke, sin alterar importes fijados de operaciones iniciadas; en eventos rigen las condiciones aceptadas. | Gestión de disponibilidad |
+| **RF09** | El sistema debe permitir al propietario autorizado gestionar recursos, horarios y disponibilidad y configurar el adelanto por recurso de cancha o karaoke, sin alterar importes fijados de operaciones iniciadas; en eventos rigen las condiciones aceptadas. Para `gras_sintetico` HTTPS, el propietario gestiona el horario semanal común del establecimiento, del cual se generan por recurso los bloques horarios. Las revisiones deben preservar los compromisos acreditados. | Gestión de disponibilidad |
 | **RF10** | El sistema debe permitir al propietario gestionar las solicitudes de reserva de salones y recreos. | Gestión de solicitudes |
 | **RF11** | El sistema debe permitir elegir, iniciar y registrar un pago electrónico real del total o del adelanto configurado, mostrando y fijando total, adelanto, importe elegido y propietario receptor antes de enviarlo; los reintentos de la misma operación deben ser idempotentes. | Pagos |
 | **RF12** | El sistema debe permitir confirmar una reserva solo con pago requerido verificado por backend y aplicado una vez y disponibilidad válida, aun bajo concurrencia; en eventos exige además condiciones aceptadas por el cliente dentro de UrbanPulse. El adelanto configurado es suficiente para la condición de pago. | Reservas |
@@ -48,11 +48,11 @@ La siguiente relación registra la cobertura identificada en [02-historias-del-u
 |---|---|
 | **HU01 — Buscar establecimientos** | RF01 |
 | **HU02 — Consultar información** | RF02 |
-| **HU03 — Consultar disponibilidad de cancha** | RF03; RF04 como asociación contextual con la reserva por bloques |
+| **HU03 — Consultar disponibilidad de cancha** | RF03, incluida la visualización de todos los bloques de gras sintético HTTPS; RF04 conserva su asociación contextual |
 | **HU04 — Consultar disponibilidad de karaoke** | RF05; RF06 como asociación contextual con la reserva de sala + tiempo |
 | **HU05 — Solicitar reserva de salón o recreo** | RF07 |
 | **HU06 — Administrar establecimiento** | RF08 |
-| **HU07 — Administrar recursos y disponibilidad** | RF09 |
+| **HU07 — Administrar recursos y disponibilidad** | RF09, incluida la configuración semanal de gras sintético HTTPS |
 | **HU08 — Gestionar solicitudes** | RF10, RF12 |
 | **HU09 — Pagar total o adelanto** | RF11, RF18, RF19 |
 | **HU10 — Consultar reservas** | RF14 (consulta del resumen ampliada por DP-10) |

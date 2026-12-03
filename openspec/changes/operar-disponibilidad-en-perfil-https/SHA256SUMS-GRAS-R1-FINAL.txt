@@ -1,0 +1,10 @@
+c52bfa31539e92018f33587cc2945196ba2b1cd8be306e9a016a269a75d3a7c5  .openspec.yaml
+78105ed6c44445984087e2c581c658248b6ff3a63cb0e97847a26c5185fd5dcc  proposal.md
+379ea1cb9e2917eac9b7980d3e991aac3f8f75f3f1cd2b4e1afd1abac95220f2  design.md
+61510df4f2181db200f3798d15f5b3a8dad40f1a852f04559e190101adf8427c  specs/gestion-operativa-disponibilidad/spec.md
+52d1ffa4b6700ab1e158c09f83b2840c7407301ab37a5eabacd8e1f76406e347  tasks.md
+56972481d4df13f4300ca4922de5689f5068443739d95ba670cf9c3c6d4b7021  approval.md
+4d8bea731aff752e00ee941f34637c60f32d6ff7ba5841a8a53bf927c5209cbe  ../../../Doc/03-diseño-software/01-reglas-de-negocio.md
+68778cc59a323f11471865fb5ca084d22cf94bfc385978647905e6f25381af99  ../../../Doc/01-analisis-de-sistema/03-requisitos-funcionales.md
+acf4b1d9cd3dbd5ff72a3339b04e1e39ca7fb5d2ad7b7b9246b8e478dade88fc  ../../../Doc/01-analisis-de-sistema/02-historias-del-usuarios.md
+8653ca0f5297cc59c043151966470efd39afab28cbb36fdd9932f433f27df8ec  ../../../.ai-context/handoff-m04-disponibilidad-frontend-preliminar.md

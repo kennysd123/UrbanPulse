@@ -67,7 +67,7 @@ La columna de respaldo funcional registra origen o contexto según se indica; el
 | ID | Regla | Nivel | Respaldo funcional / decisión |
 |---|---|---|---|
 | RN-01 | Cada reserva identifica el recurso y la fecha y, en cancha/karaoke, el bloque o intervalo correspondiente a su modalidad. | Aprobada | HU03–HU05/HU07; RF03–RF07/RF09; RC06; DF-01/DF-04. |
-| RN-02 | La cancha se reserva por bloque definido por el establecimiento, sin exigir duración uniforme. | Aprobada | HU03/HU07; RF03/RF04/RF09. HU03 → RF04 es contextual. |
+| RN-02 | Cada bloque de reserva de `gras_sintetico` en el perfil HTTPS es indivisible, dura 60 minutos, comienza y termina a hora exacta en `America/Lima` y se genera desde el horario operativo aplicable. La agenda cliente muestra todos los bloques generados con su estado acreditado. Los perfiles históricos demo conservan los bloques definidos por el establecimiento con duración variable. | Aprobada | HU03/HU07; RF03/RF04/RF09. HU03 → RF04 es contextual. |
 | RN-03 | El karaoke se reserva por sala, fecha e intervalo de tiempo. | Aprobada | HU04/HU07; RF05/RF06/RF09. HU04 → RF06 es contextual. |
 | RN-04 | Cancha y karaoke confirman directamente con pago total o adelanto configurado verificado y aplicado y disponibilidad válida al confirmar. Sin solicitud ni cotización obligatoria; propietario configura adelanto por recurso y cliente conoce total, opción e importe antes de iniciar. | Aprobada; formulación anterior sustituida | DF-04; DP-02/DP-03/DP-12; HU07/HU09; RF04/RF06/RF09/RF11/RF12. |
 | RN-05 | El salón utiliza solicitud con fecha, cantidad de personas y servicios, revisión y coordinación; no se confirma como reserva directa. | Aprobada | HU05/HU08/HU09; RF07/RF10–RF12; DF-02/DF-03. |

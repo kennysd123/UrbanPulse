@@ -1,0 +1,117 @@
+import { autorizarPropietario } from "../../establecimientos/aplicacion/autorizacion-propietario.js";
+import type { PuertoIdentidad } from "../../usuarios/aplicacion/puerto-identidad.js";
+import { fechaValida, generarBloques, hoyLima, interpretarHorario, PATRON_ID_M04,
+  solapaVigencia, vigente, desplazar, type Horario } from "../dominio/horarios-https.js";
+import { REFERENCIA_FUNCIONAL } from "../dominio/referencia-temporal.js";
+
+export const permisosM04 = ["disponibilidad:leer", "disponibilidad:horarios:escribir"] as const;
+export type PermisoM04 = typeof permisosM04[number];
+
+export const conflictosM04 = ["establecimiento_retirado", "modalidad_incompatible", "revision_desactualizada",
+  "configuracion_ya_registrada", "vigencia_invalida", "solapamiento_entre_vigencias", "compromisos_no_acreditados"] as const;
+export type ConflictoM04 = typeof conflictosM04[number];
+export class ErrorM04 extends Error {
+  constructor(readonly estado: 400 | 401 | 403 | 404 | 409 | 413 | 415 | 503, readonly codigo?: ConflictoM04) {
+    super("Configuración temporal denegada");
+  }
+}
+
+export interface AutoridadEstablecimientoM04 {
+  propia(id: string, titular: string): { categoria: string; estadoPublicacion: string } | undefined;
+}
+export interface AutoridadRecursoM04 {
+  buscar(establecimientoId: string, recursoId: string): { modalidad: string } | undefined;
+}
+export interface AlmacenHorariosM04 {
+  leer<T>(efecto: () => T): T;
+  escribir<T>(efecto: () => T): T;
+  historia(establecimientoId: string): readonly Horario[];
+  procedenciaRecurso(establecimientoId: string, recursoId: string): boolean;
+  guardar(establecimientoId: string, horario: Horario, anterior: string | null, actor: string, ahora: number): void;
+}
+
+function proyeccionHorario(establecimientoId: string, historia: readonly Horario[], hoy: string) {
+  const ultima = historia.at(-1);
+  const actual = vigente(historia, hoy);
+  return {
+    establecimientoId, referenciaTemporal: REFERENCIA_FUNCIONAL, estadoHorario: ultima ? "registrado" : "ausente",
+    dias: ultima?.dias ?? [], estadoVigenciaUltima: !ultima ? "sin_programacion" : ultima === actual ? "vigente" : "pendiente",
+    revisionVigente: actual?.id ?? null, ...(ultima ? { revisionHorario: ultima.id, vigenteDesde: ultima.desde } : {}),
+  };
+}
+
+export class GestionHorarioM04 {
+  constructor(private readonly identidad: PuertoIdentidad, private readonly establecimientos: AutoridadEstablecimientoM04,
+    private readonly recursos: AutoridadRecursoM04, private readonly almacen: AlmacenHorariosM04,
+    private readonly autoridad: (id: string, ahora: number) => boolean, private readonly nuevoId: () => string,
+    private readonly permiso: (actor: string, permiso: PermisoM04) => boolean = (_actor, p) => permisosM04.includes(p),
+    private readonly reloj = Date.now) {}
+
+  prevalidar(token: string | undefined, permiso: PermisoM04, id: string, recursoId?: string, origenValido = true): string {
+    const acceso = autorizarPropietario(this.identidad, token, actor => this.permiso(actor, permiso));
+    if (acceso.estado !== "permitida") {
+      throw new ErrorM04(acceso.estado === "sin-credencial" ? 401 : acceso.estado === "prohibida" ? 403 : 503);
+    }
+    if (!origenValido) throw new ErrorM04(403);
+    if (!PATRON_ID_M04.test(id) || (recursoId !== undefined && !PATRON_ID_M04.test(recursoId))) throw new ErrorM04(400);
+    const ficha = this.establecimientos.propia(id, acceso.usuarioId);
+    if (!ficha) throw new ErrorM04(404);
+    const recurso = recursoId === undefined ? undefined : this.recursos.buscar(id, recursoId);
+    if (recursoId !== undefined && !recurso) throw new ErrorM04(404);
+    if (permiso === "disponibilidad:horarios:escribir" && ficha.estadoPublicacion === "retirado") {
+      throw new ErrorM04(409, "establecimiento_retirado");
+    }
+    if (ficha.categoria !== "cancha" || (recurso && recurso.modalidad !== "gras_sintetico")) {
+      throw new ErrorM04(409, "modalidad_incompatible");
+    }
+    return acceso.usuarioId;
+  }
+
+  horario(token: string | undefined, id: string) {
+    return this.almacen.leer(() => {
+      this.prevalidar(token, "disponibilidad:leer", id);
+      return proyeccionHorario(id, this.almacen.historia(id), hoyLima(this.reloj()));
+    });
+  }
+
+  bloques(token: string | undefined, id: string, recursoId: string, fecha: string) {
+    return this.almacen.leer(() => {
+      this.prevalidar(token, "disponibilidad:leer", id, recursoId);
+      if (!fechaValida(fecha)) throw new ErrorM04(400);
+      return { establecimientoId: id, recursoId, fecha, referenciaTemporal: REFERENCIA_FUNCIONAL,
+        ...(this.almacen.procedenciaRecurso(id, recursoId)
+          ? generarBloques(this.almacen.historia(id), fecha, recursoId)
+          : { estadoConfiguracion: "indeterminada", motivo: "procedencia_no_acreditada", bloques: [], revisionesHorario: [] }) };
+    });
+  }
+
+  editar(token: string | undefined, id: string, cuerpo: unknown) {
+    const resultado = this.almacen.escribir(() => {
+      const actor = this.prevalidar(token, "disponibilidad:horarios:escribir", id);
+      const entrada = interpretarHorario(cuerpo);
+      if (!entrada) throw new ErrorM04(400);
+      const historia = this.almacen.historia(id);
+      const ultima = historia.at(-1);
+      if (entrada.revisionEsperada === null && ultima) throw new ErrorM04(409, "configuracion_ya_registrada");
+      if (entrada.revisionEsperada !== (ultima?.id ?? null)) throw new ErrorM04(409, "revision_desactualizada");
+      const ahora = this.reloj();
+      const hoy = hoyLima(ahora);
+      if (ultima?.desde === entrada.vigenteDesde && JSON.stringify(ultima.dias) === JSON.stringify(entrada.dias)) {
+        return { estado: 200, dato: { ...proyeccionHorario(id, historia, hoy), cambioAplicado: false } };
+      }
+      if (entrada.vigenteDesde < hoy || (ultima && (entrada.vigenteDesde <= hoy || entrada.vigenteDesde < ultima.desde))) {
+        throw new ErrorM04(409, "vigencia_invalida");
+      }
+      const proxima = { id: this.nuevoId(), desde: entrada.vigenteDesde, dias: entrada.dias };
+      const vispera = desplazar(proxima.desde, -1);
+      if (solapaVigencia(vispera ? vigente(historia, vispera) : undefined, proxima)) {
+        throw new ErrorM04(409, "solapamiento_entre_vigencias");
+      }
+      if (!this.autoridad(id, ahora)) return null;
+      this.almacen.guardar(id, proxima, ultima?.id ?? null, actor, ahora);
+      return { estado: ultima ? 200 : 201, dato: { ...proyeccionHorario(id, [...historia, proxima], hoy), cambioAplicado: true } };
+    });
+    if (!resultado) throw new ErrorM04(409, "compromisos_no_acreditados");
+    return resultado;
+  }
+}

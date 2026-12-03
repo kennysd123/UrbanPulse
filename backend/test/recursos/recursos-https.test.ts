@@ -20,6 +20,7 @@ import { MIGRACION_ESTABLECIMIENTOS } from "../../src/establecimientos/infraestr
 import { GestionEstablecimientos } from "../../src/establecimientos/aplicacion/gestion-https.js";
 import { RepositorioEstablecimientosHttps } from "../../src/establecimientos/infraestructura/repositorio-establecimientos-https.js";
 import { ErrorRecursosHttps, GestionRecursosHttps, type PermisoRecurso } from "../../src/recursos/aplicacion/gestion-https.js";
+import { MIGRACION_RECURSOS } from "../../src/recursos/infraestructura/migracion-recursos.js";
 import { RepositorioRecursosHttps } from "../../src/recursos/infraestructura/repositorio-recursos-https.js";
 
 function temporal(t: TestContext) {
@@ -74,7 +75,8 @@ test("SQLite v3: nueva, actualización v2, FK, copia/restauración, rollback y r
     .propia(ficha.establecimientoId, sesion.principal.usuarioId).nombrePublico, "Cancha v2");
   db.close();
 
-  db = abrirBaseHttps(ruta);
+  const v3 = [MIGRACION_USUARIOS, MIGRACION_ESTABLECIMIENTOS, MIGRACION_RECURSOS];
+  db = abrirBaseHttps(ruta, v3);
   assert.equal(db.prepare("PRAGMA user_version").get()?.user_version, 3);
   assert.equal(db.prepare("PRAGMA foreign_keys").get()?.foreign_keys, 1);
   assert.deepEqual(crearUsuarios(db).resolverPrincipal(sesion.token), { estado: "autenticado", principal: sesion.principal });
@@ -91,7 +93,7 @@ test("SQLite v3: nueva, actualización v2, FK, copia/restauración, rollback y r
   assert.equal(crearUsuarios(db).resolverPrincipal(sesion.token).estado, "autenticado");
   db.close();
 
-  const nueva = abrirBaseHttps(join(dir, "nueva-v3.sqlite"));
+  const nueva = abrirBaseHttps(join(dir, "nueva-v3.sqlite"), v3);
   assert.equal(nueva.prepare("PRAGMA user_version").get()?.user_version, 3);
   assert.equal(nueva.prepare("SELECT count(*) AS n FROM recursos").get()?.n, 0);
   nueva.close();
@@ -468,10 +470,9 @@ test("HTTPS real M03: 6 operaciones, 4 categorías, paginación, retirada, concu
     }
     assert.equal((await enviar("GET", `${baseSalon}/${recursosPorCat.salon}`, a)).status, 200);
 
-    // OBS04: M03 no captura rutas futuras de horarios, bloques, revisiones, disponibilidad o reservas
+    // OBS04: M03 no captura las rutas todavía fuera del perfil HTTPS
     for (const rutaFutura of [
       `${baseCancha}/${recursosPorCat.cancha}/horarios`,
-      `${baseCancha}/${recursosPorCat.cancha}/bloques`,
       `${baseCancha}/${recursosPorCat.cancha}/revisiones`,
       `${estPub}/${estIds.cancha}/disponibilidad`,
       "/api/v1/reservas",
@@ -486,9 +487,9 @@ test("HTTPS real M03: 6 operaciones, 4 categorías, paginación, retirada, concu
     const api = JSON.parse(docResp.data);
     assert.equal((await enviar("GET", "/docs")).status, 200);
     assert.equal(Object.hasOwn(api.paths, "/api/v1/usuarios/registro"), false);
-    const pathsM02 = Object.keys(api.paths).filter(p => p.includes("establecimientos") && !p.includes("/recursos"));
+    const pathsM02 = Object.keys(api.paths).filter(p => p.includes("establecimientos") && !p.includes("/recursos") && !p.endsWith("/horarios-atencion"));
     assert.equal(pathsM02.flatMap(p => Object.keys(api.paths[p])).length, 9);
-    const pathsM03 = Object.keys(api.paths).filter(p => p.includes("/recursos"));
+    const pathsM03 = Object.keys(api.paths).filter(p => p.includes("/recursos") && !p.endsWith("/bloques"));
     assert.equal(pathsM03.flatMap(p => Object.keys(api.paths[p])).length, 6);
     assert.ok(api.paths[`${estProp}/{establecimientoId}/recursos`].post.responses["201"].headers.Location);
     assert.ok(api.paths[`${estProp}/{establecimientoId}/recursos/{recursoId}/desactivar`].post.responses["409"].content["application/json"].examples.compromisos_no_acreditados);

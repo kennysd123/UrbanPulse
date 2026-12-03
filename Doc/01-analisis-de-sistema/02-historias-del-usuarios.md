@@ -79,7 +79,7 @@ La modalidad contempla bloques de tiempo como:
 | Bloque 3 | 10:00 – 11:00 |
 | Bloque 4 | 11:00 – 12:00 |
 
-Los horarios no necesariamente tendrán una duración uniforme. El establecimiento podrá definir sus intervalos disponibles.
+En `gras_sintetico` HTTPS, la agenda muestra todos los bloques de 60 minutos generados desde el horario operativo, con horas exactas en `America/Lima` y estado acreditado. La consulta no constituye reserva. El perfil histórico demo conserva bloques de duración variable. Trazabilidad: RF03 y RN-02. La relación con RF04 sigue siendo contextual.
 
 ---
 
@@ -354,7 +354,7 @@ Las decisiones DF-01–DF-06 se encuentran en las [aclaraciones de alcance de la
 
 | Historia | RF | DF / DP | Alcance |
 |---|---|---|---|
-| HU07 | RF09 | DF-04; DP-02/DP-03 | Configurar adelanto por recurso; conservar importes de operaciones iniciadas. |
+| HU07 | RF09 | DF-04; DP-02/DP-03; RN-02 | Configurar adelanto por recurso y conservar importes iniciados. En gras sintético HTTPS, gestionar el horario semanal por establecimiento y proteger compromisos frente a cambios de la generación por recurso. |
 | HU09 | RF11/RF18/RF19; RF04/RF06/RF12 para confirmación | DF-03/DF-04/DF-06; DP-01/DP-02/DP-03/DP-12 | Pago total o adelanto en las cuatro modalidades; verificación y aplicación única, disponibilidad y demás condiciones conjuntas; fondos del propietario receptor. |
 | HU10 y HU14 | RF14 ampliado | DF-05/DF-06; DP-10 | Consulta autorizada del total, pago aplicado, pendiente y estado de registro. |
 | HU14 | RF20 | DF-05/DF-06; DP-04–DP-11 | Saldo completo, registro único activo, método, importe, fecha y referencia cuando corresponda; corrección con historial. |
