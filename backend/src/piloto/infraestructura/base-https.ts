@@ -3,6 +3,7 @@ import { isAbsolute } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { MIGRACION_USUARIOS } from "../../usuarios/infraestructura/migracion-usuarios.js";
 import { MIGRACION_ESTABLECIMIENTOS } from "../../establecimientos/infraestructura/migracion-establecimientos.js";
+import { MIGRACION_RECURSOS } from "../../recursos/infraestructura/migracion-recursos.js";
 
 const APLICACION = 0x55504d31;
 
@@ -22,9 +23,9 @@ export function enEscritura<T>(db: DatabaseSync, operacion: () => T): T {
   }
 }
 
-// El parámetro permite reproducir la v1 y probar fallos de migración con el mismo coordinador.
+// El parámetro permite reproducir la v1/v2 y probar fallos de migración con el mismo coordinador.
 export function abrirBaseHttps(ruta: string,
-  migraciones: readonly string[] = [MIGRACION_USUARIOS, MIGRACION_ESTABLECIMIENTOS]): DatabaseSync {
+  migraciones: readonly string[] = [MIGRACION_USUARIOS, MIGRACION_ESTABLECIMIENTOS, MIGRACION_RECURSOS]): DatabaseSync {
   if (!isAbsolute(ruta)) throw new Error("El piloto requiere una ruta absoluta");
   let nueva = false;
   try {

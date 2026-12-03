@@ -15,6 +15,10 @@ import { GestionEstablecimientos } from "./establecimientos/aplicacion/gestion-h
 import { RepositorioEstablecimientosHttps } from "./establecimientos/infraestructura/repositorio-establecimientos-https.js";
 import { crearHttpEstablecimientos } from "./establecimientos/presentacion/http-establecimientos-https.js";
 import { openapiEstablecimientosHttps } from "./establecimientos/presentacion/openapi-establecimientos-https.js";
+import { GestionRecursosHttps } from "./recursos/aplicacion/gestion-https.js";
+import { RepositorioRecursosHttps } from "./recursos/infraestructura/repositorio-recursos-https.js";
+import { crearHttpRecursos } from "./recursos/presentacion/http-recursos-https.js";
+import { openapiRecursosHttps } from "./recursos/presentacion/openapi-recursos-https.js";
 
 function requerido(nombre: string): string {
   const valor = process.env[nombre];
@@ -75,7 +79,9 @@ async function iniciar(): Promise<void> {
 
   try {
     const registro = habilitado("URBANPULSE_USUARIOS_REGISTRO");
-    const documentacion = habilitado("URBANPULSE_USUARIOS_DOCS") ? crearSwaggerUsuarios(registro, openapiEstablecimientosHttps()) : undefined;
+    const documentacion = habilitado("URBANPULSE_USUARIOS_DOCS")
+      ? crearSwaggerUsuarios(registro, openapiEstablecimientosHttps(), openapiRecursosHttps())
+      : undefined;
     const origen = requerido("URBANPULSE_USUARIOS_ORIGEN");
     const puerto = entero("URBANPULSE_USUARIOS_PUERTO", 3443, 65_535);
     const limitador = new LimitadorAcceso({
@@ -85,15 +91,20 @@ async function iniciar(): Promise<void> {
       global: entero("URBANPULSE_USUARIOS_LIMITE_GLOBAL", 120, 10_000),
       simultaneas: entero("URBANPULSE_USUARIOS_DERIVACIONES", 2, 4),
     }, () => performance.now());
+    const repoEstablecimientos = new RepositorioEstablecimientosHttps(db);
     const atenderUsuarios = crearHttpUsuarios(acceso, limitador, origen, registro, documentacion);
+    const atenderRecursos = crearHttpRecursos(
+      new GestionRecursosHttps(acceso, repoEstablecimientos, new RepositorioRecursosHttps(db), randomUUID), origen);
     const atenderEstablecimientos = crearHttpEstablecimientos(
-      new GestionEstablecimientos(acceso, new RepositorioEstablecimientosHttps(db), randomUUID), origen);
+      new GestionEstablecimientos(acceso, repoEstablecimientos, randomUUID), origen);
     const servidor = createServer({
       key: readFileSync(requerido("URBANPULSE_USUARIOS_TLS_CLAVE")),
       cert: readFileSync(requerido("URBANPULSE_USUARIOS_TLS_CERT")),
       minVersion: "TLSv1.2", headersTimeout: 10_000, requestTimeout: 15_000, connectionsCheckingInterval: 1000,
     }, async (req, res) => {
-      if (!await atenderEstablecimientos(req, res)) await atenderUsuarios(req, res);
+      if (!await atenderRecursos(req, res) && !await atenderEstablecimientos(req, res)) {
+        await atenderUsuarios(req, res);
+      }
     });
     servidor.on("error", () => {
       console.error("No se pudo iniciar el perfil de Usuarios.");

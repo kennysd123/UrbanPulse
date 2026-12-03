@@ -1,0 +1,9 @@
+# Registro de revisión — M03 Recursos backend R1
+
+- Change `operar-recursos-en-perfil-https`. Base `96e6b0d67ecac7a89e05cf1db444852a93047429` de `integration/sprint03-m01-m02-r1`. Rama `codex/sprint03-modulo-recursos`.
+- Alcance autorizado. Propose formal. Los antecedentes RF09-A/B conservan su aprobación en la demo. Se propone una capability independiente de inventario privado HTTPS.
+- Ratificación D-M03-01. Confirmar operaciones y contrato candidato, incluida la lista explícita de permisos para propietario, alcance de la proyección M02 de autoridad y códigos de conflicto. El rol administrativo no confiere permisos de titular.
+- Ratificación D-M03-02. Mantener 409 para desactivación de activos y aceptar que retirada conserva filas y actividad con solo consulta, exclusión pública y pérdida de aptitud para operaciones posteriores. La publicación de recursos en ficha se difiere. Cualquier extensión pública o excepción basada en aislamiento exige evidencia y revisión separada.
+- Ratificación D-M03-03. Confirmar v3 aditiva del piloto, coordinador único y respaldo/restauración para retorno a v2. La propuesta no determina motor de producción.
+- Estado. **CONFORME PARA COMMIT TÉCNICO, SYNC Y ARCHIVE.** Candidato staged aceptado (19 archivos, tree `8d1e1fd7c5975b49af15eea62c21e2d2fb2308d4`, manifiesto SHA-256 `cf9909c08cd5ebb21627c3a3529d1695a6eaf16d1018221bd83efb3d8a6ee63d`). OBS01–OBS09 atendidas con Node `v24.22.3` y npm `11.19.1` (`tsc --noEmit` limpio, 10/10 pruebas dirigidas PASS); suite previa `npm test` 1770 pruebas (1766 pass, 0 fail, 4 skipped heredadas); matriz 22/22 escenarios PASS; OpenAPI (`80d7aeb9...` / `479df29f...`) y Swagger UI verificados. Commit técnico, Sync y Archive autorizados en FORMAL-CLOSURE-R1. PC-05 y PC-11 abiertos, RF13 y DF-02 pendientes, RF16 parcial y ADR-012 propuesta.
+- [Huellas SHA-256 de la revisión propuesta](SHA256SUMS.txt). La validación estructural se registra en el handoff de sesión.

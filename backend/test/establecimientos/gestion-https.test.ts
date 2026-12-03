@@ -12,6 +12,7 @@ import { test, type TestContext } from "node:test";
 import { setTimeout as esperar } from "node:timers/promises";
 import { AccesoUsuarios } from "../../src/usuarios/aplicacion/acceso-usuarios.js";
 import { MIGRACION_USUARIOS } from "../../src/usuarios/infraestructura/migracion-usuarios.js";
+import { MIGRACION_ESTABLECIMIENTOS } from "../../src/establecimientos/infraestructura/migracion-establecimientos.js";
 import { RepositorioAccesoSql } from "../../src/usuarios/infraestructura/repositorio-acceso-sql.js";
 import { SecretosUsuarios } from "../../src/usuarios/infraestructura/secretos-acceso.js";
 import { abrirBaseHttps } from "../../src/piloto/infraestructura/base-https.js";
@@ -57,7 +58,7 @@ test("SQLite v2: nueva, actualización v1, copia consistente, rollback y rechazo
   assert.equal(db.prepare("PRAGMA user_version").get()?.user_version, 1);
   db.close();
 
-  db = abrirBaseHttps(v1);
+  db = abrirBaseHttps(v1, [MIGRACION_USUARIOS, MIGRACION_ESTABLECIMIENTOS]);
   assert.equal(db.prepare("PRAGMA user_version").get()?.user_version, 2);
   assert.equal(db.prepare("PRAGMA foreign_keys").get()?.foreign_keys, 1);
   assert.deepEqual(usuarios(db).resolverPrincipal(sesion.token), { estado: "autenticado", principal: sesion.principal });
@@ -69,7 +70,7 @@ test("SQLite v2: nueva, actualización v1, copia consistente, rollback y rechazo
   assert.equal(usuarios(db).resolverPrincipal(sesion.token).estado, "autenticado");
   db.close();
 
-  const nueva = abrirBaseHttps(join(dir, "nueva.sqlite"));
+  const nueva = abrirBaseHttps(join(dir, "nueva.sqlite"), [MIGRACION_USUARIOS, MIGRACION_ESTABLECIMIENTOS]);
   assert.equal(nueva.prepare("PRAGMA user_version").get()?.user_version, 2);
   nueva.close();
   const ajena = join(dir, "demo.sqlite");
@@ -272,7 +273,7 @@ test("HTTPS real: alta, edición, revisión, publicación, contacto revocado, re
     const api=JSON.parse(documento.data);
     assert.equal(documento.status,200);
     assert.equal((await enviar("GET","/docs")).status,200);
-    const pathsM02=Object.keys(api.paths).filter(p=>p.includes("establecimientos"));
+    const pathsM02=Object.keys(api.paths).filter(p=>p.includes("establecimientos") && !p.includes("/recursos"));
     assert.equal(pathsM02.flatMap(p=>Object.keys(api.paths[p])).length,9);
     assert.ok(api.paths[propia].post.responses[201].headers.Location);
     assert.equal(api.paths[publica+"/{establecimientoId}"].get.responses[404].content["application/json"].example.error,

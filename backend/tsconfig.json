@@ -108,6 +108,12 @@
     "src/app-usuarios.ts",
     "test/usuarios/infraestructura/acceso-sql.test.ts",
     "test/usuarios/presentacion/usuarios-https.test.ts",
-    "test/establecimientos/gestion-https.test.ts"
+    "test/establecimientos/gestion-https.test.ts",
+    "src/recursos/infraestructura/migracion-recursos.ts",
+    "src/recursos/infraestructura/repositorio-recursos-https.ts",
+    "src/recursos/aplicacion/gestion-https.ts",
+    "src/recursos/presentacion/http-recursos-https.ts",
+    "src/recursos/presentacion/openapi-recursos-https.ts",
+    "test/recursos/recursos-https.test.ts"
   ]
 }
