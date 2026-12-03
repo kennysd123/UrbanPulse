@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { loginRoute, registerRoute } from "../api/usuarios.api";
 import { AuthIcon } from "../components/AuthIcons";
 import { AuthLayout } from "../components/AuthLayout";
@@ -11,7 +12,13 @@ const roleLabels: Record<UserRole, string> = {
   administrador: "Administrador",
 };
 
-export function AccountPage({ onNavigate }: { onNavigate: (to: string) => void }) {
+export function AccountPage({
+  onNavigate,
+  renderRoleActions,
+}: {
+  onNavigate: (to: string) => void;
+  renderRoleActions?: (roles: UserRole[]) => ReactNode;
+}) {
   const {
     status,
     principal,
@@ -107,6 +114,12 @@ export function AccountPage({ onNavigate }: { onNavigate: (to: string) => void }
           </dd>
         </div>
       </dl>
+
+      {renderRoleActions && (
+        <div className="auth-role-actions" style={{ display: "grid", gap: 10, marginBottom: 16 }}>
+          {renderRoleActions(principal.roles)}
+        </div>
+      )}
 
       <div className="auth-form">
         <button

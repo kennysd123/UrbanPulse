@@ -1,0 +1,205 @@
+export type M02Categoria = "cancha" | "karaoke" | "salon" | "recreo";
+
+export type M02Distrito =
+  | "ayacucho"
+  | "san_juan_bautista"
+  | "carmen_alto"
+  | "jesus_nazareno"
+  | "quinua"
+  | "andres_avelino_caceres";
+
+export type M02EstadoPublicacion = "borrador" | "publicado" | "retirado";
+
+export interface M02Coordenadas {
+  latitud: number;
+  longitud: number;
+}
+
+export interface M02Ubicacion {
+  distrito: M02Distrito;
+  direccionCivil: string;
+  referencia?: string;
+  coordenadas?: M02Coordenadas;
+}
+
+export interface M02Contacto {
+  numero: string;
+  autorizarPublicacion: boolean;
+}
+
+export interface M02Tarifa {
+  concepto: string;
+  montoCentimos: number;
+  moneda: "PEN";
+  criterio: "por_hora" | "por_evento" | "por_persona";
+}
+
+export interface M02HorarioAtencion {
+  dias: string;
+  horaApertura: string;
+  horaCierre: string;
+}
+
+export interface M02RecursoPublico {
+  recursoId: string;
+  nombre: string;
+  modalidad: string;
+  capacidadReferencial?: number;
+  tarifaReferencial?: M02Tarifa;
+}
+
+export interface M02Navegacion {
+  limite: number;
+  desplazamiento: number;
+  hayMas: boolean;
+  siguienteDesplazamiento: number | null;
+  limiteNavegacionAlcanzado: boolean;
+}
+
+export interface M02Resumen {
+  establecimientoId: string;
+  nombrePublico: string;
+  categoria: M02Categoria;
+  descripcionPublica?: string;
+  ubicacion: M02Ubicacion;
+  servicios: string[];
+  tarifaDesde?: M02Tarifa;
+}
+
+export interface M02Catalogo {
+  estado: "consultada";
+  establecimientos: M02Resumen[];
+  navegacion: M02Navegacion;
+}
+
+export interface M02Ficha {
+  establecimientoId: string;
+  nombrePublico: string;
+  categoria: M02Categoria;
+  descripcionPublica?: string;
+  ubicacion: M02Ubicacion;
+  servicios: string[];
+  horariosAtencion: M02HorarioAtencion[];
+  tarifasReferenciales: M02Tarifa[];
+  condicionesPublicas: string[];
+  recursos: M02RecursoPublico[];
+  enlaceWhatsApp?: string;
+}
+
+export interface M02RespuestaFicha {
+  estado: "encontrada";
+  establecimiento: M02Ficha;
+}
+
+export interface M02Propia {
+  establecimientoId: string;
+  nombrePublico: string;
+  categoria: M02Categoria;
+  descripcionPublica?: string;
+  ubicacion: M02Ubicacion;
+  estadoPublicacion: M02EstadoPublicacion;
+  contactoWhatsApp?: M02Contacto;
+}
+
+export interface M02ColeccionPropia {
+  establecimientos: M02Propia[];
+  navegacion: M02Navegacion;
+}
+
+export interface M02Revision {
+  establecimientoId: string;
+  nombrePublico: string;
+  categoria: M02Categoria;
+  descripcionPublica?: string;
+  ubicacion: M02Ubicacion;
+  estadoPublicacion: M02EstadoPublicacion;
+  titularidadAcreditada: boolean;
+}
+
+export interface M02ColeccionRevision {
+  establecimientos: M02Revision[];
+  navegacion: M02Navegacion;
+}
+
+export interface M02Alta {
+  nombrePublico: string;
+  categoria: M02Categoria;
+  ubicacion: M02Ubicacion;
+  descripcionPublica?: string;
+  contactoWhatsApp?: M02Contacto;
+}
+
+export interface M02Edicion {
+  nombrePublico?: string;
+  descripcionPublica?: string | null;
+  ubicacion?: {
+    distrito?: M02Distrito;
+    direccionCivil?: string;
+    referencia?: string | null;
+    coordenadas?: M02Coordenadas | null;
+  };
+  contactoWhatsApp?: M02Contacto | null;
+}
+
+export interface M02Transicion {
+  estadoEsperado: M02EstadoPublicacion;
+  estadoPublicacion: M02EstadoPublicacion;
+  motivo?: string;
+}
+
+export interface M02ResultadoEstado {
+  establecimientoId: string;
+  estadoPublicacion: M02EstadoPublicacion;
+}
+
+export interface M02CatalogoQuery {
+  q?: string;
+  categoria?: M02Categoria;
+  distrito?: M02Distrito;
+  ubicacion?: string;
+  limite?: number;
+  desplazamiento?: number;
+}
+
+export interface M02PageQuery {
+  limite?: number;
+  desplazamiento?: number;
+}
+
+export const M02_CATEGORIAS: { value: M02Categoria; label: string; plural: string }[] = [
+  { value: "cancha", label: "Cancha", plural: "Canchas" },
+  { value: "karaoke", label: "Karaoke", plural: "Karaokes" },
+  { value: "salon", label: "Salón", plural: "Salones" },
+  { value: "recreo", label: "Recreo", plural: "Recreos" },
+];
+
+export const M02_DISTRITOS: { value: M02Distrito; label: string }[] = [
+  { value: "ayacucho", label: "Ayacucho" },
+  { value: "san_juan_bautista", label: "San Juan Bautista" },
+  { value: "carmen_alto", label: "Carmen Alto" },
+  { value: "jesus_nazareno", label: "Jesús Nazareno" },
+  { value: "quinua", label: "Quinua" },
+  { value: "andres_avelino_caceres", label: "Andrés Avelino Cáceres" },
+];
+
+export const M02_ESTADOS: { value: M02EstadoPublicacion; label: string }[] = [
+  { value: "borrador", label: "Borrador" },
+  { value: "publicado", label: "Publicado" },
+  { value: "retirado", label: "Retirado" },
+];
+
+export function formatM02Categoria(categoria: M02Categoria): string {
+  return M02_CATEGORIAS.find((c) => c.value === categoria)?.label ?? categoria;
+}
+
+export function formatM02Distrito(distrito: M02Distrito): string {
+  return M02_DISTRITOS.find((d) => d.value === distrito)?.label ?? distrito;
+}
+
+export function isValidWhatsAppLink(url?: string): url is string {
+  return typeof url === "string" && /^https:\/\/wa\.me\/[1-9][0-9]{7,14}$/.test(url);
+}
+
+export function isValidEstablishmentId(id: string): boolean {
+  return /^[a-zA-Z0-9_-]{1,64}$/.test(id);
+}
