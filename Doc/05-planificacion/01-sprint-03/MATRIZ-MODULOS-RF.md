@@ -6,7 +6,7 @@ Base `c14680e2916d9a5b9f4e3575297650dd2e950d5c`. Responsable indica quién lider
 |---|---|---|---|---|
 | RF01 | HU01 | M02 | M03, M04 | Catálogo del piloto HTTPS por búsqueda, categoría y ubicación. Falta filtro por disponibilidad respaldada por M04. |
 | RF02 | HU02 | M02 | M03, M07 | Ficha pública HTTPS de establecimientos publicados. Recursos y oferta operativos se integran con M03 y M07. |
-| RF03 | HU03 | M04 | M02, M03 | Vista previa privada de bloques de gras sintético en backend R1 integrado localmente. Agenda pública con evidencia operativa pendiente en R2. RF03 sigue abierto. |
+| RF03 | HU03 | M04 | M02, M03 | Vista previa privada de gras en backend R1 integrado. Backend R2 de agenda pública conservadora cerrado localmente, pendiente de integración. UI-C04 y evidencia de disponibilidad efectiva pendientes. RF03 sigue abierto. |
 | RF04 | HU03 (contextual) | M05 | M01, M03, M04, M08 | Pendiente reserva directa por bloque con pago aplicado y PC-05/N04. |
 | RF05 | HU04 | M04 | M02, M03 | Pendiente consulta real por sala, fecha e intervalo. |
 | RF06 | HU04 (contextual) | M05 | M01, M03, M04, M08 | Pendiente reserva directa de karaoke con pago y N04. |
