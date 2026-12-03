@@ -5,7 +5,7 @@ import { consultarCatalogoEstablecimientos,
   from "./consultar-catalogo-establecimientos.js";
 import { datosValidados, objetoConCampos, texto } from "./registrar-establecimiento-demo.js";
 import { cambiosValidados } from "./editar-borrador-propietario-demo.js";
-import type { EstablecimientoDetalleDto } from "../dominio/establecimiento.js";
+import type { EstablecimientoDetalleDto, RecursoInformativoDto } from "../dominio/establecimiento.js";
 import { ESTADOS_PUBLICACION, type ContactoWhatsApp, type EstadoPublicacion,
   type FichaPropia, type FichaRevision } from "../dominio/gestion-https.js";
 
@@ -38,9 +38,15 @@ function validarContacto(valor: unknown): ContactoWhatsApp {
   return { numero, autorizarPublicacion: valor.autorizarPublicacion };
 }
 
+export interface InventarioPublicoCancha {
+  leer<T>(consulta: () => T): T;
+  listarGrasActivos(establecimientoId: string): readonly RecursoInformativoDto[];
+}
+
 export class GestionEstablecimientos {
   constructor(private readonly identidad: PuertoIdentidad, private readonly datos: AlmacenEstablecimientos,
-    private readonly idNuevo: () => string, private readonly ahora: () => number = Date.now) {}
+    private readonly idNuevo: () => string, private readonly ahora: () => number = Date.now,
+    private readonly inventarioPublico?: InventarioPublicoCancha) {}
 
   autorizar(token: string | undefined, permiso: Permiso): string {
     if (permiso === "alta" || permiso === "lectura-propia" || permiso === "edicion") {
@@ -71,9 +77,14 @@ export class GestionEstablecimientos {
   }
 
   detallePublicado(id: string) {
-    const ficha = this.datos.publicacion(id);
-    if (!ficha) throw new ErrorGestion(404);
-    return { estado: "encontrada", establecimiento: ficha };
+    const consultar = () => {
+      const ficha = this.datos.publicacion(id);
+      if (!ficha) throw new ErrorGestion(404);
+      const recursos = ficha.categoria === "cancha" && this.inventarioPublico
+        ? this.inventarioPublico.listarGrasActivos(id) : ficha.recursos;
+      return { estado: "encontrada", establecimiento: { ...ficha, recursos } };
+    };
+    return this.inventarioPublico ? this.inventarioPublico.leer(consultar) : consultar();
   }
 
   async catalogo(entrada: EntradaConsultaCatalogoEstablecimientos) {

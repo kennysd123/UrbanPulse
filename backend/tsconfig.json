@@ -109,6 +109,7 @@
     "src/app-acreditaciones-m04.ts",
     "test/disponibilidad/m04-https.test.ts",
     "test/disponibilidad/m04-piloto.test.ts",
+    "test/disponibilidad/m04-agenda-publica-https.test.ts",
     "test/usuarios/infraestructura/acceso-sql.test.ts",
     "test/usuarios/presentacion/usuarios-https.test.ts",
     "test/establecimientos/gestion-https.test.ts",

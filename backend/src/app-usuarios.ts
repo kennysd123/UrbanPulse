@@ -20,6 +20,10 @@ import { RepositorioRecursosHttps } from "./recursos/infraestructura/repositorio
 import { crearHttpRecursos } from "./recursos/presentacion/http-recursos-https.js";
 import { openapiRecursosHttps } from "./recursos/presentacion/openapi-recursos-https.js";
 
+import { ConsultarAgendaGrasHttps } from "./disponibilidad/aplicacion/consultar-agenda-gras-https.js";
+import { crearHttpAgendaGras } from "./disponibilidad/presentacion/http-agenda-gras-https.js";
+import { openapiAgendaGrasHttps } from "./disponibilidad/presentacion/openapi-agenda-gras-https.js";
+
 import { GestionHorarioM04 } from "./disponibilidad/aplicacion/gestion-horario-m04.js";
 import { AutoridadPilotoM04 } from "./disponibilidad/infraestructura/autoridad-piloto-m04.js";
 import { huellaComposicionPiloto, leerPoliticaPiloto } from "./disponibilidad/infraestructura/politica-operativa-piloto.js";
@@ -88,7 +92,7 @@ async function iniciar(): Promise<void> {
   try {
     const registro = habilitado("URBANPULSE_USUARIOS_REGISTRO");
     const documentacion = habilitado("URBANPULSE_USUARIOS_DOCS")
-      ? crearSwaggerUsuarios(registro, openapiEstablecimientosHttps(), openapiRecursosHttps(), openapiDisponibilidadHttps())
+      ? crearSwaggerUsuarios(registro, openapiEstablecimientosHttps(), openapiRecursosHttps(), openapiDisponibilidadHttps(), openapiAgendaGrasHttps())
       : undefined;
     const origen = requerido("URBANPULSE_USUARIOS_ORIGEN");
     const puerto = entero("URBANPULSE_USUARIOS_PUERTO", 3443, 65_535);
@@ -102,19 +106,26 @@ async function iniciar(): Promise<void> {
     const repoEstablecimientos = new RepositorioEstablecimientosHttps(db);
     const atenderUsuarios = crearHttpUsuarios(acceso, limitador, origen, registro, documentacion);
     const repoRecursos = new RepositorioRecursosHttps(db);
+    const horarios = new RepositorioHorariosM04(db);
+    const atenderAgendaGras = crearHttpAgendaGras(new ConsultarAgendaGrasHttps(
+      id => repoEstablecimientos.publicacion(id), id => repoRecursos.grasActivoPorId(id), horarios));
     const autoridadM04 = new AutoridadPilotoM04(db, huellaComposicionPiloto(), () => leerPoliticaPiloto(rutaBase));
     const atenderDisponibilidad = crearHttpDisponibilidad(new GestionHorarioM04(acceso, repoEstablecimientos,
-      repoRecursos, new RepositorioHorariosM04(db), (id, ahora) => autoridadM04.autorizarEfecto(id, ahora), randomUUID), origen);
+      repoRecursos, horarios, (id, ahora) => autoridadM04.autorizarEfecto(id, ahora), randomUUID), origen);
     const atenderRecursos = crearHttpRecursos(
       new GestionRecursosHttps(acceso, repoEstablecimientos, repoRecursos, randomUUID), origen);
     const atenderEstablecimientos = crearHttpEstablecimientos(
-      new GestionEstablecimientos(acceso, repoEstablecimientos, randomUUID), origen);
+      new GestionEstablecimientos(acceso, repoEstablecimientos, randomUUID, Date.now, {
+        leer: consulta => horarios.leer(consulta),
+        listarGrasActivos: id => repoRecursos.listarGrasActivos(id),
+      }), origen);
     const servidor = createServer({
       key: readFileSync(requerido("URBANPULSE_USUARIOS_TLS_CLAVE")),
       cert: readFileSync(requerido("URBANPULSE_USUARIOS_TLS_CERT")),
       minVersion: "TLSv1.2", headersTimeout: 10_000, requestTimeout: 15_000, connectionsCheckingInterval: 1000,
     }, async (req, res) => {
-      if (!await atenderDisponibilidad(req, res) && !await atenderRecursos(req, res) && !await atenderEstablecimientos(req, res)) {
+      if (!atenderAgendaGras(req, res) && !await atenderDisponibilidad(req, res)
+        && !await atenderRecursos(req, res) && !await atenderEstablecimientos(req, res)) {
         await atenderUsuarios(req, res);
       }
     });

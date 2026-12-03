@@ -102,12 +102,20 @@ test("Piloto HTTPS real y CLI OBS01: emisión, 16/17 bloques, concurrencia, revo
     const verbos = new Set(["get", "put", "post", "delete", "options", "head", "patch", "trace"]);
     const operaciones = Object.values(doc.paths as Record<string, object>)
       .reduce((n, item) => n + Object.keys(item).filter(k => verbos.has(k)).length, 0);
-    assert.equal(operaciones, registro ? 22 : 21);
+    assert.equal(operaciones, registro ? 23 : 22);
     const baselines = process.env.URBANPULSE_M04_CONTRATO_BASE;
     const modo = registro ? "habilitado" : "deshabilitado";
     if (baselines) {
       const base = JSON.parse(readFileSync(join(baselines, "openapi-m03-https-registro-" + modo + ".json"), "utf8"));
-      for (const [path, contrato] of Object.entries(base.paths)) assert.deepEqual(doc.paths[path], contrato, path);
+      for (const [path, contrato] of Object.entries(base.paths)) {
+        if (path === "/api/v1/establecimientos/{establecimientoId}") {
+          const { description, ...get } = doc.paths[path].get;
+          assert.match(description, /gras sintético propio y activo/);
+          assert.deepEqual({ get }, contrato, path);
+        } else {
+          assert.deepEqual(doc.paths[path], contrato, path);
+        }
+      }
       for (const [name, schema] of Object.entries(base.components.schemas)) assert.deepEqual(doc.components.schemas[name], schema, name);
       assert.deepEqual(doc.components.securitySchemes, base.components.securitySchemes);
     }
@@ -226,6 +234,17 @@ test("Piloto HTTPS real y CLI OBS01: emisión, 16/17 bloques, concurrencia, revo
     assert.deepEqual(despues.bloques.slice(1), antes.bloques);
     assert.equal(JSON.parse((await enviar("GET", rutaH, prop)).data).revisionVigente, revision1);
     assert.equal(JSON.parse((await enviar("PUT", rutaH, prop, edicion(fecha, revision2, "06:00"))).data).error, "vigencia_invalida");
+    const estadoPublicacion = "/api/v1/admin/establecimientos/" + id + "/estado-publicacion";
+    assert.equal((await enviar("PATCH", estadoPublicacion, admin, {
+      estadoEsperado: "borrador", estadoPublicacion: "publicado",
+    })).status, 200);
+    const agenda = "/api/v1/canchas/" + recurso.recursoId + "/agenda?fecha=" + futura;
+    const acreditada = await enviar("GET", agenda);
+    assert.equal(acreditada.status, 200);
+    assert.equal(ejecutar("consultar", acreditacion).estado, "vigente");
+    const bloquesPublicos = JSON.parse(acreditada.data).bloques;
+    assert.equal(bloquesPublicos.length, 17);
+    assert.ok(bloquesPublicos.every((b: { estadoDisponibilidad: string }) => b.estadoDisponibilidad === "indeterminado"));
     const reemplazo = edicion(futura, revision2, "05:00");
     const reemplazada = await enviar("PUT", rutaH, prop, reemplazo);
     assert.equal(reemplazada.status, 200);
@@ -240,10 +259,12 @@ test("Piloto HTTPS real y CLI OBS01: emisión, 16/17 bloques, concurrencia, revo
     assert.equal(JSON.parse(noop.data).cambioAplicado, false);
     assert.deepEqual(snapshot(), antes409);
     assert.equal(ejecutar("consultar", acreditacion).estado, "revocada");
-    const estadoPublicacion = "/api/v1/admin/establecimientos/" + id + "/estado-publicacion";
-    assert.equal((await enviar("PATCH", estadoPublicacion, admin, {
-      estadoEsperado: "borrador", estadoPublicacion: "publicado",
-    })).status, 200);
+    const despuesRevocar = await enviar("GET", agenda);
+    assert.equal(despuesRevocar.status, 200);
+    const bloquesRevocados = JSON.parse(despuesRevocar.data).bloques;
+    assert.equal(bloquesRevocados.length, 18);
+    assert.deepEqual(bloquesRevocados.slice(1), bloquesPublicos);
+    assert.equal(bloquesRevocados[0].estadoDisponibilidad, "indeterminado");
     assert.equal((await enviar("PATCH", estadoPublicacion, admin, {
       estadoEsperado: "publicado", estadoPublicacion: "retirado", motivo: "Retirada del fixture",
     })).status, 200);

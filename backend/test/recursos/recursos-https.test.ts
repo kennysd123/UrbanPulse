@@ -409,13 +409,15 @@ test("HTTPS real M03: 6 operaciones, 4 categorías, paginación, retirada, concu
     assert.deepEqual(editado.tarifaReferencial, TARIFA_VALIDA);
     assert.equal((await enviar("PATCH", `${baseCancha}/${recursosPorCat.cancha}`, a, {})).status, 400);
 
-    // Publicar cancha M02: ficha pública preserva recursos: [] (proyección M02 preservada)
+    // R2: la ficha publicada proyecta solo gras activo y omite datos referenciales privados.
     assert.equal((await enviar("PATCH", `${estAdmin}/${estIds.cancha}/estado-publicacion`, admin, {
       estadoEsperado: "borrador", estadoPublicacion: "publicado",
     })).status, 200);
     const fichaPub = await enviar("GET", `${estPub}/${estIds.cancha}`);
     assert.equal(fichaPub.status, 200);
-    assert.deepEqual(JSON.parse(fichaPub.data).establecimiento.recursos, []);
+    assert.deepEqual(JSON.parse(fichaPub.data).establecimiento.recursos, [{
+      recursoId: recursosPorCat.cancha, nombre: "Cancha Renovada", modalidad: "gras_sintetico",
+    }]);
 
     // Retirar establecimiento M02 -> lectura M03 200, mutaciones/acciones 409 establecimiento_retirado (incluso sobre inactivo/activo)
     assert.equal((await enviar("PATCH", `${estAdmin}/${estIds.cancha}/estado-publicacion`, admin, {

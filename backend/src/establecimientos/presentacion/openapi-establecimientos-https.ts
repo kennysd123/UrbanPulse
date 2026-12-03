@@ -98,7 +98,10 @@ export function openapiEstablecimientosHttps() {
       [rutas.publico]: { get: operacion("catalogoEstablecimientos", "Consultar publicados", "Catalogo", lecturaPublica, false,
         [...pag,...filtros]) },
       [rutas.publico + "/{establecimientoId}"]: {
-        get: operacion("fichaEstablecimiento", "Consultar ficha publicada", "RespuestaFicha", [400,404], false,idParam),
+        get: {
+          ...operacion("fichaEstablecimiento", "Consultar ficha publicada", "RespuestaFicha", [400,404], false,idParam),
+          description: "En una ficha de cancha publicada, establecimiento.recursos incluye solo gras sintético propio y activo, ordenado por ID. La composición actual expone recursoId, nombre y modalidad.",
+        },
       },
       [rutas.propietario]: {
         get: operacion("listarEstablecimientosPropios", "Propietario · leer propios", "ColeccionPropia", lecturaPrivada, true,pag),

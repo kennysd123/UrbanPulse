@@ -48,7 +48,17 @@ function datosSql(recurso: RecursoPrivadoDemo) {
   ] as const;
 }
 
-/** Adaptador SQLite para el inventario privado de recursos en el piloto HTTPS. */
+const FILTRO_GRAS_ACTIVO = "modalidad = 'gras_sintetico' AND activo = 1";
+
+function proyectarGrasPublico(fila: Record<string, unknown>) {
+  const { id, establecimiento_id, nombre } = fila;
+  if (typeof id !== "string" || !/^[A-Za-z0-9_-]{1,64}$/.test(id)
+    || typeof establecimiento_id !== "string" || !/^[A-Za-z0-9_-]{1,64}$/.test(establecimiento_id)
+    || typeof nombre !== "string" || !nombre.trim()) throw new Error("Recurso público inválido");
+  return { establecimientoId: establecimiento_id, recursoId: id, nombre, modalidad: "gras_sintetico" as const };
+}
+
+/** Adaptador SQLite para el inventario de recursos en el piloto HTTPS. */
 export class RepositorioRecursosHttps implements AlmacenRecursosHttps {
   constructor(private readonly db: DatabaseSync) {}
 
@@ -85,6 +95,23 @@ export class RepositorioRecursosHttps implements AlmacenRecursosHttps {
       SELECT ${CAMPOS} FROM recursos WHERE establecimiento_id = ? AND id = ?
     `).get(establecimientoId, recursoId);
     return fila && proyectar(fila);
+  }
+
+  listarGrasActivos(establecimientoId: string) {
+    return this.db.prepare(`
+      SELECT id, establecimiento_id, nombre FROM recursos
+      WHERE establecimiento_id = ? AND ${FILTRO_GRAS_ACTIVO} ORDER BY id COLLATE BINARY
+    `).all(establecimientoId).map(fila => {
+      const { recursoId, nombre, modalidad } = proyectarGrasPublico(fila);
+      return { recursoId, nombre, modalidad };
+    });
+  }
+
+  grasActivoPorId(recursoId: string) {
+    const fila = this.db.prepare(`
+      SELECT id, establecimiento_id, nombre FROM recursos WHERE id = ? AND ${FILTRO_GRAS_ACTIVO}
+    `).get(recursoId);
+    return fila && proyectarGrasPublico(fila);
   }
 
   insertar(recurso: RecursoPrivadoDemo): void {
