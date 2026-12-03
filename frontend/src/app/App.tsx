@@ -1,6 +1,19 @@
 import { useEffect, useState } from "react";
+import { appProfile } from "../shared/api/httpClient";
 import { CourtAgendaPage, CourtAvailabilityPanel, courtAgendaRoute } from "../modules/disponibilidad";
-import { CatalogPage, HomePage, PlaceDetailPage } from "../modules/establecimientos";
+import {
+  AdminEstablishmentsPage,
+  AdminReviewDetailPage,
+  CatalogPage,
+  HomePage,
+  M02Icon,
+  OwnerHttpsDetailPage,
+  OwnerHttpsFormPage,
+  OwnerHttpsListPage,
+  PlaceDetailPage,
+  PublicCatalogPage,
+  PublicPlaceDetailPage,
+} from "../modules/establecimientos";
 import { EventRequestPage, RequestDetailPage } from "../modules/solicitudes";
 import {
   AccountPage,
@@ -9,13 +22,18 @@ import {
   loginRoute,
   RegisterPage,
   registerRoute,
+  type UserRole,
 } from "../modules/usuarios";
 import { OwnerLayout } from "./layouts/OwnerLayout";
+import { PortalShellLayout, type PortalNavItem } from "./layouts/PortalShellLayout";
 import { PublicLayout } from "./layouts/PublicLayout";
 
 function segment(value: string) {
-  try { return decodeURIComponent(value); }
-  catch { return value; }
+  try {
+    return decodeURIComponent(value);
+  } catch {
+    return value;
+  }
 }
 
 export function App() {
@@ -33,10 +51,189 @@ export function App() {
   };
 
   const path = url.split("?")[0].replace(/\/+$/, "") || "/";
+
   if (path === "/propietario" || path.startsWith("/propietario/")) return <OwnerLayout />;
   if (path === loginRoute) return <LoginPage onNavigate={navigate} />;
   if (path === registerRoute) return <RegisterPage onNavigate={navigate} />;
-  if (path === accountRoute) return <AccountPage onNavigate={navigate} />;
+  if (path === accountRoute) {
+    const renderRoleActions = (roles: UserRole[]) => (
+      <>
+        {roles.includes("cliente") && (
+          <a
+            href="/establecimientos"
+            className="m02-btn m02-btn-secondary"
+            onClick={(e) => {
+              e.preventDefault();
+              navigate("/establecimientos");
+            }}
+          >
+            Explorar establecimientos
+          </a>
+        )}
+        {roles.includes("propietario") && (
+          <a
+            href="/cuenta/establecimientos"
+            className="m02-btn m02-btn-secondary"
+            onClick={(e) => {
+              e.preventDefault();
+              navigate("/cuenta/establecimientos");
+            }}
+          >
+            Mis establecimientos
+          </a>
+        )}
+        {roles.includes("administrador") && (
+          <a
+            href="/admin"
+            className="m02-btn m02-btn-secondary"
+            onClick={(e) => {
+              e.preventDefault();
+              navigate("/admin");
+            }}
+          >
+            Panel administrativo
+          </a>
+        )}
+      </>
+    );
+    return <AccountPage onNavigate={navigate} renderRoleActions={renderRoleActions} />;
+  }
+
+  // Propietario HTTPS (/cuenta/establecimientos/**) — static routes before dynamic :id
+  if (path === "/cuenta/establecimientos" || path.startsWith("/cuenta/establecimientos/")) {
+    const ownerEditMatch = path.match(/^\/cuenta\/establecimientos\/([^/]+)\/editar$/);
+    const ownerDetailMatch =
+      path !== "/cuenta/establecimientos/nuevo" && !ownerEditMatch
+        ? path.match(/^\/cuenta\/establecimientos\/([^/]+)$/)
+        : null;
+
+    const ownerNav: PortalNavItem[] = [
+      {
+        id: "owner-list",
+        label: "Mis establecimientos",
+        mobileLabel: "Establec.",
+        href: "/cuenta/establecimientos",
+        active: path === "/cuenta/establecimientos",
+        icon: <M02Icon kind="places" size={18} />,
+      },
+      {
+        id: "owner-new",
+        label: "Nuevo establecimiento",
+        mobileLabel: "Nuevo",
+        href: "/cuenta/establecimientos/nuevo",
+        active: path === "/cuenta/establecimientos/nuevo",
+        icon: <M02Icon kind="add" size={18} />,
+      },
+      {
+        id: "owner-account",
+        label: "Mi cuenta",
+        mobileLabel: "Cuenta",
+        href: accountRoute,
+        active: false,
+        icon: <M02Icon kind="account" size={18} />,
+      },
+    ];
+
+    let ownerPage = <OwnerHttpsListPage onNavigate={navigate} />;
+    let breadcrumb = "Propietario / Mis establecimientos";
+    if (path === "/cuenta/establecimientos/nuevo") {
+      ownerPage = <OwnerHttpsFormPage mode="create" onNavigate={navigate} />;
+      breadcrumb = "Propietario / Mis establecimientos / Nuevo establecimiento";
+    } else if (ownerEditMatch) {
+      ownerPage = (
+        <OwnerHttpsFormPage mode="edit" establecimientoId={segment(ownerEditMatch[1])} onNavigate={navigate} />
+      );
+      breadcrumb = "Propietario / Mis establecimientos / Editar";
+    } else if (ownerDetailMatch) {
+      ownerPage = <OwnerHttpsDetailPage establecimientoId={segment(ownerDetailMatch[1])} onNavigate={navigate} />;
+      breadcrumb = "Propietario / Mis establecimientos / Detalle";
+    } else if (path !== "/cuenta/establecimientos") {
+      ownerPage = (
+        <div className="m02-glass-card">
+          <h1>Página no encontrada</h1>
+          <a
+            href="/cuenta/establecimientos"
+            className="text-link"
+            onClick={(e) => {
+              e.preventDefault();
+              navigate("/cuenta/establecimientos");
+            }}
+          >
+            Volver a mis establecimientos
+          </a>
+        </div>
+      );
+    }
+
+    return (
+      <PortalShellLayout roleBadge="Propietario" breadcrumb={breadcrumb} navItems={ownerNav} onNavigate={navigate}>
+        {ownerPage}
+      </PortalShellLayout>
+    );
+  }
+
+  // Administrador HTTPS (/admin/**) — compuesto en app/ sin 9.º módulo
+  if (path === "/admin" || path.startsWith("/admin/")) {
+    const adminDetailMatch = path.match(/^\/admin\/establecimientos\/([^/]+)$/);
+    const adminNav: PortalNavItem[] = [
+      {
+        id: "admin-dashboard",
+        label: "Dashboard",
+        mobileLabel: "Dashboard",
+        href: "/admin",
+        active: path === "/admin",
+        icon: <M02Icon kind="dashboard" size={18} />,
+      },
+      {
+        id: "admin-inbox",
+        label: "Establecimientos",
+        mobileLabel: "Establec.",
+        href: "/admin/establecimientos",
+        active: path === "/admin/establecimientos" || Boolean(adminDetailMatch),
+        icon: <M02Icon kind="places" size={18} />,
+      },
+      {
+        id: "admin-account",
+        label: "Mi cuenta",
+        mobileLabel: "Cuenta",
+        href: accountRoute,
+        active: false,
+        icon: <M02Icon kind="account" size={18} />,
+      },
+    ];
+
+    let adminPage = <AdminEstablishmentsPage mode="dashboard" onNavigate={navigate} />;
+    let breadcrumb = "Administrador / Dashboard";
+    if (path === "/admin/establecimientos") {
+      adminPage = <AdminEstablishmentsPage mode="inbox" onNavigate={navigate} />;
+      breadcrumb = "Administrador / Establecimientos";
+    } else if (adminDetailMatch) {
+      adminPage = <AdminReviewDetailPage establecimientoId={segment(adminDetailMatch[1])} onNavigate={navigate} />;
+      breadcrumb = "Administrador / Establecimientos / Revisión y detalle";
+    } else if (path !== "/admin") {
+      adminPage = (
+        <div className="m02-glass-card">
+          <h1>Página no encontrada</h1>
+          <a
+            href="/admin"
+            className="text-link"
+            onClick={(e) => {
+              e.preventDefault();
+              navigate("/admin");
+            }}
+          >
+            Volver al dashboard administrativo
+          </a>
+        </div>
+      );
+    }
+
+    return (
+      <PortalShellLayout roleBadge="Administrador" breadcrumb={breadcrumb} navItems={adminNav} onNavigate={navigate}>
+        {adminPage}
+      </PortalShellLayout>
+    );
+  }
 
   const catalogActive = path === "/establecimientos" || path.startsWith("/establecimientos/");
   const eventActive = path.startsWith("/solicitudes/");
@@ -45,14 +242,19 @@ export function App() {
   const request = path.match(/^\/solicitudes\/([^/]+)$/);
   const catalogQuery = new URLSearchParams(location.search).get("catalogo");
   const backUrl = "/establecimientos" + (catalogQuery ? "?" + new URLSearchParams(catalogQuery).toString() : "");
+  const useHttpsPublic = appProfile === "https";
 
   let page = null;
   if (path === "/") page = <HomePage />;
-  else if (path === "/establecimientos") page = <CatalogPage />;
-  else if (path === "/solicitudes/nueva") page = <EventRequestPage />;
-  else if (courtAgenda) page = <CourtAgendaPage establishmentId={segment(courtAgenda[1])} resourceId={segment(courtAgenda[2])} />;
-  else if (detail) {
-    page = (
+  else if (path === "/establecimientos") {
+    page = useHttpsPublic ? <PublicCatalogPage onNavigate={navigate} /> : <CatalogPage />;
+  } else if (path === "/solicitudes/nueva") page = <EventRequestPage />;
+  else if (courtAgenda) {
+    page = <CourtAgendaPage establishmentId={segment(courtAgenda[1])} resourceId={segment(courtAgenda[2])} />;
+  } else if (detail) {
+    page = useHttpsPublic ? (
+      <PublicPlaceDetailPage id={segment(detail[1])} onNavigate={navigate} />
+    ) : (
       <PlaceDetailPage
         id={segment(detail[1])}
         backUrl={backUrl}
@@ -60,17 +262,20 @@ export function App() {
         renderFallbackAvailability={(resources) => <CourtAvailabilityPanel resources={resources} />}
       />
     );
+  } else if (request) page = <RequestDetailPage id={segment(request[1])} />;
+  else {
+    page = (
+      <div className="state">
+        <h1>Página no encontrada</h1>
+        <a className="text-link" href="/">
+          Volver al inicio
+        </a>
+      </div>
+    );
   }
-  else if (request) page = <RequestDetailPage id={segment(request[1])} />;
-  else page = <div className="state"><h1>Página no encontrada</h1><a className="text-link" href="/">Volver al inicio</a></div>;
 
   return (
-    <PublicLayout
-      path={path}
-      catalogActive={catalogActive}
-      detail={Boolean(detail)}
-      eventActive={eventActive}
-    >
+    <PublicLayout path={path} catalogActive={catalogActive} detail={Boolean(detail)} eventActive={eventActive}>
       {page}
     </PublicLayout>
   );

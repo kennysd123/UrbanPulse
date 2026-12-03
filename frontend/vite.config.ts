@@ -1,9 +1,30 @@
 import fs from "node:fs";
 import https from "node:https";
 import tailwindcss from "@tailwindcss/vite";
-import { defineConfig, loadEnv, type ProxyOptions } from "vite";
+import { defineConfig, loadEnv, type Plugin, type ProxyOptions } from "vite";
 
-export default defineConfig(({ mode }) => {
+function apiNotEnabledGuard(isEnabledApiPath: (url: string) => boolean): Plugin {
+  const attach = (middlewares: { use: (fn: (req: { url?: string }, res: { statusCode: number; setHeader: (k: string, v: string) => void; end: (b: string) => void }, next: () => void) => void) => void }) => {
+    middlewares.use((req, res, next) => {
+      const url = req.url ?? "";
+      if (url.startsWith("/api/") && !isEnabledApiPath(url)) {
+        res.statusCode = 404;
+        res.setHeader("Content-Type", "application/json; charset=utf-8");
+        res.setHeader("Cache-Control", "no-store");
+        res.end(JSON.stringify({ error: "no_encontrado", mensaje: "Ruta de API no habilitada en el perfil activo." }));
+        return;
+      }
+      next();
+    });
+  };
+  return {
+    name: "urbanpulse-api-profile-guard",
+    configureServer(server) { attach(server.middlewares); },
+    configurePreviewServer(server) { attach(server.middlewares); },
+  };
+}
+
+export default defineConfig(({ command, mode }) => {
   const env = loadEnv(mode, process.cwd(), "");
   const {
     URBANPULSE_API_ORIGIN = "http://127.0.0.1:30207",
@@ -11,35 +32,51 @@ export default defineConfig(({ mode }) => {
     URBANPULSE_WEB_TLS_CLAVE,
     URBANPULSE_WEB_TLS_CERT,
     URBANPULSE_API_TLS_CA,
+    URBANPULSE_PROPIETARIO_PERFIL,
   } = env;
 
-  const route: ProxyOptions = { target: URBANPULSE_API_ORIGIN, changeOrigin: true };
-  const proxy: Record<string, ProxyOptions> = {
-    "^/api/v1/demo/establecimientos(?:/[^/?]+)?(?:\\?.*)?$": route,
-    "^/api/v1/demo/canchas/[^/?]+/disponibilidad(?:\\?.*)?$": route,
-    "^/api/v1/demo/canchas/[^/?]+/agenda(?:\\?.*)?$": route,
-    "^/api/v1/solicitudes-evento(?:/[^/?]+)?$": route,
-    "^/api/v1/propietario/establecimientos(?:/[A-Za-z0-9_-]{1,64})?(?:\\?.*)?$": route,
-    "^/api/v1/propietario/establecimientos/[A-Za-z0-9_-]{1,64}/recursos(?:/[A-Za-z0-9_-]{1,64}(?:/activar)?)?(?:\\?.*)?$": route,
-    "^/api/v1/propietario/establecimientos/[A-Za-z0-9_-]{1,64}/horarios-atencion(?:\\?.*)?$": route,
-    "^/api/v1/propietario/establecimientos/[A-Za-z0-9_-]{1,64}/recursos/[A-Za-z0-9_-]{1,64}/bloques(?:\\?.*)?$": route,
-    "^/api/v1/propietario/establecimientos/[A-Za-z0-9_-]{1,64}/recursos/[A-Za-z0-9_-]{1,64}/revisiones-bloques$": route,
-    "^/api/v1/propietario/solicitudes-evento(?:\\?.*)?$": route,
-    "^/api/openapi\\.json$": { ...route, rewrite: () => "/openapi.json" },
-    "^/socket\\.io(?:/|\\?|$)": { ...route, ws: true },
-  };
+  const profile = URBANPULSE_PROPIETARIO_PERFIL ?? (URBANPULSE_USUARIOS_ORIGIN ? "https" : "demo");
+  if (profile !== "https" && profile !== "demo") {
+    throw new Error(`URBANPULSE_PROPIETARIO_PERFIL inválido: "${profile}". Use "https" o "demo".`);
+  }
+  if (command === "serve" && profile === "https" && !URBANPULSE_USUARIOS_ORIGIN) {
+    throw new Error('URBANPULSE_PROPIETARIO_PERFIL="https" requiere definir URBANPULSE_USUARIOS_ORIGIN.');
+  }
 
-  if (URBANPULSE_USUARIOS_ORIGIN) {
+  const proxy: Record<string, ProxyOptions> = {};
+
+  if (profile === "https" && URBANPULSE_USUARIOS_ORIGIN) {
     const usuariosAgent = URBANPULSE_API_TLS_CA
       ? new https.Agent({ ca: fs.readFileSync(URBANPULSE_API_TLS_CA) })
       : undefined;
-    proxy["^/api/v1/usuarios/(?:registro|sesion)$"] = {
+    const httpsProxy: ProxyOptions = {
       target: URBANPULSE_USUARIOS_ORIGIN,
       changeOrigin: false,
       secure: true,
       ...(usuariosAgent ? { agent: usuariosAgent } : {}),
     };
+    proxy["^/api/v1/usuarios/(?:registro|sesion)$"] = httpsProxy;
+    proxy["^/api/v1/establecimientos(?:/[A-Za-z0-9_-]{1,64})?(?:\\?.*)?$"] = httpsProxy;
+    proxy["^/api/v1/propietario/establecimientos(?:/[A-Za-z0-9_-]{1,64})?(?:\\?.*)?$"] = httpsProxy;
+    proxy["^/api/v1/admin/establecimientos(?:/[A-Za-z0-9_-]{1,64}(?:/estado-publicacion)?)?(?:\\?.*)?$"] = httpsProxy;
+  } else {
+    const route: ProxyOptions = { target: URBANPULSE_API_ORIGIN, changeOrigin: true };
+    proxy["^/api/v1/demo/establecimientos(?:/[^/?]+)?(?:\\?.*)?$"] = route;
+    proxy["^/api/v1/demo/canchas/[^/?]+/disponibilidad(?:\\?.*)?$"] = route;
+    proxy["^/api/v1/demo/canchas/[^/?]+/agenda(?:\\?.*)?$"] = route;
+    proxy["^/api/v1/solicitudes-evento(?:/[^/?]+)?$"] = route;
+    proxy["^/api/v1/propietario/establecimientos(?:/[A-Za-z0-9_-]{1,64})?(?:\\?.*)?$"] = route;
+    proxy["^/api/v1/propietario/establecimientos/[A-Za-z0-9_-]{1,64}/recursos(?:/[A-Za-z0-9_-]{1,64}(?:/(?:activar|desactivar))?)?(?:\\?.*)?$"] = route;
+    proxy["^/api/v1/propietario/establecimientos/[A-Za-z0-9_-]{1,64}/horarios-atencion(?:\\?.*)?$"] = route;
+    proxy["^/api/v1/propietario/establecimientos/[A-Za-z0-9_-]{1,64}/recursos/[A-Za-z0-9_-]{1,64}/bloques(?:\\?.*)?$"] = route;
+    proxy["^/api/v1/propietario/establecimientos/[A-Za-z0-9_-]{1,64}/recursos/[A-Za-z0-9_-]{1,64}/revisiones-bloques$"] = route;
+    proxy["^/api/v1/propietario/solicitudes-evento(?:\\?.*)?$"] = route;
+    proxy["^/api/openapi\\.json$"] = { ...route, rewrite: () => "/openapi.json" };
+    proxy["^/socket\\.io(?:/|\\?|$)"] = { ...route, ws: true };
   }
+
+  const allowedPatterns = Object.keys(proxy).map((p) => new RegExp(p));
+  const isEnabledApiPath = (url: string) => allowedPatterns.some((re) => re.test(url));
 
   const httpsConfig = URBANPULSE_WEB_TLS_CLAVE && URBANPULSE_WEB_TLS_CERT
     ? {
@@ -49,7 +86,8 @@ export default defineConfig(({ mode }) => {
     : undefined;
 
   return {
-    plugins: [tailwindcss()],
+    define: { __URBANPULSE_PROFILE__: JSON.stringify(profile) },
+    plugins: [tailwindcss(), apiNotEnabledGuard(isEnabledApiPath)],
     server: { host: "127.0.0.1", port: 5173, strictPort: true, ...(httpsConfig ? { https: httpsConfig } : {}), proxy },
     preview: { host: "127.0.0.1", port: 4173, strictPort: true, ...(httpsConfig ? { https: httpsConfig } : {}), proxy },
   };

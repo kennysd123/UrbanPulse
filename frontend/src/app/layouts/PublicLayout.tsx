@@ -6,6 +6,7 @@ import {
   SessionStatusBanner,
   useUserSession,
 } from "../../modules/usuarios";
+import { appProfile } from "../../shared/api/httpClient";
 
 export function PublicLayout({
   path,
@@ -20,12 +21,11 @@ export function PublicLayout({
   eventActive: boolean;
   children: ReactNode;
 }) {
-  const { status } = useUserSession();
-  const identityAvailable =
-    status === "authenticated" ||
-    status === "anonymous" ||
-    status === "ended" ||
-    status === "logout_uncertain";
+  const { status, principal } = useUserSession();
+  const isHttpsProfile = appProfile === "https";
+  const isAuthenticated = status === "authenticated" && Boolean(principal);
+  const isOwner = Boolean(isAuthenticated && principal?.roles.includes("propietario"));
+  const isAdmin = Boolean(isAuthenticated && principal?.roles.includes("administrador"));
 
   return (
     <>
@@ -38,15 +38,29 @@ export function PublicLayout({
           <nav className="main-nav" aria-label="Navegación principal">
             <a aria-current={path === "/" ? "page" : undefined} href="/">Inicio</a>
             <a aria-current={catalogActive ? (detail ? "location" : "page") : undefined} href="/establecimientos">Explorar</a>
-            <a className="nav-action" aria-current={eventActive ? (path === "/solicitudes/nueva" ? "page" : "location") : undefined} href="/solicitudes/nueva">Solicitar evento <span aria-hidden="true">↗</span></a>
-            {identityAvailable && (
-              status === "authenticated" ? (
-                <a aria-current={path === accountRoute ? "page" : undefined} href={accountRoute}>Mi cuenta</a>
-              ) : (
-                <a aria-current={path === loginRoute ? "page" : undefined} href={loginRoute}>Iniciar sesión</a>
-              )
+            {!isHttpsProfile && (
+              <>
+                <a className="nav-action" aria-current={eventActive ? (path === "/solicitudes/nueva" ? "page" : "location") : undefined} href="/solicitudes/nueva">Solicitar evento <span aria-hidden="true">↗</span></a>
+                <a href="/propietario">Área del propietario</a>
+              </>
             )}
-            <a href="/propietario">Área del propietario</a>
+            {isHttpsProfile && !isAuthenticated && (
+              <>
+                <a aria-current={path === loginRoute ? "page" : undefined} href={loginRoute}>Iniciar sesión</a>
+                <a href={loginRoute}>Área del propietario</a>
+              </>
+            )}
+            {isHttpsProfile && isAuthenticated && (
+              <>
+                <a aria-current={path === accountRoute ? "page" : undefined} href={accountRoute}>Mi cuenta</a>
+                {isOwner && (
+                  <a aria-current={path.startsWith("/cuenta/establecimientos") ? "page" : undefined} href="/cuenta/establecimientos">Área del propietario</a>
+                )}
+                {isAdmin && (
+                  <a aria-current={path.startsWith("/admin") ? "page" : undefined} href="/admin">Panel administrativo</a>
+                )}
+              </>
+            )}
           </nav>
         </div>
       </header>

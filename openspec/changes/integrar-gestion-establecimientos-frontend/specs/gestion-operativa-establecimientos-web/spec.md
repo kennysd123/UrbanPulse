@@ -1,0 +1,143 @@
+# gestion-operativa-establecimientos-web Specification
+
+## Purpose
+
+Proveer en la aplicación web modular de UrbanPulse (`ADR-014`) las interfaces públicas (`UI-C01`, `UI-C02 V2`, `UI-C03 V2`), de propietario (`UI-P01` a `UI-P05 V2`) y administrativas (`UI-A01` a `UI-A03`) para descubrir establecimientos publicados, registrar y editar borradores propios, revocar contacto de WhatsApp y ejecutar revisión, publicación y retirada bajo el perfil HTTPS `M01+M02`, preservando intacto el perfil demo Bearer `RF08`.
+
+## ADDED Requirements
+
+### Requirement: Portal público de catálogo y ficha informativa (`UI-C01`, `UI-C02 V2`, `UI-C03 V2`)
+
+La aplicación web SHALL consumir `GET /api/v1/establecimientos` y `GET /api/v1/establecimientos/{establecimientoId}` para mostrar únicamente establecimientos en estado `publicado` con los filtros acreditados (`q`, `categoria`, `distrito`, `ubicacion`, `limite`, `desplazamiento`), utilizando ilustraciones decorativas por categoría cuando falten fotografías reales y sin habilitar botones operativos de reserva, disponibilidad, reseñas o favoritos no respaldados por `M02`.
+
+#### Scenario: Catálogo público con publicados
+
+- **WHEN** un visitante consulta `/establecimientos`
+- **THEN** la interfaz muestra únicamente los establecimientos publicados devueltos por `GET /api/v1/establecimientos` con su categoría, distrito y dirección.
+
+#### Scenario: Filtros y paginación en catálogo
+
+- **WHEN** el visitante aplica `q`, `categoria`, `distrito`, `ubicacion` (búsqueda por dirección civil o referencia) o avanza de página mediante `limite` y `desplazamiento`
+- **THEN** la interfaz reinicia `desplazamiento` a `0` al modificar filtros, envía únicamente parámetros válidos del contrato y actualiza el listado según `navegacion` sin añadir filtros de disponibilidad, precio o servicios.
+
+#### Scenario: Ficha publicada con contacto autorizado
+
+- **WHEN** el visitante abre `/establecimientos/{id}` de un establecimiento publicado con `enlaceWhatsApp` válido (`^https://wa\.me/[1-9][0-9]{7,14}$`)
+- **THEN** se renderiza la proyección pública `M02Ficha` y el enlace de contacto autorizado sin exponer número privado ni botones de reserva.
+
+#### Scenario: Ficha no encontrada, en borrador o retirada
+
+- **WHEN** el visitante consulta `/establecimientos/{id}` de un establecimiento inexistente, en `borrador` o `retirado` y el backend responde `404`
+- **THEN** se presenta un estado neutro de recurso no disponible sin revelar la existencia o estado interno del registro.
+
+#### Scenario: Contacto ausente o revocado (`UI-C03 V2-R`)
+
+- **WHEN** un establecimiento publicado carece de `enlaceWhatsApp` o el propietario revocó el contacto
+- **THEN** la ficha sigue publicada, muestra `"Contacto no disponible"`, no incluye el CTA `"Consultar disponibilidad"` y no renderiza número ni enlaces `wa.me`, `tel:` o `mailto:` en el DOM ni ocultos por CSS.
+
+### Requirement: Gestión privada del propietario HTTPS (`/cuenta/establecimientos/**`)
+
+La aplicación web SHALL habilitar para el rol `propietario` autenticado por cookie las rutas `/cuenta/establecimientos`, `/cuenta/establecimientos/nuevo`, `/cuenta/establecimientos/:establecimientoId/editar` y `/cuenta/establecimientos/:establecimientoId`, organizando alta y edición en cinco pasos visuales (`Información general`, `Ubicación`, `Contacto`, `Vista previa`, `Confirmación`) respaldados por una única petición `POST` o `PATCH`, con categoría inmutable en edición y revocación acotada de contacto en `publicado`.
+
+#### Scenario: Alta propia en borrador
+
+- **WHEN** un propietario autenticado completa los 5 pasos visuales y confirma el envío en `/cuenta/establecimientos/nuevo`
+- **THEN** se emite un único `POST /api/v1/propietario/establecimientos` y al recibir `201` se muestra el borrador creado sin publicarlo automáticamente.
+
+#### Scenario: Alta con respuesta perdida o incierta
+
+- **WHEN** `POST /api/v1/propietario/establecimientos` falla por timeout, red o `503`
+- **THEN** no se reintenta `POST` automáticamente, se informa resultado incierto y se ofrece consultar `/cuenta/establecimientos` sin atribuir inequívocamente un registro encontrado al envío perdido.
+
+#### Scenario: Edición de borrador propio
+
+- **WHEN** el propietario edita campos permitidos de un establecimiento propio en `borrador`
+- **THEN** se envía `PATCH /api/v1/propietario/establecimientos/{id}` únicamente con los campos modificados y el estado actualizado se refleja solo tras recibir `200`.
+
+#### Scenario: Limpieza de campos opcionales con null
+
+- **WHEN** el propietario solicita eliminar `descripcionPublica`, `ubicacion.referencia`, `ubicacion.coordenadas` o `contactoWhatsApp` de un borrador
+- **THEN** el frontend envía `null` en la propiedad correspondiente de `M02Edicion` sin alterar los demás campos omitidos.
+
+#### Scenario: Categoría inmutable en edición
+
+- **WHEN** el propietario abre `/cuenta/establecimientos/:id/editar`
+- **THEN** el campo `categoria` se muestra en solo lectura y nunca se incluye en el cuerpo `PATCH`.
+
+#### Scenario: Aislamiento entre propietarios
+
+- **WHEN** un propietario consulta o intenta editar un establecimiento ajeno y el backend responde `404`
+- **THEN** la interfaz muestra estado neutro de recurso no disponible sin revelar titularidad ajena.
+
+#### Scenario: Revocación acotada de WhatsApp en publicado
+
+- **WHEN** el propietario confirma el diálogo de revocación en `/cuenta/establecimientos/:id` para un establecimiento `publicado` con contacto
+- **THEN** se envía `PATCH` con `{"contactoWhatsApp":null}`, tras `200` se actualiza el detalle privado manteniendo el estado `publicado` y nuevas consultas a la ficha pública omiten el enlace.
+
+### Requirement: Revisión, publicación y retirada administrativa (`/admin/**`)
+
+La aplicación web SHALL componer en `app/` el panel administrativo (`/admin`, `/admin/establecimientos`, `/admin/establecimientos/:establecimientoId`) sin crear un noveno módulo funcional, consumiendo `GET /api/v1/admin/establecimientos`, `GET /api/v1/admin/establecimientos/{id}` y `PATCH /api/v1/admin/establecimientos/{id}/estado-publicacion` exclusivamente con los estados `borrador`, `publicado` y `retirado`, sin métricas globales inferidas ni exposición de datos privados ausentes en `M02Revision`.
+
+#### Scenario: Revisión administrativa privada
+
+- **WHEN** un administrador accede a `/admin/establecimientos/:id`
+- **THEN** se muestra la ficha de revisión `M02Revision` con `titularidadAcreditada`, vista previa privada en borrador (sin enlace público ficticio) y sin contacto privado del propietario.
+
+#### Scenario: Publicación de borrador acreditado
+
+- **WHEN** el administrador confirma `Publicar` sobre un `borrador` con `titularidadAcreditada: true`
+- **THEN** se envía `PATCH .../estado-publicacion` con `estadoEsperado: "borrador"` y `estadoPublicacion: "publicado"` y tras `200` el establecimiento pasa a `publicado`.
+
+#### Scenario: Retirada de publicado con motivo obligatorio
+
+- **WHEN** el administrador confirma `Retirar` sobre un `publicado` ingresando un motivo de `1` a `500` caracteres
+- **THEN** se envía `PATCH .../estado-publicacion` con `estadoEsperado: "publicado"`, `estadoPublicacion: "retirado"` y `motivo`, quedando el registro solo en consulta tras `200`.
+
+#### Scenario: Conflicto concurrente 409 en edición o transición
+
+- **WHEN** una mutación `PATCH` recibe `409 conflicto_estado`
+- **THEN** la interfaz reconsulta el detalle `GET`, actualiza el estado y las acciones vigentes y solicita una nueva decisión explícita al usuario.
+
+#### Scenario: Permisos insuficientes y métricas acotadas
+
+- **WHEN** un usuario sin rol o permiso recibe `403`, o la consulta administrativa no cubre toda la colección
+- **THEN** se deniega la vista/acción sin simular éxito y los KPIs muestran conteos explícitos de resultados cargados o `"No disponible"`.
+
+### Requirement: Navegación por roles, aislamiento de sesión y coexistencia HTTPS
+
+La aplicación web SHALL reutilizar `AuthProvider` y `useUserSession()` como única fuente de sesión HTTPS, componer accesos por rol desde `app/` (con soporte opcional en `AccountPage.tsx` sin acoplar `usuarios` a `establecimientos` y sin modificar `LoginPage.tsx` ni `RegisterPage.tsx`), aislar datos privados ante cambios de identidad, extender el proxy TLS únicamente a rutas `M02` acreditadas y preservar intacto `/propietario/**` (demo Bearer `RF08`).
+
+#### Scenario: Pérdida de sesión durante operación privada
+
+- **WHEN** una operación privada M02 devuelve `401`
+- **THEN** se invoca `invalidateSession()`, se limpian los datos y formularios privados en memoria y se muestra `UI-U04`.
+
+#### Scenario: Mutaciones PATCH con respuesta incierta
+
+- **WHEN** una edición de borrador, revocación de WhatsApp, publicación o retirada falla por timeout, red o `503`
+- **THEN** se bloquean envíos duplicados en vuelo, no se reenvía `PATCH` automáticamente, se reconsulta el detalle autorizado mediante `GET` distinguiendo el estado observado de la confirmación inequívoca de la operación propia, y si la relectura falla se mantiene el resultado incierto.
+
+#### Scenario: Cambio de principal o roles con respuestas pendientes
+
+- **WHEN** cambia `usuarioId` o los roles/permisos efectivos del principal mientras una consulta M02 previa sigue en vuelo
+- **THEN** la consulta previa se aborta sin asumir reversión en servidor, cualquier respuesta tardía (incluido un `401` obsoleto) se descarta por generación de sesión/solicitud y nunca invalida la sesión nueva.
+
+#### Scenario: Cierre incierto de sesión (`logout_uncertain`)
+
+- **WHEN** `useUserSession()` entra en `logout_uncertain` tras `DELETE /api/v1/usuarios/sesion` con `503` o error de red
+- **THEN** se suspenden inmediatamente las operaciones protegidas M02, se limpian los datos y formularios privados en memoria y se descartan respuestas tardías obsoletas.
+
+#### Scenario: Navegación contextual por roles
+
+- **WHEN** un usuario autenticado consulta `/cuenta` o la navegación de aplicación con roles `cliente`, `propietario` o `administrador`
+- **THEN** se muestran únicamente los accesos correspondientes a sus roles efectivos (`Explorar establecimientos`, `Mis establecimientos`, `Panel administrativo`) sin selector de rol ficticio.
+
+#### Scenario: Separación de perfiles HTTPS y demo Bearer
+
+- **WHEN** un propietario opera en `/propietario/**` (demo Bearer) o en `/cuenta/establecimientos/**` (HTTPS cookie)
+- **THEN** ambos perfiles permanecen completamente separados sin fallback automático entre backends ni interferencia en el proxy TLS.
+
+#### Scenario: Responsive y accesibilidad de formularios y diálogos
+
+- **WHEN** las interfaces M02 se renderizan en `1440 px`, `768 px` y `390 px`
+- **THEN** no existe desbordamiento horizontal, las tablas se adaptan a tarjetas en móvil y los formularios y diálogos modales conservan navegación por teclado, foco visible y etiquetas accesibles.

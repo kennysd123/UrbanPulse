@@ -1,3 +1,8 @@
+declare const __URBANPULSE_PROFILE__: "https" | "demo" | undefined;
+
+export const appProfile: "https" | "demo" =
+  typeof __URBANPULSE_PROFILE__ !== "undefined" ? __URBANPULSE_PROFILE__ : "https";
+
 const apiBase = (import.meta.env.VITE_API_BASE_URL || "/api").replace(/\/+$/, "");
 
 export type ApiDocument = {
