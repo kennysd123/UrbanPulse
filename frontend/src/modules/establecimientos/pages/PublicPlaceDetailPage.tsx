@@ -14,9 +14,11 @@ import {
 export function PublicPlaceDetailPage({
   id,
   onNavigate,
+  getCourtAgendaUrl,
 }: {
   id: string;
   onNavigate: (to: string) => void;
+  getCourtAgendaUrl?: (establishmentId: string, resourceId: string) => string;
 }) {
   const [loading, setLoading] = useState(true);
   const [notFound, setNotFound] = useState(false);
@@ -212,6 +214,73 @@ export function PublicPlaceDetailPage({
           </div>
         )}
       </section>
+
+      {ficha.categoria === "cancha" && (
+        <section className="m02-glass-card" aria-labelledby="ficha-canchas-title" style={{ display: "grid", gap: 12 }}>
+          <div>
+            <h2 id="ficha-canchas-title" style={{ margin: 0, fontSize: "1.08rem" }}>
+              Nuestras canchas
+            </h2>
+            <p className="m02-hint" style={{ margin: "4px 0 0" }}>
+              Selecciona una cancha para consultar sus horarios.
+            </p>
+          </div>
+
+          {ficha.recursos.length > 0 ? (
+            <div
+              style={{
+                display: "grid",
+                gridTemplateColumns: "repeat(auto-fill, minmax(230px, 1fr))",
+                gap: 12,
+              }}
+            >
+              {ficha.recursos.map((rec) => {
+                const agendaHref = getCourtAgendaUrl
+                  ? getCourtAgendaUrl(ficha.establecimientoId, rec.recursoId)
+                  : `/establecimientos/${encodeURIComponent(ficha.establecimientoId)}/recursos/${encodeURIComponent(rec.recursoId)}`;
+                return (
+                  <div
+                    key={rec.recursoId}
+                    data-recurso-id={rec.recursoId}
+                    style={{
+                      border: "1px solid var(--m02-border)",
+                      borderRadius: 12,
+                      padding: 14,
+                      background: "var(--m02-surface, #fff)",
+                      display: "grid",
+                      gap: 10,
+                    }}
+                  >
+                    <div style={{ display: "grid", gap: 4 }}>
+                      <strong style={{ fontSize: "1rem" }}>{rec.nombre}</strong>
+                      <span className="m02-badge is-neutral" style={{ justifySelf: "start" }}>
+                        {rec.modalidad === "gras_sintetico" ? "Gras sintético" : rec.modalidad}
+                      </span>
+                    </div>
+                    <a
+                      href={agendaHref}
+                      className="m02-btn m02-btn-primary"
+                      onClick={(e) => {
+                        e.preventDefault();
+                        onNavigate(agendaHref);
+                      }}
+                    >
+                      Consultar horarios
+                    </a>
+                  </div>
+                );
+              })}
+            </div>
+          ) : (
+            <div className="m02-alert m02-alert-info" data-testid="sin-canchas">
+              <strong>No hay canchas para consultar</strong>
+              <p style={{ margin: "4px 0 0", fontWeight: 500 }}>
+                Este establecimiento no tiene canchas activas disponibles en este momento.
+              </p>
+            </div>
+          )}
+        </section>
+      )}
     </article>
   );
 }

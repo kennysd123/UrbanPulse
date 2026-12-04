@@ -8,6 +8,7 @@ export {
 export { useIdentityIsolation } from "./hooks/useIdentityIsolation";
 export {
   getOwnerEstablishmentHttps,
+  getPublicEstablishmentHttps,
   listOwnerEstablishmentsHttps,
 } from "./api/establecimientos.https.api";
 export {
@@ -17,6 +18,7 @@ export {
   type M02Categoria,
   type M02ColeccionPropia,
   type M02EstadoPublicacion,
+  type M02Ficha,
   type M02Navegacion,
   type M02Propia,
 } from "./types/establecimiento.https";

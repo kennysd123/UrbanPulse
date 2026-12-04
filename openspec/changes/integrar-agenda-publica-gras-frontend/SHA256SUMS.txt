@@ -1,0 +1,6 @@
+﻿c52bfa31539e92018f33587cc2945196ba2b1cd8be306e9a016a269a75d3a7c5  openspec/changes/integrar-agenda-publica-gras-frontend/.openspec.yaml
+e887e2c02e9ebf7db95af26fb5e1f457a84b82be969aaf6ffa94288439a64873  openspec/changes/integrar-agenda-publica-gras-frontend/proposal.md
+7d1af225a0f0c6e1d086639a8836a6fea626f55d7dbd81bfd3c12e8987eed30f  openspec/changes/integrar-agenda-publica-gras-frontend/design.md
+484d4fe98dbe8f6eb95aa7460a48fcbde707ae3a2ba8c8b01eea3dd953616215  openspec/changes/integrar-agenda-publica-gras-frontend/specs/consulta-agenda-publica-gras-web/spec.md
+6de0928f8ba7fce5cca3fa865f338b049ad0dee3f3987311a86f4c4c6a39063a  openspec/changes/integrar-agenda-publica-gras-frontend/tasks.md
+db4986a6e1b93850e30dd3f87850b9fd7925cc40b1ebcd5eb480236d7deef6ca  openspec/changes/integrar-agenda-publica-gras-frontend/approval.md

@@ -5,6 +5,7 @@ export {
   ownerScheduleHttpsRoute,
 } from "./api/disponibilidad.https.api";
 export { CourtAvailabilityPanel } from "./components/CourtAvailabilityPanel";
+export { CourtAgendaHttpsPage } from "./pages/CourtAgendaHttpsPage";
 export { CourtAgendaPage } from "./pages/CourtAgendaPage";
 export { OwnerCalendarPage } from "./pages/OwnerCalendarPage";
 export { OwnerAvailabilityEntryPage } from "./pages/OwnerAvailabilityEntryPage";

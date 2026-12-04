@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { appProfile } from "../shared/api/httpClient";
 import {
   availabilityEntryHttpsRoute,
+  CourtAgendaHttpsPage,
   CourtAgendaPage,
   CourtAvailabilityPanel,
   courtAgendaRoute,
@@ -378,10 +379,22 @@ export function App() {
     page = useHttpsPublic ? <PublicCatalogPage onNavigate={navigate} /> : <CatalogPage />;
   } else if (path === "/solicitudes/nueva") page = <EventRequestPage />;
   else if (courtAgenda) {
-    page = <CourtAgendaPage establishmentId={segment(courtAgenda[1])} resourceId={segment(courtAgenda[2])} />;
+    page = useHttpsPublic ? (
+      <CourtAgendaHttpsPage
+        establishmentId={segment(courtAgenda[1])}
+        resourceId={segment(courtAgenda[2])}
+        onNavigate={navigate}
+      />
+    ) : (
+      <CourtAgendaPage establishmentId={segment(courtAgenda[1])} resourceId={segment(courtAgenda[2])} />
+    );
   } else if (detail) {
     page = useHttpsPublic ? (
-      <PublicPlaceDetailPage id={segment(detail[1])} onNavigate={navigate} />
+      <PublicPlaceDetailPage
+        id={segment(detail[1])}
+        onNavigate={navigate}
+        getCourtAgendaUrl={courtAgendaRoute}
+      />
     ) : (
       <PlaceDetailPage
         id={segment(detail[1])}
