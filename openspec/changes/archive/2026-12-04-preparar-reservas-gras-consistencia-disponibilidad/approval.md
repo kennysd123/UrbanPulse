@@ -37,3 +37,13 @@ La autorización se limita a selección, espacio acreditado por fixtures, adquis
 Apply y Verify completados en el alcance experimental sobre la base efectiva registrada. 11/11 tareas, 4 requisitos y 14 escenarios del delta verificados. 7/7 unitarias, 20/20 SQLite y 18/18 de preservación. Los 120 casos normales multiproceso acreditaron exactamente un commit en cada caso incompatible y dos en cada caso compatible. Se verificaron por separado contención técnica, reversión, recuperación e idempotencia.
 
 La alineación de cierre se registra en las evidencias locales. PC-04 espacial y PC-05/N04 siguen abiertos en alcance operativo. Staging, commit, Sync, Archive y publicación siguen sin autorización. El manifiesto adjunto al Propose conserva la huella de la revisión aprobada previa a los cambios de seguimiento de Apply y Verify.
+
+## Cierre formal local · 2026-12-04
+
+Cierre autorizado por el responsable en FORMAL-CLOSE-R1 y reanudado tras preservar un archivo ajeno bajo RESUME-FORMAL-CLOSE-01. El commit técnico `beddbd9cf942b09b1fe2867b1e050ce35894fd53` coincide con el tree autorizado `ae3673d91ddeb03d792ea4ff2814423234584ad0`. El manifiesto de staging tiene SHA-256 `3071ae18d2edbd64958f552f60d8919eed57fcd85d46d2d06773a5a17e1ba626`.
+
+Sync `8666e96d3994bc32ce4838a27236ea560ffa36b9`. La [spec activa](../../../specs/confirmacion-consistente/spec.md) conserva los bytes históricos y añade exclusivamente cuatro requisitos y catorce escenarios experimentales. SHA-256 del blob activo `de3ed7ef6f2dae28d55445ae0d07f5e957d5602088f9eebb3e507000fc7e6106`. OpenSpec strict 41/41 y check-sdd conformes tras Sync.
+
+[SHA256SUMS.txt](SHA256SUMS.txt) conserva las huellas de los bytes locales de la revisión aprobada antes de Apply. Su SHA-256 es `95aa2bb1c09ff3183400b8f7c052951c9d0c4fb3a02c6a05639cf62425afdf7f`. Los objetos del commit técnico y de Archive tienen un dominio distinto. Tasks y Approval registran etapas posteriores; el manifiesto histórico conserva su significado. El ZIP Apply/Verify conserva SHA-256 `7341c0b262a2b57f4329645084129f7cf14ece68c6d8f10daf026426c52241ee`. El Verify acreditado comprende 45 pruebas y 124 rondas multiproceso. Los enlaces relativos del expediente histórico conservan la ubicación que tenían antes de Archive.
+
+Cierre local del fundamento experimental. Las obligaciones de N04 y los escenarios S08/S09 siguen vigentes. PC-04 espacial, PC-05/N04 operativo y PC-11 siguen abiertos. RF04/RF12 pendientes de implementación real, RF13 pendiente, DF-02 pendiente de formalización y ADR-012 en propuesta. Integración y publicación pendientes de autorización separada.
