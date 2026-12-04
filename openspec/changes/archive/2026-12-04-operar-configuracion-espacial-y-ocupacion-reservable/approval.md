@@ -22,3 +22,7 @@ La Fase 3 de cierre formal e integración conjunta con M08-R1 queda pendiente de
 ## Autorización de Fase 3
 
 El responsable declaró Apply + Verify conforme en «CF01-M08-R1 — PHASE3-CLOSE-INTEGRATE-01». Autorizó staging selectivo, commit técnico, Sync de las dos capabilities, Archive, planificación, integración con M08-R1 y Verify integrado. Se cotejaron 39 archivos candidatos, el ZIP aprobado y las siete entradas históricas. La anotación presente se incorpora al manifiesto actualizado de ejecución.
+
+## Cierre local
+
+Commit técnico 11af8d428cfceac7993878fadc701878605d6d1f. Sync aaa6eddc14575c52059b06627ba87b274cb962f4 de gestion-operativa-recursos y gestion-operativa-disponibilidad. Se verificó el delta añadido íntegro sobre cada destino y se conservaron los requisitos previos. Se archiva con 8/8 tareas verificadas. Integración y publicación tienen estados independientes.
