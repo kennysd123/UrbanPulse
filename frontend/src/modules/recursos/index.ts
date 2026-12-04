@@ -4,6 +4,12 @@ declare const __URBANPULSE_PROFILE__: "https" | "demo";
 
 export { ownerResourcesRoute } from "./api/recursos.api";
 export { listOwnerResourcesHttps, ownerResourcesEntryHttpsRoute, ownerResourcesHttpsRoute } from "./api/recursos.https.api";
+export {
+  getSpatialConfigurationHttps,
+  ownerSpatialHttpsRoute,
+  spatialEntryHttpsRoute,
+} from "./api/espacio.https.api";
+export type { CF01Espacio } from "./types/espacio.https";
 export type { M03Recurso } from "./types/recurso.https";
 
 export const ResourceDetailPage = __URBANPULSE_PROFILE__ === "demo"
@@ -29,4 +35,10 @@ export const OwnerResourceHttpsFormPage = lazy(() =>
 );
 export const OwnerResourceHttpsDetailPage = lazy(() =>
   import("./pages/OwnerResourceHttpsDetailPage").then((m) => ({ default: m.OwnerResourceHttpsDetailPage })),
+);
+export const OwnerSpatialEntryPage = lazy(() =>
+  import("./pages/OwnerSpatialEntryPage").then((m) => ({ default: m.OwnerSpatialEntryPage })),
+);
+export const OwnerSpatialConfigHttpsPage = lazy(() =>
+  import("./pages/OwnerSpatialConfigHttpsPage").then((m) => ({ default: m.OwnerSpatialConfigHttpsPage })),
 );
