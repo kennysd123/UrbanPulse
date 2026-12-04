@@ -7,7 +7,7 @@ Base `c14680e2916d9a5b9f4e3575297650dd2e950d5c`. Responsable indica quién lider
 | RF01 | HU01 | M02 | M03, M04 | Catálogo del piloto HTTPS por búsqueda, categoría y ubicación. Falta filtro por disponibilidad respaldada por M04. |
 | RF02 | HU02 | M02 | M03, M07 | Ficha pública HTTPS de establecimientos publicados. Recursos y oferta operativos se integran con M03 y M07. |
 | RF03 | HU03 | M04 | M02, M03 | Backend y frontend R1 integrados para vista previa privada de gras. Backend y frontend R2 (`UI-C03 V3`, `UI-C04 V3`) integrados localmente en `integration/sprint03-m04-completo` para agenda pública informativa sin sesión (pendiente de publicación). Evidencia de disponibilidad efectiva y RF03 integral pendientes. RF03 parcial. |
-| RF04 | HU03 (contextual) | M05 | M01, M03, M04, M08 | Pendiente reserva directa por bloque con pago aplicado y PC-05/N04. M05 en estado **Propose** (sin `Apply`). |
+| RF04 | HU03 (contextual) | M05 | M01, M03, M04, M08 | Pendiente reserva directa por bloque con pago aplicado y PC-05/N04. M05 Gras R1 acredita selección y adquisición experimentales, cerrado localmente y pendiente de integración. [Expediente M05-R1](../../../openspec/changes/archive/2026-12-04-preparar-reservas-gras-consistencia-disponibilidad/approval.md). |
 | RF05 | HU04 | M04 | M02, M03 | Pendiente consulta real por sala, fecha e intervalo. |
 | RF06 | HU04 (contextual) | M05 | M01, M03, M04, M08 | Pendiente reserva directa de karaoke con pago y N04. |
 | RF07 | HU05 | M06 | M01, M02, M03, M04, M07 | Alta contextual demo. Falta identidad de cliente pública y validación de unidad del evento con datos operativos. |
@@ -15,7 +15,7 @@ Base `c14680e2916d9a5b9f4e3575297650dd2e950d5c`. Responsable indica quién lider
 | RF09 | HU07 | M03 | M01, M02, M04, M08 | M04-R1 aporta horario semanal versionado de gras sintético y generación privada por recurso en el backend HTTPS integrado. El frontend privado R1 está integrado para gras sintético. Se preservan los contratos demo. Faltan otras modalidades y adelanto por recurso. |
 | RF10 | HU08 | M06 | M01, M02, M05, M07 | Lectura por titular en demo. Falta gestión, revisión y coordinación según DF-02. |
 | RF11 | HU09 | M08 | M01, M02, M03, M05, M06 | Pendiente intención real, importes y receptor fijados e idempotencia. |
-| RF12 | HU08 | M05 | M01, M04, M06, M08 | Precondición temporal parcial. Falta confirmación consistente con guardas conjuntas. |
+| RF12 | HU08 | M05 | M01, M04, M06, M08 | Precondición temporal parcial. Confirmación consistente operativa pendiente. El ensayo M05 Gras R1 aporta evidencia de exclusión, con S08/S09 de N04 aún pendientes de acreditación operativa. |
 | RF13 | Sin HU | M05 | M01, M04, M08 si se aprueba | Pendiente de decisión funcional. Carril independiente de devolución financiera. |
 | RF14 | HU10, HU14 | M05 | M01, M08 | Pendiente consulta autorizada de reservas y resumen de «aplicado», «pendiente» y «recibido». |
 | RF15 | HU11 | M02 | M01 | Revisión y transiciones administrativas verificadas en el piloto HTTPS. Alcance limitado a establecimientos. |
