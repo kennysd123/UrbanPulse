@@ -1,6 +1,15 @@
 import { useEffect, useState } from "react";
 import { appProfile } from "../shared/api/httpClient";
-import { CourtAgendaPage, CourtAvailabilityPanel, courtAgendaRoute } from "../modules/disponibilidad";
+import {
+  availabilityEntryHttpsRoute,
+  CourtAgendaPage,
+  CourtAvailabilityPanel,
+  courtAgendaRoute,
+  OwnerAvailabilityEntryPage,
+  OwnerBlocksPreviewHttpsPage,
+  OwnerScheduleHttpsPage,
+  ownerScheduleHttpsRoute,
+} from "../modules/disponibilidad";
 import {
   AdminEstablishmentsPage,
   AdminReviewDetailPage,
@@ -107,13 +116,21 @@ export function App() {
     return <AccountPage onNavigate={navigate} renderRoleActions={renderRoleActions} />;
   }
 
-  // Propietario HTTPS (/cuenta/establecimientos/** y /cuenta/recursos) — static & M03 routes before dynamic :id
+  // Propietario HTTPS (/cuenta/establecimientos/**, /cuenta/recursos y /cuenta/disponibilidad) — static & M03/M04 routes before dynamic :id
   if (
     path === ownerResourcesEntryHttpsRoute ||
+    path === availabilityEntryHttpsRoute ||
     path === "/cuenta/establecimientos" ||
     path.startsWith("/cuenta/establecimientos/")
   ) {
     const isResourcesEntry = path === ownerResourcesEntryHttpsRoute;
+    const isAvailabilityEntry = path === availabilityEntryHttpsRoute;
+    const dispBlocksMatch = path.match(/^\/cuenta\/establecimientos\/([^/]+)\/disponibilidad\/bloques$/);
+    const dispSchedMatch = !dispBlocksMatch
+      ? path.match(/^\/cuenta\/establecimientos\/([^/]+)\/disponibilidad$/)
+      : null;
+    const isAvailabilityRoute = Boolean(isAvailabilityEntry || dispBlocksMatch || dispSchedMatch);
+
     const resListMatch = path.match(/^\/cuenta\/establecimientos\/([^/]+)\/recursos$/);
     const resNewMatch = path.match(/^\/cuenta\/establecimientos\/([^/]+)\/recursos\/nuevo$/);
     const resEditMatch = path.match(/^\/cuenta\/establecimientos\/([^/]+)\/recursos\/([^/]+)\/editar$/);
@@ -125,13 +142,18 @@ export function App() {
       isResourcesEntry || resListMatch || resNewMatch || resEditMatch || resDetailMatch,
     );
 
-    const ownerEditMatch = !isResourcesRoute ? path.match(/^\/cuenta\/establecimientos\/([^/]+)\/editar$/) : null;
+    const ownerEditMatch =
+      !isResourcesRoute && !isAvailabilityRoute
+        ? path.match(/^\/cuenta\/establecimientos\/([^/]+)\/editar$/)
+        : null;
     const ownerDetailMatch =
-      !isResourcesRoute && path !== "/cuenta/establecimientos/nuevo" && !ownerEditMatch
+      !isResourcesRoute && !isAvailabilityRoute && path !== "/cuenta/establecimientos/nuevo" && !ownerEditMatch
         ? path.match(/^\/cuenta\/establecimientos\/([^/]+)$/)
         : null;
 
     const activeEstId =
+      dispBlocksMatch?.[1] ??
+      dispSchedMatch?.[1] ??
       resListMatch?.[1] ??
       resNewMatch?.[1] ??
       resEditMatch?.[1] ??
@@ -165,6 +187,14 @@ export function App() {
         icon: <M02Icon kind="places" size={18} />,
       },
       {
+        id: "owner-availability",
+        label: "Disponibilidad",
+        mobileLabel: "Horarios",
+        href: activeEstId ? ownerScheduleHttpsRoute(segment(activeEstId)) : availabilityEntryHttpsRoute,
+        active: isAvailabilityRoute,
+        icon: <M02Icon kind="dashboard" size={18} />,
+      },
+      {
         id: "owner-account",
         label: "Mi cuenta",
         mobileLabel: "Cuenta",
@@ -176,7 +206,26 @@ export function App() {
 
     let ownerPage = <OwnerHttpsListPage onNavigate={navigate} />;
     let breadcrumb = "Propietario / Mis establecimientos";
-    if (isResourcesEntry) {
+    if (isAvailabilityEntry) {
+      ownerPage = <OwnerAvailabilityEntryPage onNavigate={navigate} />;
+      breadcrumb = "Propietario / Disponibilidad";
+    } else if (dispBlocksMatch) {
+      ownerPage = (
+        <OwnerBlocksPreviewHttpsPage
+          establecimientoId={segment(dispBlocksMatch[1])}
+          onNavigate={navigate}
+        />
+      );
+      breadcrumb = "Propietario / Disponibilidad / Bloques generados";
+    } else if (dispSchedMatch) {
+      ownerPage = (
+        <OwnerScheduleHttpsPage
+          establecimientoId={segment(dispSchedMatch[1])}
+          onNavigate={navigate}
+        />
+      );
+      breadcrumb = "Propietario / Disponibilidad / Horario semanal";
+    } else if (isResourcesEntry) {
       ownerPage = <OwnerResourcesEntryPage onNavigate={navigate} />;
       breadcrumb = "Propietario / Recursos";
     } else if (resNewMatch) {

@@ -1,5 +1,6 @@
 export { ownerResourcesRoute } from "./api/recursos.api";
-export { ownerResourcesEntryHttpsRoute, ownerResourcesHttpsRoute } from "./api/recursos.https.api";
+export { listOwnerResourcesHttps, ownerResourcesEntryHttpsRoute, ownerResourcesHttpsRoute } from "./api/recursos.https.api";
+export type { M03Recurso } from "./types/recurso.https";
 export {
   ResourceDetailPage,
   ResourceFormPage,

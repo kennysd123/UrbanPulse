@@ -361,6 +361,18 @@ export function OwnerResourceHttpsDetailPage({
             >
               ← Volver al inventario
             </a>
+            {resource.modalidad === "gras_sintetico" && (
+              <a
+                href={`/cuenta/establecimientos/${encodeURIComponent(establecimientoId)}/disponibilidad/bloques`}
+                className="m02-btn m02-btn-secondary"
+                onClick={(e) => {
+                  e.preventDefault();
+                  onNavigate(`/cuenta/establecimientos/${encodeURIComponent(establecimientoId)}/disponibilidad/bloques`);
+                }}
+              >
+                Ver bloques configurados
+              </a>
+            )}
             {!isRetired && (
               <a
                 href={ownerResourceEditHttpsRoute(establecimientoId, recursoId)}

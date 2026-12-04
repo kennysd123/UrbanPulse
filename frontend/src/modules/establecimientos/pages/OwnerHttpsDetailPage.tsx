@@ -256,6 +256,18 @@ export function OwnerHttpsDetailPage({
             >
               Gestionar recursos
             </a>
+            {item.categoria === "cancha" && (
+              <a
+                href={`/cuenta/establecimientos/${encodeURIComponent(item.establecimientoId)}/disponibilidad`}
+                className="m02-btn m02-btn-secondary"
+                onClick={(e) => {
+                  e.preventDefault();
+                  onNavigate(`/cuenta/establecimientos/${encodeURIComponent(item.establecimientoId)}/disponibilidad`);
+                }}
+              >
+                Horarios y bloques
+              </a>
+            )}
             {item.estadoPublicacion === "borrador" && (
               <a
                 href={`/cuenta/establecimientos/${encodeURIComponent(item.establecimientoId)}/editar`}
