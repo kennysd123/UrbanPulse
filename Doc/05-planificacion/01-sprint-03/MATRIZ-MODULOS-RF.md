@@ -6,8 +6,8 @@ Base `c14680e2916d9a5b9f4e3575297650dd2e950d5c`. Responsable indica quién lider
 |---|---|---|---|---|
 | RF01 | HU01 | M02 | M03, M04 | Catálogo del piloto HTTPS por búsqueda, categoría y ubicación. Falta filtro por disponibilidad respaldada por M04. |
 | RF02 | HU02 | M02 | M03, M07 | Ficha pública HTTPS de establecimientos publicados. Recursos y oferta operativos se integran con M03 y M07. |
-| RF03 | HU03 | M04 | M02, M03 | Backend y frontend R1 integrados para vista previa privada de gras. Backend R2 integrado para agenda pública conservadora. UI-C04 y evidencia de disponibilidad efectiva pendientes. RF03 parcial. |
-| RF04 | HU03 (contextual) | M05 | M01, M03, M04, M08 | Pendiente reserva directa por bloque con pago aplicado y PC-05/N04. |
+| RF03 | HU03 | M04 | M02, M03 | Backend y frontend R1 integrados para vista previa privada de gras. Backend y frontend R2 (`UI-C03 V3`, `UI-C04 V3`) integrados localmente en `integration/sprint03-m04-completo` para agenda pública informativa sin sesión (pendiente de publicación). Evidencia de disponibilidad efectiva y RF03 integral pendientes. RF03 parcial. |
+| RF04 | HU03 (contextual) | M05 | M01, M03, M04, M08 | Pendiente reserva directa por bloque con pago aplicado y PC-05/N04. M05 en estado **Propose** (sin `Apply`). |
 | RF05 | HU04 | M04 | M02, M03 | Pendiente consulta real por sala, fecha e intervalo. |
 | RF06 | HU04 (contextual) | M05 | M01, M03, M04, M08 | Pendiente reserva directa de karaoke con pago y N04. |
 | RF07 | HU05 | M06 | M01, M02, M03, M04, M07 | Alta contextual demo. Falta identidad de cliente pública y validación de unidad del evento con datos operativos. |
