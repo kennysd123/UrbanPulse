@@ -1,5 +1,6 @@
-import { useEffect, useState } from "react";
+import { lazy, useEffect, useState } from "react";
 import { appProfile } from "../shared/api/httpClient";
+import { ChunkErrorBoundary } from "../shared/components/ChunkErrorBoundary";
 import {
   availabilityEntryHttpsRoute,
   CourtAgendaHttpsPage,
@@ -42,9 +43,14 @@ import {
   registerRoute,
   type UserRole,
 } from "../modules/usuarios";
-import { OwnerLayout } from "./layouts/OwnerLayout";
 import { PortalShellLayout, type PortalNavItem } from "./layouts/PortalShellLayout";
 import { PublicLayout } from "./layouts/PublicLayout";
+
+declare const __URBANPULSE_PROFILE__: "https" | "demo";
+
+const OwnerLayout = __URBANPULSE_PROFILE__ === "demo"
+  ? lazy(() => import("./layouts/OwnerLayout").then((m) => ({ default: m.OwnerLayout })))
+  : null;
 
 function segment(value: string) {
   try {
@@ -70,9 +76,27 @@ export function App() {
 
   const path = url.split("?")[0].replace(/\/+$/, "") || "/";
 
-  if (path === "/propietario" || path.startsWith("/propietario/")) return <OwnerLayout />;
-  if (path === loginRoute) return <LoginPage onNavigate={navigate} />;
-  if (path === registerRoute) return <RegisterPage onNavigate={navigate} />;
+  if ((path === "/propietario" || path.startsWith("/propietario/")) && OwnerLayout) {
+    return (
+      <ChunkErrorBoundary resetKey={url}>
+        <OwnerLayout />
+      </ChunkErrorBoundary>
+    );
+  }
+  if (path === loginRoute) {
+    return (
+      <ChunkErrorBoundary resetKey={url}>
+        <LoginPage onNavigate={navigate} />
+      </ChunkErrorBoundary>
+    );
+  }
+  if (path === registerRoute) {
+    return (
+      <ChunkErrorBoundary resetKey={url}>
+        <RegisterPage onNavigate={navigate} />
+      </ChunkErrorBoundary>
+    );
+  }
   if (path === accountRoute) {
     const renderRoleActions = (roles: UserRole[]) => (
       <>
@@ -114,7 +138,11 @@ export function App() {
         )}
       </>
     );
-    return <AccountPage onNavigate={navigate} renderRoleActions={renderRoleActions} />;
+    return (
+      <ChunkErrorBoundary resetKey={url}>
+        <AccountPage onNavigate={navigate} renderRoleActions={renderRoleActions} />
+      </ChunkErrorBoundary>
+    );
   }
 
   // Propietario HTTPS (/cuenta/establecimientos/**, /cuenta/recursos y /cuenta/disponibilidad) — static & M03/M04 routes before dynamic :id
@@ -296,7 +324,9 @@ export function App() {
 
     return (
       <PortalShellLayout roleBadge="Propietario" breadcrumb={breadcrumb} navItems={ownerNav} onNavigate={navigate}>
-        {ownerPage}
+        <ChunkErrorBoundary resetKey={url}>
+          {ownerPage}
+        </ChunkErrorBoundary>
       </PortalShellLayout>
     );
   }
@@ -359,7 +389,9 @@ export function App() {
 
     return (
       <PortalShellLayout roleBadge="Administrador" breadcrumb={breadcrumb} navItems={adminNav} onNavigate={navigate}>
-        {adminPage}
+        <ChunkErrorBoundary resetKey={url}>
+          {adminPage}
+        </ChunkErrorBoundary>
       </PortalShellLayout>
     );
   }
@@ -376,10 +408,10 @@ export function App() {
   let page = null;
   if (path === "/") page = <HomePage />;
   else if (path === "/establecimientos") {
-    page = useHttpsPublic ? <PublicCatalogPage onNavigate={navigate} /> : <CatalogPage />;
-  } else if (path === "/solicitudes/nueva") page = <EventRequestPage />;
+    page = useHttpsPublic || !CatalogPage ? <PublicCatalogPage onNavigate={navigate} /> : <CatalogPage />;
+  } else if (path === "/solicitudes/nueva" && EventRequestPage) page = <EventRequestPage />;
   else if (courtAgenda) {
-    page = useHttpsPublic ? (
+    page = useHttpsPublic || !CourtAgendaPage ? (
       <CourtAgendaHttpsPage
         establishmentId={segment(courtAgenda[1])}
         resourceId={segment(courtAgenda[2])}
@@ -389,7 +421,7 @@ export function App() {
       <CourtAgendaPage establishmentId={segment(courtAgenda[1])} resourceId={segment(courtAgenda[2])} />
     );
   } else if (detail) {
-    page = useHttpsPublic ? (
+    page = useHttpsPublic || !PlaceDetailPage ? (
       <PublicPlaceDetailPage
         id={segment(detail[1])}
         onNavigate={navigate}
@@ -400,10 +432,12 @@ export function App() {
         id={segment(detail[1])}
         backUrl={backUrl}
         getCourtAgendaUrl={courtAgendaRoute}
-        renderFallbackAvailability={(resources) => <CourtAvailabilityPanel resources={resources} />}
+        renderFallbackAvailability={(resources) =>
+          CourtAvailabilityPanel ? <CourtAvailabilityPanel resources={resources} /> : null
+        }
       />
     );
-  } else if (request) page = <RequestDetailPage id={segment(request[1])} />;
+  } else if (request && RequestDetailPage) page = <RequestDetailPage id={segment(request[1])} />;
   else {
     page = (
       <div className="state">
@@ -417,7 +451,9 @@ export function App() {
 
   return (
     <PublicLayout path={path} catalogActive={catalogActive} detail={Boolean(detail)} eventActive={eventActive}>
-      {page}
+      <ChunkErrorBoundary resetKey={url}>
+        {page}
+      </ChunkErrorBoundary>
     </PublicLayout>
   );
 }

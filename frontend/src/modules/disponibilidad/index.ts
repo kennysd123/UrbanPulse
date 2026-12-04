@@ -1,13 +1,30 @@
+import { lazy } from "react";
+
+declare const __URBANPULSE_PROFILE__: "https" | "demo";
+
 export { courtAgendaRoute, ownerCalendarRoute } from "./api/disponibilidad.api";
 export {
   availabilityEntryHttpsRoute,
   ownerBlocksPreviewHttpsRoute,
   ownerScheduleHttpsRoute,
 } from "./api/disponibilidad.https.api";
-export { CourtAvailabilityPanel } from "./components/CourtAvailabilityPanel";
-export { CourtAgendaHttpsPage } from "./pages/CourtAgendaHttpsPage";
-export { CourtAgendaPage } from "./pages/CourtAgendaPage";
-export { OwnerCalendarPage } from "./pages/OwnerCalendarPage";
-export { OwnerAvailabilityEntryPage } from "./pages/OwnerAvailabilityEntryPage";
-export { OwnerScheduleHttpsPage } from "./pages/OwnerScheduleHttpsPage";
-export { OwnerBlocksPreviewHttpsPage } from "./pages/OwnerBlocksPreviewHttpsPage";
+export { CourtAgendaPage } from "./pages/CourtAgendaDemoLazy";
+
+export const CourtAvailabilityPanel = __URBANPULSE_PROFILE__ === "demo"
+  ? lazy(() => import("./components/CourtAvailabilityPanel").then((m) => ({ default: m.CourtAvailabilityPanel })))
+  : () => null;
+export const CourtAgendaHttpsPage = lazy(() =>
+  import("./pages/CourtAgendaHttpsPage").then((m) => ({ default: m.CourtAgendaHttpsPage })),
+);
+export const OwnerCalendarPage = __URBANPULSE_PROFILE__ === "demo"
+  ? lazy(() => import("./pages/OwnerCalendarPage").then((m) => ({ default: m.OwnerCalendarPage })))
+  : () => null;
+export const OwnerAvailabilityEntryPage = lazy(() =>
+  import("./pages/OwnerAvailabilityEntryPage").then((m) => ({ default: m.OwnerAvailabilityEntryPage })),
+);
+export const OwnerScheduleHttpsPage = lazy(() =>
+  import("./pages/OwnerScheduleHttpsPage").then((m) => ({ default: m.OwnerScheduleHttpsPage })),
+);
+export const OwnerBlocksPreviewHttpsPage = lazy(() =>
+  import("./pages/OwnerBlocksPreviewHttpsPage").then((m) => ({ default: m.OwnerBlocksPreviewHttpsPage })),
+);

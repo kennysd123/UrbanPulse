@@ -92,6 +92,31 @@ export default defineConfig(({ command, mode }) => {
   return {
     define: { __URBANPULSE_PROFILE__: JSON.stringify(profile) },
     plugins: [tailwindcss(), apiNotEnabledGuard(isEnabledApiPath)],
+    build: {
+      rolldownOptions: {
+        output: {
+          manualChunks(id) {
+            const normalized = id.replace(/\\/g, "/");
+            if (
+              normalized.includes("/node_modules/react/") ||
+              normalized.includes("/node_modules/react-dom/") ||
+              normalized.includes("/node_modules/scheduler/")
+            ) {
+              return "vendor-react";
+            }
+            if (
+              normalized.includes("/node_modules/socket.io-client/") ||
+              normalized.includes("/node_modules/engine.io-client/") ||
+              normalized.includes("/node_modules/socket.io-parser/") ||
+              normalized.includes("/node_modules/engine.io-parser/")
+            ) {
+              return "vendor-realtime";
+            }
+            return undefined;
+          },
+        },
+      },
+    },
     server: { host: "127.0.0.1", port: 5173, strictPort: true, ...(httpsConfig ? { https: httpsConfig } : {}), proxy },
     preview: { host: "127.0.0.1", port: 4173, strictPort: true, ...(httpsConfig ? { https: httpsConfig } : {}), proxy },
   };
