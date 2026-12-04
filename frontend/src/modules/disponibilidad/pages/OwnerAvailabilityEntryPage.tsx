@@ -19,6 +19,8 @@ import {
   ownerScheduleHttpsRoute,
 } from "../api/disponibilidad.https.api";
 
+import { isCompleteCollection, shouldRedirectToOnlyEstablishment } from "../utils/availabilityPagination";
+
 const SELECTOR_LIMITE = 20;
 
 function formatEstado(estado: M02EstadoPublicacion): string {
@@ -70,8 +72,7 @@ export function OwnerAvailabilityEntryPage({
       .then((data) => {
         if (ctrl.signal.aborted || !guard.isCurrent()) return;
         const compatible = data.establecimientos.filter((e) => e.categoria === "cancha");
-        const isCompleteCollection = data.navegacion.desplazamiento === 0 && !data.navegacion.hayMas;
-        if (isCompleteCollection && compatible.length === 1) {
+        if (shouldRedirectToOnlyEstablishment(data.navegacion, compatible.length)) {
           onNavigate(ownerScheduleHttpsRoute(compatible[0].establecimientoId));
           return;
         }
@@ -150,8 +151,8 @@ export function OwnerAvailabilityEntryPage({
     );
   }
 
-  const isPartialPage = Boolean(nav && (nav.desplazamiento > 0 || nav.hayMas));
-  const isCompleteEmpty = Boolean(nav && nav.desplazamiento === 0 && !nav.hayMas && compatibleItems.length === 0);
+  const isPartialPage = Boolean(nav && !isCompleteCollection(nav));
+  const isCompleteEmpty = Boolean(nav && isCompleteCollection(nav) && compatibleItems.length === 0);
 
   return (
     <section aria-labelledby="disp-entry-title" style={{ display: "grid", gap: 18 }}>

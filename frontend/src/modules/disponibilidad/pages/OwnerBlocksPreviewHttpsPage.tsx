@@ -27,6 +27,8 @@ import {
   type M04MotivoIndeterminada,
 } from "../types/disponibilidad.https";
 
+const RESOURCE_PAGE_SIZE = 50;
+
 function formatEstado(estado: M02EstadoPublicacion): string {
   return M02_ESTADOS.find((e) => e.value === estado)?.label ?? estado;
 }
@@ -70,7 +72,12 @@ export function OwnerBlocksPreviewHttpsPage({
   const [establishment, setEstablishment] = useState<M02Propia | null>(null);
   const [resources, setResources] = useState<M03Recurso[]>([]);
   const [resOffset, setResOffset] = useState(0);
-  const [resHasMore, setResHasMore] = useState(false);
+  const [resourceNavigation, setResourceNavigation] = useState<
+    Awaited<ReturnType<typeof listOwnerResourcesHttps>>["navegacion"] | null
+  >(null);
+  const nextResourceOffset = resourceNavigation?.hayMas && !resourceNavigation.limiteNavegacionAlcanzado
+    ? resourceNavigation.siguienteDesplazamiento
+    : null;
   const [selectedResourceId, setSelectedResourceId] = useState<string>("");
   const [fecha, setFecha] = useState<string>(() => limaTodayIso());
   const [blocksData, setBlocksData] = useState<M04Bloques | null>(null);
@@ -90,6 +97,7 @@ export function OwnerBlocksPreviewHttpsPage({
       blocksRef.current?.abort();
       setEstablishment(null);
       setResources([]);
+      setResourceNavigation(null);
       setBlocksData(null);
       setLoadingInit(false);
       return;
@@ -111,14 +119,14 @@ export function OwnerBlocksPreviewHttpsPage({
 
     Promise.all([
       getOwnerEstablishmentHttps(establecimientoId, ctrl.signal),
-      listOwnerResourcesHttps(establecimientoId, { limite: 50, desplazamiento: resOffset }, ctrl.signal),
+      listOwnerResourcesHttps(establecimientoId, { limite: RESOURCE_PAGE_SIZE, desplazamiento: resOffset }, ctrl.signal),
     ])
       .then(([estData, resList]) => {
         if (ctrl.signal.aborted || !guard.isCurrent()) return;
         setEstablishment(estData);
         const grasResources = resList.recursos.filter((r) => r.modalidad === "gras_sintetico");
         setResources(grasResources);
-        setResHasMore(resList.navegacion.hayMas);
+        setResourceNavigation(resList.navegacion);
         setSelectedResourceId((prev) =>
           grasResources.some((r) => r.recursoId === prev) ? prev : grasResources[0]?.recursoId ?? "",
         );
@@ -334,23 +342,25 @@ export function OwnerBlocksPreviewHttpsPage({
           </div>
         </div>
 
-        {(resOffset > 0 || resHasMore) && (
+        {(resOffset > 0 || resourceNavigation?.hayMas || resourceNavigation?.limiteNavegacionAlcanzado) && (
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
-            <span className="m02-hint">Mostrando recursos desde desplazamiento {resOffset}.</span>
+            <span className="m02-hint">Mostrando recursos desde desplazamiento {resOffset}.
+              {resourceNavigation?.limiteNavegacionAlcanzado ? " Límite de navegación alcanzado." : ""}
+            </span>
             <div style={{ display: "flex", gap: 8 }}>
               <button
                 type="button"
                 className="m02-btn m02-btn-secondary"
                 disabled={resOffset <= 0}
-                onClick={() => setResOffset((o) => Math.max(0, o - 50))}
+                onClick={() => setResOffset((o) => Math.max(0, o - (resourceNavigation?.limite ?? RESOURCE_PAGE_SIZE)))}
               >
                 ← Recursos anteriores
               </button>
               <button
                 type="button"
                 className="m02-btn m02-btn-secondary"
-                disabled={!resHasMore}
-                onClick={() => setResOffset((o) => o + 50)}
+                disabled={nextResourceOffset === null}
+                onClick={() => { if (nextResourceOffset !== null) setResOffset(nextResourceOffset); }}
               >
                 Siguientes recursos →
               </button>
@@ -376,7 +386,7 @@ export function OwnerBlocksPreviewHttpsPage({
         <div className="m02-glass-card">
           <EmptyState title="No hay recursos de gras en esta página">
             <p style={{ margin: "0 0 12px" }}>
-              {resHasMore || resOffset > 0
+              {resourceNavigation?.hayMas || resourceNavigation?.limiteNavegacionAlcanzado || resOffset > 0
                 ? "Esta página de inventario no contiene recursos de gras sintético. Navega entre páginas de recursos o registra uno nuevo."
                 : "Registra al menos un recurso de gras en el establecimiento para consultar sus bloques generados."}
             </p>
