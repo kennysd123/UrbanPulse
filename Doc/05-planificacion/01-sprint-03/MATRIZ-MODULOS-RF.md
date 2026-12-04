@@ -14,15 +14,15 @@ Base `c14680e2916d9a5b9f4e3575297650dd2e950d5c`. Responsable indica quién lider
 | RF08 | HU06 | M02 | M01, M07, M08 | Alta con vínculo atómico y gestión de borradores propios en el piloto HTTPS. Condiciones financieras y receptor quedan para M08. |
 | RF09 | HU07 | M03 | M01, M02, M04, M08 | M04-R1 aporta horario semanal versionado de gras sintético y generación privada por recurso en el backend HTTPS integrado. El frontend privado R1 está integrado para gras sintético. Se preservan los contratos demo. Faltan otras modalidades y adelanto por recurso. |
 | RF10 | HU08 | M06 | M01, M02, M05, M07 | Lectura por titular en demo. Falta gestión, revisión y coordinación según DF-02. |
-| RF11 | HU09 | M08 | M01, M02, M03, M05, M06 | Pendiente intención real, importes y receptor fijados e idempotencia. |
+| RF11 | HU09 | M08 | M01, M02, M03, M05, M06 | M08-R1 fija condiciones e idempotencia local en su alcance interno. Intento electrónico real y vinculación del receptor pendientes. |
 | RF12 | HU08 | M05 | M01, M04, M06, M08 | Precondición temporal parcial. Confirmación consistente operativa pendiente. El ensayo M05 Gras R1 aporta evidencia de exclusión, con S08/S09 de N04 aún pendientes de acreditación operativa. |
 | RF13 | Sin HU | M05 | M01, M04, M08 si se aprueba | Pendiente de decisión funcional. Carril independiente de devolución financiera. |
 | RF14 | HU10, HU14 | M05 | M01, M08 | Pendiente consulta autorizada de reservas y resumen de «aplicado», «pendiente» y «recibido». |
 | RF15 | HU11 | M02 | M01 | Revisión y transiciones administrativas verificadas en el piloto HTTPS. Alcance limitado a establecimientos. |
 | RF16 | HU13 | M02 | — | Par de coordenadas en el piloto HTTPS. RF16 parcial mientras se define el proveedor y se verifica el recorrido de mapa. |
 | RF17 | HU12 | M02 | — | Enlace de WhatsApp generado a partir del contacto autorizado en el piloto HTTPS. Revocación verificada en backend y recorrido frontend pendiente. |
-| RF18 | HU09 | M08 | M02, M05 | Pendiente verificación de proveedor y procesamiento idempotente de resultados. |
-| RF19 | HU09 | M08 | M05 | Pendiente reflejar resultado/aplicación en Reserva, conciliación y posible devolución. M05 lidera la confirmación N04. |
+| RF18 | HU09 | M08 | M02, M05 | M08-R1 verifica guardas internas con dobles de prueba. Verificación externa y webhooks pendientes. |
+| RF19 | HU09 | M08 | M05 | M08-R1 verifica evidencia y aplicación única en su contrato interno. Reflejo en Reserva, conciliación y devolución pendientes. M05 lidera confirmación N04. |
 | RF20 | HU14 | M08 | M01, M02, M05 | Pendiente registro autorizado completo positivo, unicidad, correcciones e historial. |
 
 M01 habilita operaciones según el actor y M07 aporta oferta y servicios acordados. Tras el SHA base, M01 implementó y verificó identidad y sesión HTTPS del piloto. Esto habilita la futura integración de los módulos consumidores. El backend R1 está cerrado en la rama de Usuarios. Su integración con F00 y la publicación siguen pendientes. El estado de cada RF en la tabla conserva el alcance acreditado de la base. Ambos tienen criterios de cierre en el plan y conservan la trazabilidad existente. RF02/RF09/RF10 carecen de origen explícito en drivers. RF04/RF06 conservan su relación contextual con HU. DF-02 está aprobada funcionalmente, con formalización detallada pendiente.
