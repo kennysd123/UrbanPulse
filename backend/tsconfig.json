@@ -35,6 +35,8 @@
     "test/solicitudes/aplicacion/registrar-solicitud-evento.test.ts",
     "src/reservas/aplicacion/evaluar-precondicion-temporal-evento.ts",
     "test/reservas/aplicacion/evaluar-precondicion-temporal-evento.test.ts",
+    "test/reservas/seleccion-gras-ensayo.test.ts",
+    "test/reservas/adquisicion-gras-ensayo.test.ts",
     "src/solicitudes/infraestructura/repositorio-solicitudes-evento-sql.ts",
     "src/solicitudes/presentacion/dto-solicitud-evento.ts",
     "src/solicitudes/presentacion/controlador-solicitud-evento.ts",
