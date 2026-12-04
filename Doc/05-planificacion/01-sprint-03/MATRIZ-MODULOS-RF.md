@@ -1,6 +1,6 @@
 # Matriz M01–M08 y RF01–RF20
 
-CF01 amplía la cobertura parcial de RF09 con configuración espacial y ocupación operativa privada. RF03 conserva agenda informativa y RF04/RF12 siguen pendientes en su alcance operativo. [Expediente CF01](../../../openspec/changes/archive/2026-12-04-operar-configuracion-espacial-y-ocupacion-reservable/approval.md).
+CF01, cerrado e integrado localmente con M08-R1, amplía la cobertura parcial de RF09 con configuración espacial y ocupación operativa privada. RF03 conserva agenda informativa y RF04/RF12 siguen pendientes en su alcance operativo. [Expediente CF01](../../../openspec/changes/archive/2026-12-04-operar-configuracion-espacial-y-ocupacion-reservable/approval.md).
 
 Base `c14680e2916d9a5b9f4e3575297650dd2e950d5c`. Responsable indica quién lidera el backlog del RF. Colaboradores aportan contratos o contexto sin crear una HU, un driver ni un RF nuevo. Ver [RF oficiales](../../01-analisis-de-sistema/03-requisitos-funcionales.md) y el [plan](PLAN-MAESTRO-MODULAR-V2.md).
 
@@ -14,7 +14,7 @@ Base `c14680e2916d9a5b9f4e3575297650dd2e950d5c`. Responsable indica quién lider
 | RF06 | HU04 (contextual) | M05 | M01, M03, M04, M08 | Pendiente reserva directa de karaoke con pago y N04. |
 | RF07 | HU05 | M06 | M01, M02, M03, M04, M07 | Alta contextual demo. Falta identidad de cliente pública y validación de unidad del evento con datos operativos. |
 | RF08 | HU06 | M02 | M01, M07, M08 | Alta con vínculo atómico y gestión de borradores propios en el piloto HTTPS. Condiciones financieras y receptor quedan para M08. |
-| RF09 | HU07 | M03 | M01, M02, M04, M08 | M04-R1 aporta horario semanal versionado de gras sintético y generación privada por recurso en el backend HTTPS integrado. El frontend privado R1 está integrado para gras sintético. Se preservan los contratos demo. Faltan otras modalidades y adelanto por recurso. |
+| RF09 | HU07 | M03 | M01, M02, M04, M08 | M04-R1 aporta horario semanal versionado de gras sintético y generación privada por recurso en el backend HTTPS integrado. El frontend privado R1 está integrado para gras sintético. CF01 aporta espacio versionado y registro privado de restricciones y compromisos. Se preservan los contratos demo. Faltan otras modalidades y adelanto por recurso. |
 | RF10 | HU08 | M06 | M01, M02, M05, M07 | Lectura por titular en demo. Falta gestión, revisión y coordinación según DF-02. |
 | RF11 | HU09 | M08 | M01, M02, M03, M05, M06 | M08-R1 fija condiciones e idempotencia local en su alcance interno. Intento electrónico real y vinculación del receptor pendientes. |
 | RF12 | HU08 | M05 | M01, M04, M06, M08 | Precondición temporal parcial. Confirmación consistente operativa pendiente. El ensayo M05 Gras R1 aporta evidencia de exclusión, con S08/S09 de N04 aún pendientes de acreditación operativa. |
