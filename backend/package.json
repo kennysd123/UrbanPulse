@@ -22,5 +22,14 @@
   "dependencies": {
     "socket.io": "^4.8.4",
     "swagger-ui-dist": "5.35.0"
+  },
+  "overrides": {
+    "engine.io-client": {
+      "ws": "8.23.0"
+    },
+    "test-exclude": {
+      "glob": "14.0.6",
+      "minimatch": "11.0.8"
+    }
   }
 }
