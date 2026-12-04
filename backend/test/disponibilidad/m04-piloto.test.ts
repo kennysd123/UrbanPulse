@@ -294,6 +294,14 @@ test("Piloto HTTPS real y CLI OBS01: emisión, 16/17 bloques, concurrencia, revo
     assert.equal((await altaCf("POST", ocupaciones, { ...limpia, clienteId: "no-permitido" }, "privacidad")).status, 400);
     const creadaCf = await altaCf("POST", ocupaciones, limpia, "limpieza-uno");
     assert.equal(creadaCf.status, 201);
+    assert.equal((await altaCf("POST", ocupaciones, limpia, "limpieza-uno")).data, creadaCf.data);
+    const { categoria: _categoria, ...datosExterno } = limpia;
+    const externo = { ...datosExterno, tipo: "compromiso_externo", canal: "telefono",
+      periodo: { ...periodo, inicio: periodo.fin, fin: futura + "T10:00:00" } };
+    const creadaExterna = await altaCf("POST", ocupaciones, externo, "externa-uno");
+    assert.equal(creadaExterna.status, 201);
+    assert.equal(JSON.parse(creadaExterna.data).tipo, "compromiso_externo");
+    assert.equal((await altaCf("POST", ocupaciones, externo, "externa-uno")).data, creadaExterna.data);
     assert.equal((await altaCf("POST", ocupaciones, limpia, "colision")).status, 409);
     const publicaConOcupacion = await enviar("GET", agenda);
     assert.equal(publicaConOcupacion.status, 200);
@@ -307,6 +315,13 @@ test("Piloto HTTPS real y CLI OBS01: emisión, 16/17 bloques, concurrencia, revo
     const { tipo: _tipo, ...datosRevision } = limpia;
     assert.equal((await altaCf("PATCH", ocupacion, { ...datosRevision, revisionEsperada: 1, motivo: "Corrección del fixture" }, "correccion")).status, 200);
     assert.equal((await altaCf("POST", ocupacion + "/revocacion", { revisionEsperada: 2, motivo: "Termina el ensayo" }, "revo")).status, 200);
+    const desdeExterna = new URLSearchParams({ desde: externo.periodo.inicio, hasta: externo.periodo.fin, zona: periodo.zona });
+    const ventanaExterna = await enviar("GET", ocupaciones + "?" + desdeExterna, prop);
+    assert.equal(ventanaExterna.status, 200);
+    assert.equal(JSON.parse(ventanaExterna.data).ocupaciones[0].tipo, "compromiso_externo");
+    const idExterna = JSON.parse(creadaExterna.data).ocupacionId;
+    assert.equal((await altaCf("POST", ocupaciones + "/" + idExterna + "/revocacion",
+      { revisionEsperada: 1, motivo: "Finaliza compromiso externo de prueba" }, "revoca-externa")).status, 200);
     ejecutar("revocar-cf01", acreditacionCf, "operador revoca cobertura");
     const query = new URLSearchParams({ desde: periodo.inicio, hasta: periodo.fin, zona: periodo.zona });
     const lista = JSON.parse((await enviar("GET", ocupaciones + "?" + query, prop)).data);

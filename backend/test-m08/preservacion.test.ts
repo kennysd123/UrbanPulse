@@ -6,6 +6,7 @@ import { dirname, relative, resolve, sep } from "node:path";
 import { test } from "node:test";
 import ts from "typescript";
 import { openapiAgendaGrasHttps } from "../src/disponibilidad/presentacion/openapi-agenda-gras-https.js";
+import { openapiCf01 } from "../src/disponibilidad/presentacion/openapi-cf01.js";
 import { openapiDisponibilidadHttps } from "../src/disponibilidad/presentacion/openapi-disponibilidad-https.js";
 import { openapiEstablecimientosHttps } from "../src/establecimientos/presentacion/openapi-establecimientos-https.js";
 import { openapiRecursosHttps } from "../src/recursos/presentacion/openapi-recursos-https.js";
@@ -41,6 +42,20 @@ test("R1-18 frontera HTTP: Swagger HTTPS conserva 22/23 y las huellas de la base
     assert.equal(total, operaciones);
     assert.equal(createHash("sha256").update(respuesta.texto).digest("hex"), sha);
     assert.match(solicitar(docs, "/docs").texto, /swagger-ui-bundle/);
+  }
+
+  for (const [registro, total, sha] of [
+    [false, 28, "0cc987d159d703154cc4fe5377237d78a78023cd0406d91afdac76cc9f599643"],
+    [true, 29, "6b00181a63b5844a5090333ccc0d7f5f21f54bf96b9d2e7ab85b0f75b2fcf89c"],
+  ] as const) {
+    const respuesta = solicitar(crearSwaggerUsuarios(registro, ...extensiones, openapiCf01()), "/openapi.json");
+    assert.equal(respuesta.codigo, 200);
+    const docs = JSON.parse(respuesta.texto);
+    const verbos = new Set(["get", "post", "put", "patch", "delete", "head", "options"]);
+    const rutas = Object.keys(docs.paths);
+    assert.equal(Object.values(docs.paths).flatMap(p => Object.keys(p as object)).filter(k => verbos.has(k)).length, total);
+    assert.ok(rutas.every(ruta => !/pago|resumen-financiero/i.test(ruta)));
+    assert.equal(createHash("sha256").update(respuesta.texto).digest("hex"), sha);
   }
 
   for (const privado of [false, true]) {

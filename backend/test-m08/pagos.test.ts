@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { once } from "node:events";
 import { Worker } from "node:worker_threads";
 import { test } from "node:test";
-import { abrirBaseHttps } from "../src/piloto/infraestructura/base-https.js";
+import { abrirBaseHttps, MIGRACIONES_HTTPS_V4 } from "../src/piloto/infraestructura/base-https.js";
 import { prepararEsquemaPagos } from "../src/pagos/infraestructura/esquema-pagos.js";
 import { AJENO, baseTemporal, CLIENTE, conectar, DESTINO, evidencia, fixture,
   PROPIETARIO, SERVICIO, SUJETO } from "./fixture.js";
@@ -254,7 +254,7 @@ test("R1-17 consulta ajena y permisos por operación", t => {
 
 test("V4 sintética preserva datos, identidad y marcas M04; repetición del DDL y rechazo ajeno", t => {
   const { ruta } = baseTemporal(t, false);
-  const db = abrirBaseHttps(ruta);
+  const db = abrirBaseHttps(ruta, MIGRACIONES_HTTPS_V4);
   try {
     db.prepare("INSERT INTO usuarios_cuenta (id,correo,creada_en) VALUES (?,?,?)").run("cuenta", "sintetico@example.test", 1);
     const legado = db.prepare("SELECT name,sql FROM sqlite_schema WHERE tbl_name NOT GLOB 'm08_*' ORDER BY name");
@@ -267,9 +267,12 @@ test("V4 sintética preserva datos, identidad y marcas M04; repetición del DDL 
     assert.equal(db.prepare("SELECT id FROM usuarios_cuenta").get()?.id, "cuenta");
     assert.deepEqual(legado.all(), anterior);
     assert.deepEqual(db.prepare("SELECT * FROM disponibilidad_instancia").all(), marca);
-    db.exec("PRAGMA user_version = 3");
-    assert.throws(() => prepararEsquemaPagos(db), error("invalido"));
-    assert.equal(db.prepare("PRAGMA user_version").get()?.user_version, 3);
+    const otra = baseTemporal(t, false);
+    const v3 = abrirBaseHttps(otra.ruta, MIGRACIONES_HTTPS_V4.slice(0, 3));
+    try {
+      assert.throws(() => prepararEsquemaPagos(v3), error("invalido"));
+      assert.equal(v3.prepare("PRAGMA user_version").get()?.user_version, 3);
+    } finally { v3.close(); }
   } finally {
     db.close();
   }
