@@ -1,0 +1,7 @@
+fd52a85b898f916841246205a10004463b24a4fcce7cf288ecb1ffa96aa449e8  openspec/changes/implementar-gestion-espacial-y-agenda-operativa-web/.openspec.yaml
+db2ab43041af36477ea53bc57158dfbab536644050af1e661c3823b8b5e956aa  openspec/changes/implementar-gestion-espacial-y-agenda-operativa-web/proposal.md
+29daeb0cee8094b1fd8c9f8664a5aeaab26a7058d62534ba5147249c1a83b00e  openspec/changes/implementar-gestion-espacial-y-agenda-operativa-web/design.md
+f66312ff01d06abdbf136c2e391e110c2fc88b102af14f978ccd9fe97a1ffb4f  openspec/changes/implementar-gestion-espacial-y-agenda-operativa-web/specs/gestion-operativa-recursos-web/spec.md
+d96c5be46bec5116fcecb8a12c4a6da3b42f741f736983555f97bcee056eafc1  openspec/changes/implementar-gestion-espacial-y-agenda-operativa-web/specs/gestion-operativa-disponibilidad-web/spec.md
+6a2582d8a4ebffe4ac791fc550224512ad829a7c80d4fb7b689ee2017f7e2531  openspec/changes/implementar-gestion-espacial-y-agenda-operativa-web/tasks.md
+2221fb35206cd80eb0389749062b303f36247e56a3ee7115a0fdf721c006786e  openspec/changes/implementar-gestion-espacial-y-agenda-operativa-web/approval.md
