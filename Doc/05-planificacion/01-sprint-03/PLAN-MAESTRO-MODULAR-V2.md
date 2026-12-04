@@ -39,7 +39,7 @@ La base local integra 164/164 tareas en 16 incrementos contabilizados: 145 previ
 
 PC-11 sigue abierto fuera del piloto. Revisar la política de contraseña antes de una apertura pública, especialmente mientras no exista MFA.
 
-**Continuidad.** FE-CF01 queda preparado para Propose de P16 y P18. CF02 es el siguiente corte backend de disponibilidad efectiva, condiciones comerciales y retención de gras. M08-R2 sigue condicionado por la evaluación del proveedor. Se conservan ADR-012 en propuesta, DF-KARAOKE-01, DF-02 detallada y RF13 pendientes, PC-04/05/11 en sus alcances parciales y N04 S08/S09 pendientes para confirmación real. [Referencias de los expedientes archivados](REFERENCIAS-ARCHIVE-CF01-M08-R1.md).
+**Continuidad.** FE-CF01 (`UI-P18` configuración espacial y `UI-P16` agenda operativa) queda cerrado formalmente en local (`codex/sprint03-fe-cf01-espacio-ocupacion`, 4/4 tareas, pendiente de integración por Codex 01). [Expediente FE-CF01](../../../openspec/changes/archive/2026-12-04-implementar-gestion-espacial-y-agenda-operativa-web/approval.md). M04-R2 permanece informativa; reservas reales M05, disponibilidad pública efectiva, retenciones, M08-R2 y pagos reales siguen pendientes. CF02 es el siguiente corte backend de disponibilidad efectiva, condiciones comerciales y retención de gras. M08-R2 sigue condicionado por la evaluación del proveedor. Se conservan ADR-012 en propuesta, DF-KARAOKE-01, DF-02 detallada y RF13 pendientes, PC-04/05/11 en sus alcances parciales y N04 S08/S09 pendientes para confirmación real. [Referencias de los expedientes archivados](REFERENCIAS-ARCHIVE-CF01-M08-R1.md).
 
 ## Propuesta de primera publicación
 
