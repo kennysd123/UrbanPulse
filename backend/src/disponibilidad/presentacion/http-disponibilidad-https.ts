@@ -13,7 +13,7 @@ export const ERRORES_M04 = {
   415: { error: "tipo_contenido_no_admitido", mensaje: "Se requiere JSON UTF-8." },
 };
 
-function responder(res: ServerResponse, estado: number, cuerpo: unknown, omitirCuerpo = false): void {
+export function responder(res: ServerResponse, estado: number, cuerpo: unknown, omitirCuerpo = false): void {
   res.statusCode = estado;
   res.setHeader("Content-Type", "application/json; charset=utf-8");
   res.setHeader("Cache-Control", "no-store");
@@ -21,11 +21,11 @@ function responder(res: ServerResponse, estado: number, cuerpo: unknown, omitirC
   res.end(omitirCuerpo ? undefined : JSON.stringify(cuerpo));
 }
 
-function tieneCuerpo(req: IncomingMessage) {
+export function tieneCuerpo(req: IncomingMessage) {
   return Number(req.headers["content-length"] ?? 0) > 0 || req.headers["transfer-encoding"] !== undefined;
 }
 
-async function leerJson(req: IncomingMessage): Promise<unknown> {
+export async function leerJson(req: IncomingMessage): Promise<unknown> {
   const tipo = req.headersDistinct["content-type"];
   if (tipo?.length !== 1 || !/^application\/json(?:\s*;\s*charset\s*=\s*(?:"utf-8"|utf-8))?\s*$/i.test(tipo[0])) {
     throw new ErrorM04(415);

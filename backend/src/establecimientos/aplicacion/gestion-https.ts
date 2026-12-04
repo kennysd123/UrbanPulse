@@ -46,7 +46,8 @@ export interface InventarioPublicoCancha {
 export class GestionEstablecimientos {
   constructor(private readonly identidad: PuertoIdentidad, private readonly datos: AlmacenEstablecimientos,
     private readonly idNuevo: () => string, private readonly ahora: () => number = Date.now,
-    private readonly inventarioPublico?: InventarioPublicoCancha) {}
+    private readonly inventarioPublico?: InventarioPublicoCancha,
+    private readonly comprometeOcupacion: (id: string, ahora: number) => boolean = () => false) {}
 
   autorizar(token: string | undefined, permiso: Permiso): string {
     if (permiso === "alta" || permiso === "lectura-propia" || permiso === "edicion") {
@@ -139,6 +140,7 @@ export class GestionEstablecimientos {
       const contacto = tocaContacto ? (contactoWhatsApp === null ? undefined : validarContacto(contactoWhatsApp))
         : actual.contactoWhatsApp;
       const u = cambios.ubicacion;
+      if (u && this.comprometeOcupacion(id, this.ahora())) throw new ErrorGestion(409);
       const ficha: FichaPropia = {
         ...actual, nombrePublico: cambios.nombrePublico ?? actual.nombrePublico,
         descripcionPublica: cambios.descripcionPublica === null ? undefined : cambios.descripcionPublica ?? actual.descripcionPublica,
@@ -172,6 +174,7 @@ export class GestionEstablecimientos {
       } else if (esperado !== "publicado" || nuevo !== "retirado") {
         throw new ErrorGestion(409);
       }
+      if (nuevo === "retirado" && this.comprometeOcupacion(id, this.ahora())) throw new ErrorGestion(409);
       this.datos.cambiarEstado(id, esperado, nuevo, actor, this.ahora(), motivo);
       return { establecimientoId: id, estadoPublicacion: nuevo };
     });

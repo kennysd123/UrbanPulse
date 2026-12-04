@@ -273,8 +273,9 @@ test("HTTPS real: alta, edición, revisión, publicación, contacto revocado, re
     const api=JSON.parse(documento.data);
     assert.equal(documento.status,200);
     assert.equal((await enviar("GET","/docs")).status,200);
-    const pathsM02=Object.keys(api.paths).filter(p=>p.includes("establecimientos") && !p.includes("/recursos") && !p.endsWith("/horarios-atencion"));
-    assert.equal(pathsM02.flatMap(p=>Object.keys(api.paths[p])).length,9);
+    const operacionesM02 = Object.values(api.paths as Record<string, Record<string, { tags?: string[] }>>)
+      .flatMap(ruta => Object.values(ruta)).filter(operacion => operacion.tags?.includes("Establecimientos"));
+    assert.equal(operacionesM02.length, 9);
     assert.ok(api.paths[propia].post.responses[201].headers.Location);
     assert.equal(api.paths[publica+"/{establecimientoId}"].get.responses[404].content["application/json"].example.error,
       JSON.parse(retirada.data).error);

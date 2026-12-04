@@ -120,6 +120,9 @@
     "src/recursos/aplicacion/gestion-https.ts",
     "src/recursos/presentacion/http-recursos-https.ts",
     "src/recursos/presentacion/openapi-recursos-https.ts",
-    "test/recursos/recursos-https.test.ts"
+    "test/recursos/recursos-https.test.ts",
+    "test/recursos/configuracion-espacial.test.ts",
+    "test/disponibilidad/cf01.test.ts",
+    "test/disponibilidad/fixtures/proceso-cf01.ts"
   ]
 }

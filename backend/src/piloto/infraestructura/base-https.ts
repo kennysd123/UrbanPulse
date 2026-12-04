@@ -5,9 +5,14 @@ import { MIGRACION_USUARIOS } from "../../usuarios/infraestructura/migracion-usu
 import { MIGRACION_ESTABLECIMIENTOS } from "../../establecimientos/infraestructura/migracion-establecimientos.js";
 import { MIGRACION_RECURSOS } from "../../recursos/infraestructura/migracion-recursos.js";
 import { MIGRACION_DISPONIBILIDAD } from "../../disponibilidad/infraestructura/migracion-disponibilidad.js";
-import { identificarMigracionDisponibilidad } from "../../disponibilidad/infraestructura/identidad-base-disponibilidad.js";
+import { huellaEsquema, identificarMigracionDisponibilidad } from "../../disponibilidad/infraestructura/identidad-base-disponibilidad.js";
+import { MIGRACION_ESPACIO_CF01 } from "../../recursos/infraestructura/migracion-espacio-cf01.js";
+import { MIGRACION_OCUPACION_CF01 } from "../../disponibilidad/infraestructura/migracion-ocupacion-cf01.js";
 
 export const APLICACION_HTTPS = 0x55504d31;
+export const MIGRACIONES_HTTPS_V4 = [MIGRACION_USUARIOS, MIGRACION_ESTABLECIMIENTOS,
+  MIGRACION_RECURSOS, MIGRACION_DISPONIBILIDAD] as const;
+export const MIGRACION_CF01 = MIGRACION_ESPACIO_CF01 + MIGRACION_OCUPACION_CF01;
 
 export function enEscritura<T>(db: DatabaseSync, operacion: () => T): T {
   db.exec("BEGIN IMMEDIATE");
@@ -27,7 +32,7 @@ export function enEscritura<T>(db: DatabaseSync, operacion: () => T): T {
 
 // El parámetro permite reproducir la v1/v2 y probar fallos de migración con el mismo coordinador.
 export function abrirBaseHttps(ruta: string,
-  migraciones: readonly string[] = [MIGRACION_USUARIOS, MIGRACION_ESTABLECIMIENTOS, MIGRACION_RECURSOS, MIGRACION_DISPONIBILIDAD]): DatabaseSync {
+  migraciones: readonly string[] = [...MIGRACIONES_HTTPS_V4, MIGRACION_CF01]): DatabaseSync {
   if (!isAbsolute(ruta)) throw new Error("El piloto requiere una ruta absoluta");
   let nueva = false;
   try {
@@ -49,8 +54,15 @@ export function abrirBaseHttps(ruta: string,
       }
       if (nueva) db.exec(`PRAGMA application_id = ${APLICACION_HTTPS}`);
       for (let i = version; i < migraciones.length; i++) {
+        if (migraciones[i] === MIGRACION_CF01) {
+          const identidad = db.prepare("SELECT huella_esquema FROM disponibilidad_instancia WHERE unica=1").get();
+          if (i !== 4 || identidad?.huella_esquema !== huellaEsquema(db)) throw new Error("Esquema v4 no acreditado");
+        }
         db.exec(migraciones[i]);
         if (migraciones[i] === MIGRACION_DISPONIBILIDAD) identificarMigracionDisponibilidad(db);
+        if (migraciones[i] === MIGRACION_CF01) {
+          db.prepare("UPDATE disponibilidad_instancia SET huella_esquema=? WHERE unica=1").run(huellaEsquema(db));
+        }
         db.exec(`PRAGMA user_version = ${i + 1}`);
       }
     });

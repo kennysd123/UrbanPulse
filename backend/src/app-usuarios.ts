@@ -11,6 +11,12 @@ import { crearHttpUsuarios } from "./usuarios/presentacion/http-usuarios.js";
 import { crearSwaggerUsuarios } from "./usuarios/presentacion/swagger-usuarios.js";
 
 import { abrirBaseHttps } from "./piloto/infraestructura/base-https.js";
+import { AutoridadCf01 } from "./disponibilidad/infraestructura/autoridad-cf01.js";
+import { GestionOcupacionCf01 } from "./disponibilidad/aplicacion/gestion-ocupacion-cf01.js";
+import { RepositorioOcupacionCf01 } from "./disponibilidad/infraestructura/repositorio-ocupacion-cf01.js";
+import { RepositorioEspacioCf01 } from "./recursos/infraestructura/repositorio-espacio-cf01.js";
+import { crearHttpCf01 } from "./disponibilidad/presentacion/http-cf01.js";
+import { openapiCf01 } from "./disponibilidad/presentacion/openapi-cf01.js";
 import { GestionEstablecimientos } from "./establecimientos/aplicacion/gestion-https.js";
 import { RepositorioEstablecimientosHttps } from "./establecimientos/infraestructura/repositorio-establecimientos-https.js";
 import { crearHttpEstablecimientos } from "./establecimientos/presentacion/http-establecimientos-https.js";
@@ -92,7 +98,8 @@ async function iniciar(): Promise<void> {
   try {
     const registro = habilitado("URBANPULSE_USUARIOS_REGISTRO");
     const documentacion = habilitado("URBANPULSE_USUARIOS_DOCS")
-      ? crearSwaggerUsuarios(registro, openapiEstablecimientosHttps(), openapiRecursosHttps(), openapiDisponibilidadHttps(), openapiAgendaGrasHttps())
+      ? crearSwaggerUsuarios(registro, openapiEstablecimientosHttps(), openapiRecursosHttps(), openapiDisponibilidadHttps(),
+        openapiAgendaGrasHttps(), openapiCf01())
       : undefined;
     const origen = requerido("URBANPULSE_USUARIOS_ORIGEN");
     const puerto = entero("URBANPULSE_USUARIOS_PUERTO", 3443, 65_535);
@@ -109,22 +116,29 @@ async function iniciar(): Promise<void> {
     const horarios = new RepositorioHorariosM04(db);
     const atenderAgendaGras = crearHttpAgendaGras(new ConsultarAgendaGrasHttps(
       id => repoEstablecimientos.publicacion(id), id => repoRecursos.grasActivoPorId(id), horarios));
-    const autoridadM04 = new AutoridadPilotoM04(db, huellaComposicionPiloto(), () => leerPoliticaPiloto(rutaBase));
+    const politica = () => leerPoliticaPiloto(rutaBase);
+    const autoridadM04 = new AutoridadPilotoM04(db, huellaComposicionPiloto(), politica);
+    const autoridadCf01 = new AutoridadCf01(db, autoridadM04, politica);
+    const espacio = new RepositorioEspacioCf01(db);
+    const ocupaciones = new RepositorioOcupacionCf01(db);
+    const atenderCf01 = crearHttpCf01(new GestionOcupacionCf01(acceso, repoEstablecimientos, espacio,
+      ocupaciones, (id, alcance, ahora) => autoridadCf01.autoriza(id, alcance, ahora), randomUUID), origen);
     const atenderDisponibilidad = crearHttpDisponibilidad(new GestionHorarioM04(acceso, repoEstablecimientos,
-      repoRecursos, horarios, (id, ahora) => autoridadM04.autorizarEfecto(id, ahora), randomUUID), origen);
+      repoRecursos, horarios, (id, ahora) => !ocupaciones.compromete(id, ahora) && autoridadM04.autorizarEfecto(id, ahora),
+      randomUUID), origen);
     const atenderRecursos = crearHttpRecursos(
       new GestionRecursosHttps(acceso, repoEstablecimientos, repoRecursos, randomUUID), origen);
     const atenderEstablecimientos = crearHttpEstablecimientos(
       new GestionEstablecimientos(acceso, repoEstablecimientos, randomUUID, Date.now, {
         leer: consulta => horarios.leer(consulta),
         listarGrasActivos: id => repoRecursos.listarGrasActivos(id),
-      }), origen);
+      }, (id, ahora) => ocupaciones.compromete(id, ahora)), origen);
     const servidor = createServer({
       key: readFileSync(requerido("URBANPULSE_USUARIOS_TLS_CLAVE")),
       cert: readFileSync(requerido("URBANPULSE_USUARIOS_TLS_CERT")),
       minVersion: "TLSv1.2", headersTimeout: 10_000, requestTimeout: 15_000, connectionsCheckingInterval: 1000,
     }, async (req, res) => {
-      if (!atenderAgendaGras(req, res) && !await atenderDisponibilidad(req, res)
+      if (!atenderAgendaGras(req, res) && !await atenderCf01(req, res) && !await atenderDisponibilidad(req, res)
         && !await atenderRecursos(req, res) && !await atenderEstablecimientos(req, res)) {
         await atenderUsuarios(req, res);
       }

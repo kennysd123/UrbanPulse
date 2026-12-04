@@ -102,7 +102,15 @@ test("Piloto HTTPS real y CLI OBS01: emisión, 16/17 bloques, concurrencia, revo
     const verbos = new Set(["get", "put", "post", "delete", "options", "head", "patch", "trace"]);
     const operaciones = Object.values(doc.paths as Record<string, object>)
       .reduce((n, item) => n + Object.keys(item).filter(k => verbos.has(k)).length, 0);
-    assert.equal(operaciones, registro ? 23 : 22);
+    assert.equal(operaciones, registro ? 29 : 28);
+    const { paths, components } = doc;
+    const anteriores = { ...doc,
+      paths: Object.fromEntries(Object.entries(paths).filter(([ruta]) => !ruta.includes("/configuracion-espacial") && !ruta.includes("/ocupaciones"))),
+      components: { ...components, schemas: Object.fromEntries(Object.entries(components.schemas).filter(([nombre]) => !nombre.startsWith("CF01"))) },
+    };
+    assert.equal(createHash("sha256").update(JSON.stringify(anteriores)).digest("hex"), registro
+      ? "4a1e4a65592ca4957d68f396e87555cc240d6bd6271b8c77e6af6888f95a7e4b"
+      : "567e895a0edf84e87608f0851dea4f3687e5cfb5814cbdcf91490a7ecde9a43c");
     const baselines = process.env.URBANPULSE_M04_CONTRATO_BASE;
     const modo = registro ? "habilitado" : "deshabilitado";
     if (baselines) {
@@ -249,6 +257,63 @@ test("Piloto HTTPS real y CLI OBS01: emisión, 16/17 bloques, concurrencia, revo
     const reemplazada = await enviar("PUT", rutaH, prop, reemplazo);
     assert.equal(reemplazada.status, 200);
     const revision3 = JSON.parse(reemplazada.data).revisionHorario;
+    const espacio = p + "/configuracion-espacial";
+    const ocupaciones = p + "/ocupaciones";
+    const altaCf = (metodo: string, rutaCf: string, cuerpo: unknown, claveId: string, origenCf = origen) =>
+      enviar(metodo, rutaCf, prop, cuerpo, origenCf, { "Idempotency-Key": claveId });
+    const propuesta = { vigenciaDesde: futura + "T00:00:00", revisionEsperada: null, altasUnidades: ["a"],
+      asignaciones: [{ recursoId: recurso.recursoId, unidades: ["a"] }] };
+    assert.equal((await enviar("GET", espacio, otro)).status, 404);
+    assert.equal((await enviar("GET", espacio, admin)).status, 403);
+    assert.equal((await enviar("GET", espacio, undefined, undefined, origen, { Authorization: "Bearer demo" })).status, 401);
+    assert.equal((await altaCf("PUT", espacio, propuesta, "plano-inicial", "https://otro.example")).status, 403);
+    assert.equal(JSON.parse((await altaCf("PUT", espacio, propuesta, "plano-inicial")).data).error, "compromisos_no_acreditados");
+    const archivoCf = join(dir, "alcance-cf01.json");
+    writeFileSync(archivoCf, JSON.stringify(propuesta));
+    const calcular = correr("huella-propuesta-cf01", archivoCf);
+    assert.equal(calcular.status, 0);
+    writeFileSync(archivoCf, JSON.stringify({
+      instancia, establecimientoId: id, entorno: "solo-pruebas-https", revisionEspacial: 1,
+      desde: propuesta.vigenciaDesde, hasta: posterior + "T00:00:00", zona: "America/Lima", venceEn: Date.now() + 600_000,
+      aislamientoFisico: "fixture-cancha-aislada", conciliacionHistorica: "sin-compromisos-en-fixture",
+      huellaPropuesta: calcular.stdout.trim(),
+      fuentes: ["presencial", "telefono", "whatsapp", "otro"].map(canal => ({ canal, estado: "conciliada", evidencia: "fixture-" + canal })),
+    }));
+    const acreditacionCf = ejecutar("emitir-cf01", archivoCf).id;
+    const planos = await Promise.all([
+      altaCf("PUT", espacio, propuesta, "plano-inicial"), altaCf("PUT", espacio, propuesta, "plano-concurrente"),
+    ]);
+    assert.deepEqual(planos.map(p => p.status).sort(), [201, 409]);
+    const [plano, repeticion] = planos[0].status === 201 ? [planos[0], "plano-inicial"] : [planos[1], "plano-concurrente"];
+    assert.equal(plano.status, 201);
+    assert.equal(JSON.parse(planos.find(p => p.status === 409)!.data).error, "revision_desactualizada");
+    assert.equal((await altaCf("PUT", espacio, propuesta, repeticion)).data, plano.data);
+    assert.equal(JSON.parse((await enviar("GET", espacio + "?fechaHora=" + futura + "T08:00:00", prop)).data).cobertura, "acreditada");
+    const periodo = { inicio: futura + "T09:20:00", fin: futura + "T09:40:00", zona: "America/Lima" };
+    const limpia = { tipo: "restriccion", categoria: "limpieza", periodo, recursoId: recurso.recursoId, revisionEspacialEsperada: 1 };
+    assert.equal((await altaCf("POST", ocupaciones, { ...limpia, clienteId: "no-permitido" }, "privacidad")).status, 400);
+    const creadaCf = await altaCf("POST", ocupaciones, limpia, "limpieza-uno");
+    assert.equal(creadaCf.status, 201);
+    assert.equal((await altaCf("POST", ocupaciones, limpia, "colision")).status, 409);
+    const publicaConOcupacion = await enviar("GET", agenda);
+    assert.equal(publicaConOcupacion.status, 200);
+    assert.equal(JSON.parse(publicaConOcupacion.data).bloques.length, 18);
+    assert.ok(JSON.parse(publicaConOcupacion.data).bloques.every((b: { estadoDisponibilidad: string }) => b.estadoDisponibilidad === "indeterminado"));
+    assert.equal(JSON.parse((await enviar("PUT", rutaH, prop, edicion(posterior, revision3))).data).error, "compromisos_no_acreditados");
+    assert.equal((await enviar("PATCH", estadoPublicacion, admin, {
+      estadoEsperado: "publicado", estadoPublicacion: "retirado", motivo: "Proteger ocupación del fixture",
+    })).status, 409);
+    const ocupacion = ocupaciones + "/" + JSON.parse(creadaCf.data).ocupacionId;
+    const { tipo: _tipo, ...datosRevision } = limpia;
+    assert.equal((await altaCf("PATCH", ocupacion, { ...datosRevision, revisionEsperada: 1, motivo: "Corrección del fixture" }, "correccion")).status, 200);
+    assert.equal((await altaCf("POST", ocupacion + "/revocacion", { revisionEsperada: 2, motivo: "Termina el ensayo" }, "revo")).status, 200);
+    ejecutar("revocar-cf01", acreditacionCf, "operador revoca cobertura");
+    const query = new URLSearchParams({ desde: periodo.inicio, hasta: periodo.fin, zona: periodo.zona });
+    const lista = JSON.parse((await enviar("GET", ocupaciones + "?" + query, prop)).data);
+    assert.equal(lista.cobertura, "indeterminada");
+    assert.equal(lista.ocupaciones.length, 3);
+    assert.equal(lista.ocupaciones.at(-1).estado, "revocada");
+    assert.deepEqual(lista.ocupaciones.map((fila: { esRevisionActual: boolean }) => fila.esRevisionActual), [false, false, true]);
     ejecutar("revocar", acreditacion, "fin del ensayo de aislamiento");
     const antes409 = snapshot();
     const revocada = await enviar("PUT", rutaH, prop, edicion(posterior, revision3, "07:00"));
@@ -269,6 +334,9 @@ test("Piloto HTTPS real y CLI OBS01: emisión, 16/17 bloques, concurrencia, revo
       estadoEsperado: "publicado", estadoPublicacion: "retirado", motivo: "Retirada del fixture",
     })).status, 200);
     assert.equal((await enviar("GET", rutaH, prop)).status, 200);
+    assert.equal((await enviar("GET", espacio, prop)).status, 200);
+    assert.equal((await enviar("GET", ocupaciones + "?" + query, prop)).status, 200);
+    assert.equal(JSON.parse((await altaCf("PUT", espacio, propuesta, "en-retirado")).data).error, "establecimiento_retirado");
     assert.equal((await enviar("GET", bloques + "?fecha=" + futura, prop)).status, 200);
     assert.equal(JSON.parse((await enviar("PUT", rutaH, prop, edicion(posterior, revision3))).data).error, "establecimiento_retirado");
     assert.deepEqual(snapshot(), antes409);

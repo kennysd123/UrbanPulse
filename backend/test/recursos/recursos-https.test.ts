@@ -489,10 +489,10 @@ test("HTTPS real M03: 6 operaciones, 4 categorías, paginación, retirada, concu
     const api = JSON.parse(docResp.data);
     assert.equal((await enviar("GET", "/docs")).status, 200);
     assert.equal(Object.hasOwn(api.paths, "/api/v1/usuarios/registro"), false);
-    const pathsM02 = Object.keys(api.paths).filter(p => p.includes("establecimientos") && !p.includes("/recursos") && !p.endsWith("/horarios-atencion"));
-    assert.equal(pathsM02.flatMap(p => Object.keys(api.paths[p])).length, 9);
-    const pathsM03 = Object.keys(api.paths).filter(p => p.includes("/recursos") && !p.endsWith("/bloques"));
-    assert.equal(pathsM03.flatMap(p => Object.keys(api.paths[p])).length, 6);
+    const operaciones = Object.values(api.paths as Record<string, Record<string, { tags?: string[] }>>)
+      .flatMap(ruta => Object.values(ruta));
+    assert.equal(operaciones.filter(operacion => operacion.tags?.includes("Establecimientos")).length, 9);
+    assert.equal(operaciones.filter(operacion => operacion.tags?.includes("Recursos")).length, 6);
     assert.ok(api.paths[`${estProp}/{establecimientoId}/recursos`].post.responses["201"].headers.Location);
     assert.ok(api.paths[`${estProp}/{establecimientoId}/recursos/{recursoId}/desactivar`].post.responses["409"].content["application/json"].examples.compromisos_no_acreditados);
   } finally {

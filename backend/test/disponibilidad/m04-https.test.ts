@@ -11,7 +11,7 @@ import { backup, DatabaseSync } from "node:sqlite";
 import { test, type TestContext } from "node:test";
 
 
-import { abrirBaseHttps } from "../../src/piloto/infraestructura/base-https.js";
+import { abrirBaseHttps, MIGRACIONES_HTTPS_V4 } from "../../src/piloto/infraestructura/base-https.js";
 import { MIGRACION_USUARIOS } from "../../src/usuarios/infraestructura/migracion-usuarios.js";
 import { MIGRACION_ESTABLECIMIENTOS } from "../../src/establecimientos/infraestructura/migracion-establecimientos.js";
 import { MIGRACION_RECURSOS } from "../../src/recursos/infraestructura/migracion-recursos.js";
@@ -104,7 +104,7 @@ test("Integración SQLite: v3, respaldo/restauración, rollback de migración y 
   assert.equal(db.prepare("PRAGMA user_version").get()?.user_version, 3);
   assert.equal(db.prepare("SELECT 1 FROM sqlite_schema WHERE name='parcial'").get(), undefined);
   db.close();
-  db = abrirBaseHttps(ruta);
+  db = abrirBaseHttps(ruta, MIGRACIONES_HTTPS_V4);
   try {
     assert.equal(db.prepare("PRAGMA user_version").get()?.user_version, 4);
     assert.equal(db.prepare("PRAGMA foreign_keys").get()?.foreign_keys, 1);

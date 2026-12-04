@@ -6,6 +6,7 @@ import { huellaEsquema, huellaJson } from "./identidad-base-disponibilidad.js";
 import { textoOperativo, type PoliticaPiloto } from "./politica-operativa-piloto.js";
 
 const escritores = ["m01-usuarios", "m02-establecimientos", "m03-recursos", "m04-horarios", "m04-cli-acreditaciones"] as const;
+const escritoresCf01 = [...escritores, "m03-configuracion-espacial", "m04-ocupaciones", "m04-cli-cf01"] as const;
 const alcanceTemporal = "todo-el-ambito-afectado";
 type Fuente = { id: string; estado: "excluida" | "conciliada_sin_compromisos"; evidencia: string };
 type Operador = PoliticaPiloto["operadores"][number];
@@ -50,11 +51,13 @@ export class AutoridadPilotoM04 {
     const fila = this.db.prepare("SELECT instancia,huella_esquema,entorno FROM disponibilidad_instancia WHERE unica=1").get();
     const version = this.db.prepare("PRAGMA user_version").get()?.user_version;
     const familia = this.db.prepare("PRAGMA application_id").get()?.application_id;
-    if (familia !== APLICACION_HTTPS || !fila || !idValido(fila.instancia) || version !== 4 || fila.huella_esquema !== huellaEsquema(this.db)) {
+    if (familia !== APLICACION_HTTPS || !fila || !idValido(fila.instancia)
+      || (version !== 4 && version !== 5) || fila.huella_esquema !== huellaEsquema(this.db)) {
       throw new Error("Base de piloto incompatible");
     }
     return { instancia: fila.instancia, entornoVinculado: fila.entorno, version, esquema: String(fila.huella_esquema),
-      perfil: "piloto-https", composicion: this.composicion, escritores, importadorHabilitado: false } as const;
+      perfil: "piloto-https", composicion: this.composicion,
+      escritores: version === 5 ? escritoresCf01 : escritores, importadorHabilitado: false } as const;
   }
 
   contexto(establecimientoId: string, politica: PoliticaPiloto) {
