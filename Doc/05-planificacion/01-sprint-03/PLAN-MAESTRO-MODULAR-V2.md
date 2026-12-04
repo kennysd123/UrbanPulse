@@ -1,5 +1,7 @@
 # UrbanPulse — Plan Maestro Modular V2
 
+CF01 está cerrado formalmente en su rama local y pendiente de integración conjunta. El incremento aporta configuración espacial versionada y ocupación privada del piloto de gras con SQLite v5. La agenda M04-R2 permanece informativa. [Expediente CF01](../../../openspec/changes/archive/2026-12-04-operar-configuracion-espacial-y-ocupacion-reservable/approval.md).
+
 Sprint 03 · Base `c14680e2916d9a5b9f4e3575297650dd2e950d5c` · Plan aceptado el 2026-12-02. Cierres formales de M01 y M02 backend registrados.
 
 Preservar el backend existente y completar recorridos por módulos, con un change acotado por incremento y un único punto de revisión de sus artefactos. La evidencia es una lectura dirigida del árbol versionado y sus contratos. «Implementado en demo» identifica una capacidad presente en el SHA con alcance sintético o local. «Parcial» indica un recorrido o RF con trabajo funcional pendiente. Los cierres de la tabla son objetivos de planificación. Las filas M01 y M02 incluyen el avance posterior al SHA base, con el alcance de cada incremento.

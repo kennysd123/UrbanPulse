@@ -1,5 +1,7 @@
 # Matriz de dependencias críticas — Sprint 03
 
+CF01 aporta al tramo M03–M04 espacio versionado, alcance acreditado y ocupación privada consistente. Cierre local, pendiente de integración conjunta con M08-R1. PC-04 espacial y PC-05/N04 operativo siguen abiertos. [Expediente CF01](../../../openspec/changes/archive/2026-12-04-operar-configuracion-espacial-y-ocupacion-reservable/approval.md).
+
 La prioridad ordena contratos y cortes funcionales. Las filas con entrada disponible pueden avanzar en paralelo. [RF](../../01-analisis-de-sistema/03-requisitos-funcionales.md) · [decisiones funcionales](../../01-analisis-de-sistema/05-restricciones.md) · [RN y PC](<../../03-diseño-software/01-reglas-de-negocio.md>) · [N01–N10](../../../openspec/specs/confirmacion-consistente/spec.md)
 
 | Orden | Punto | Entrada necesaria | Habilita | Puerta |

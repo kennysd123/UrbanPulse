@@ -1,5 +1,7 @@
 # Backlog priorizado — Sprint 03
 
+CF01, configuración espacial y ocupación privada, está cerrado en su rama local y pendiente de integración. El cierre acredita 8/8 tareas y deja pendientes reserva, retención y oferta pública efectiva. [Expediente CF01](../../../openspec/changes/archive/2026-12-04-operar-configuracion-espacial-y-ocupacion-reservable/approval.md).
+
 Los cortes definen entregas verificables. El orden evita revisar dos veces la misma frontera y deja trabajar en paralelo donde la dependencia sea un contrato explícito. [Plan](PLAN-MAESTRO-MODULAR-V2.md) · [Dependencias](MATRIZ-DEPENDENCIAS.md)
 
 | Prioridad | Incremento | Puede comenzar | Entrega y condición de paso |
