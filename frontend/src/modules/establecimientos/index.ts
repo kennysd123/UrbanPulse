@@ -1,3 +1,7 @@
+import { lazy } from "react";
+
+declare const __URBANPULSE_PROFILE__: "https" | "demo";
+
 export { catalogPath, ownerPath, ownerRoute } from "./api/establecimientos.api";
 export type { DraftList, PlaceDetail, PlaceResource, PlaceResponse } from "./types/establecimiento";
 export { EstablishmentSelector } from "./components/EstablishmentSelector";
@@ -22,14 +26,40 @@ export {
   type M02Navegacion,
   type M02Propia,
 } from "./types/establecimiento.https";
-export { HomePage } from "./pages/HomePage";
-export { CatalogPage } from "./pages/CatalogPage";
-export { PlaceDetailPage } from "./pages/PlaceDetailPage";
-export { DraftCards, DraftEntry } from "./pages/OwnerDraftsPage";
-export { PublicCatalogPage } from "./pages/PublicCatalogPage";
-export { PublicPlaceDetailPage } from "./pages/PublicPlaceDetailPage";
-export { OwnerHttpsListPage } from "./pages/OwnerHttpsListPage";
-export { OwnerHttpsFormPage } from "./pages/OwnerHttpsFormPage";
-export { OwnerHttpsDetailPage } from "./pages/OwnerHttpsDetailPage";
-export { AdminEstablishmentsPage } from "./pages/AdminEstablishmentsPage";
-export { AdminReviewDetailPage } from "./pages/AdminReviewDetailPage";
+
+export const HomePage = lazy(() =>
+  import("./pages/HomePage").then((m) => ({ default: m.HomePage })),
+);
+export const CatalogPage = __URBANPULSE_PROFILE__ === "demo"
+  ? lazy(() => import("./pages/CatalogPage").then((m) => ({ default: m.CatalogPage })))
+  : () => null;
+export const PlaceDetailPage = __URBANPULSE_PROFILE__ === "demo"
+  ? lazy(() => import("./pages/PlaceDetailPage").then((m) => ({ default: m.PlaceDetailPage })))
+  : () => null;
+export const DraftCards = __URBANPULSE_PROFILE__ === "demo"
+  ? lazy(() => import("./pages/OwnerDraftsPage").then((m) => ({ default: m.DraftCards })))
+  : () => null;
+export const DraftEntry = __URBANPULSE_PROFILE__ === "demo"
+  ? lazy(() => import("./pages/OwnerDraftsPage").then((m) => ({ default: m.DraftEntry })))
+  : () => null;
+export const PublicCatalogPage = lazy(() =>
+  import("./pages/PublicCatalogPage").then((m) => ({ default: m.PublicCatalogPage })),
+);
+export const PublicPlaceDetailPage = lazy(() =>
+  import("./pages/PublicPlaceDetailPage").then((m) => ({ default: m.PublicPlaceDetailPage })),
+);
+export const OwnerHttpsListPage = lazy(() =>
+  import("./pages/OwnerHttpsListPage").then((m) => ({ default: m.OwnerHttpsListPage })),
+);
+export const OwnerHttpsFormPage = lazy(() =>
+  import("./pages/OwnerHttpsFormPage").then((m) => ({ default: m.OwnerHttpsFormPage })),
+);
+export const OwnerHttpsDetailPage = lazy(() =>
+  import("./pages/OwnerHttpsDetailPage").then((m) => ({ default: m.OwnerHttpsDetailPage })),
+);
+export const AdminEstablishmentsPage = lazy(() =>
+  import("./pages/AdminEstablishmentsPage").then((m) => ({ default: m.AdminEstablishmentsPage })),
+);
+export const AdminReviewDetailPage = lazy(() =>
+  import("./pages/AdminReviewDetailPage").then((m) => ({ default: m.AdminReviewDetailPage })),
+);

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import logo from "../../assets/brand/logo-horizontal.png";
 import symbol from "../../assets/brand/simbolo.png";
 import type { ApiDocument } from "../../shared/api/httpClient";
+import { ChunkErrorBoundary } from "../../shared/components/ChunkErrorBoundary";
 import { OwnerHeading, OwnerLink, type Navigate } from "../../shared/components/OwnerUi";
 import { EmptyState, Loading, ReadError } from "../../shared/components/States";
 import { useRead } from "../../shared/hooks/useRead";
@@ -121,23 +122,25 @@ export function OwnerLayout() {
         </aside>
 
         <main id="contenido" className="owner-main" tabIndex={-1} ref={bodyRef}>
-          {contract.status === "loading" && <Loading text="Comprobando la API del propietario…" />}
-          {contract.status === "error" && <ReadError error={contract.error} retry={retry} />}
-          {contract.status === "ready" && !canUseOwner && <EmptyState title="El panel no está habilitado en este entorno." />}
-          {canUseOwner && !session && <OwnerLoginView expired={expired} onEnter={handleEnter} />}
-          {canUseOwner && session && (
-            <OwnerSessionGate
-              key={session.generation}
-              session={{ bearer: session.bearer, navigate, expired: () => handleClearSession(true, session.generation) }}
-              path={path}
-              search={url.includes("?") ? url.slice(url.indexOf("?")) : ""}
-              notice={notice}
-              showResources={showResources}
-              showInbox={showInbox}
-              showCalendar={showCalendar}
-              canEditBlocks={canEditBlocks}
-            />
-          )}
+          <ChunkErrorBoundary resetKey={url}>
+            {contract.status === "loading" && <Loading text="Comprobando la API del propietario…" />}
+            {contract.status === "error" && <ReadError error={contract.error} retry={retry} />}
+            {contract.status === "ready" && !canUseOwner && <EmptyState title="El panel no está habilitado en este entorno." />}
+            {canUseOwner && !session && <OwnerLoginView expired={expired} onEnter={handleEnter} />}
+            {canUseOwner && session && (
+              <OwnerSessionGate
+                key={session.generation}
+                session={{ bearer: session.bearer, navigate, expired: () => handleClearSession(true, session.generation) }}
+                path={path}
+                search={url.includes("?") ? url.slice(url.indexOf("?")) : ""}
+                notice={notice}
+                showResources={showResources}
+                showInbox={showInbox}
+                showCalendar={showCalendar}
+                canEditBlocks={canEditBlocks}
+              />
+            )}
+          </ChunkErrorBoundary>
         </main>
       </div>
     </>

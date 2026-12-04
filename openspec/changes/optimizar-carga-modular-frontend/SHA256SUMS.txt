@@ -1,0 +1,6 @@
+c52bfa31539e92018f33587cc2945196ba2b1cd8be306e9a016a269a75d3a7c5  openspec/changes/optimizar-carga-modular-frontend/.openspec.yaml
+b5dd7c98f5d9bfb1619bf2ea591fd5f70cb349740f89d33f7b0bef802340f248  openspec/changes/optimizar-carga-modular-frontend/proposal.md
+4e49e916fa8dd05b9142524260b46aaad25e700c3375f5d65e9da7d8dd92feff  openspec/changes/optimizar-carga-modular-frontend/design.md
+62e370f0f1c7415c49e6351ce3a07592ef106d9d2b949a76bbe8e5623ed2ccc3  openspec/changes/optimizar-carga-modular-frontend/specs/carga-modular-optimizada-web/spec.md
+41f4b124825f18e1eadd8a90f3904560d2005cf7a8eef6f3d261edf5fa26e173  openspec/changes/optimizar-carga-modular-frontend/tasks.md
+d5c7e2c7ac40cb45e6f01589640c998b58a92db4aca7ee869ec639295eb54af9  openspec/changes/optimizar-carga-modular-frontend/approval.md
