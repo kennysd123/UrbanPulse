@@ -26,6 +26,20 @@ function apiNotEnabledGuard(isEnabledApiPath: (url: string) => boolean): Plugin 
 
 export default defineConfig(({ command, mode }) => {
   const env = loadEnv(mode, process.cwd(), "");
+  if (env.URBANPULSE_WEB_BUILD === "demo-publica") {
+    if (command !== "build") throw new Error("La DEMO pública se sirve desde el backend compilado.");
+    const entradaPublica: Plugin = {
+      name: "urbanpulse-demo-publica",
+      transformIndexHtml: {
+        order: "pre",
+        handler: html => html.replace("/src/app/main.tsx", "/src/app/demo-publica.tsx"),
+      },
+    };
+    return {
+      define: { __URBANPULSE_PROFILE__: JSON.stringify("https"), __URBANPULSE_PUBLIC_BUILD__: "true" },
+      plugins: [tailwindcss(), entradaPublica],
+    };
+  }
   const {
     URBANPULSE_API_ORIGIN = "http://127.0.0.1:30207",
     URBANPULSE_USUARIOS_ORIGIN,

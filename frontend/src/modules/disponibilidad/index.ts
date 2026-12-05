@@ -19,12 +19,12 @@ export const CourtAgendaHttpsPage = lazy(() =>
 export const OwnerCalendarPage = __URBANPULSE_PROFILE__ === "demo"
   ? lazy(() => import("./pages/OwnerCalendarPage").then((m) => ({ default: m.OwnerCalendarPage })))
   : () => null;
-export const OwnerAvailabilityEntryPage = lazy(() =>
+export const OwnerAvailabilityEntryPage = /* @__PURE__ */ lazy(() =>
   import("./pages/OwnerAvailabilityEntryPage").then((m) => ({ default: m.OwnerAvailabilityEntryPage })),
 );
-export const OwnerScheduleHttpsPage = lazy(() =>
+export const OwnerScheduleHttpsPage = /* @__PURE__ */ lazy(() =>
   import("./pages/OwnerScheduleHttpsPage").then((m) => ({ default: m.OwnerScheduleHttpsPage })),
 );
-export const OwnerBlocksPreviewHttpsPage = lazy(() =>
+export const OwnerBlocksPreviewHttpsPage = /* @__PURE__ */ lazy(() =>
   import("./pages/OwnerBlocksPreviewHttpsPage").then((m) => ({ default: m.OwnerBlocksPreviewHttpsPage })),
 );

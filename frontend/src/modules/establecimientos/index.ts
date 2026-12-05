@@ -48,18 +48,18 @@ export const PublicCatalogPage = lazy(() =>
 export const PublicPlaceDetailPage = lazy(() =>
   import("./pages/PublicPlaceDetailPage").then((m) => ({ default: m.PublicPlaceDetailPage })),
 );
-export const OwnerHttpsListPage = lazy(() =>
+export const OwnerHttpsListPage = /* @__PURE__ */ lazy(() =>
   import("./pages/OwnerHttpsListPage").then((m) => ({ default: m.OwnerHttpsListPage })),
 );
-export const OwnerHttpsFormPage = lazy(() =>
+export const OwnerHttpsFormPage = /* @__PURE__ */ lazy(() =>
   import("./pages/OwnerHttpsFormPage").then((m) => ({ default: m.OwnerHttpsFormPage })),
 );
-export const OwnerHttpsDetailPage = lazy(() =>
+export const OwnerHttpsDetailPage = /* @__PURE__ */ lazy(() =>
   import("./pages/OwnerHttpsDetailPage").then((m) => ({ default: m.OwnerHttpsDetailPage })),
 );
-export const AdminEstablishmentsPage = lazy(() =>
+export const AdminEstablishmentsPage = /* @__PURE__ */ lazy(() =>
   import("./pages/AdminEstablishmentsPage").then((m) => ({ default: m.AdminEstablishmentsPage })),
 );
-export const AdminReviewDetailPage = lazy(() =>
+export const AdminReviewDetailPage = /* @__PURE__ */ lazy(() =>
   import("./pages/AdminReviewDetailPage").then((m) => ({ default: m.AdminReviewDetailPage })),
 );

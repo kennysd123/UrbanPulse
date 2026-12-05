@@ -1,9 +1,12 @@
 declare const __URBANPULSE_PROFILE__: "https" | "demo" | undefined;
+declare const __URBANPULSE_PUBLIC_BUILD__: boolean | undefined;
 
 export const appProfile: "https" | "demo" =
   typeof __URBANPULSE_PROFILE__ !== "undefined" ? __URBANPULSE_PROFILE__ : "https";
 
-const apiBase = (import.meta.env.VITE_API_BASE_URL || "/api").replace(/\/+$/, "");
+const apiBase = typeof __URBANPULSE_PUBLIC_BUILD__ !== "undefined" && __URBANPULSE_PUBLIC_BUILD__
+  ? "/api"
+  : (import.meta.env.VITE_API_BASE_URL || "/api").replace(/\/+$/, "");
 
 export type ApiDocument = {
   paths?: Record<string, Record<string, { responses?: Record<string, object> }>>;

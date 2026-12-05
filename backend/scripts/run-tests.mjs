@@ -32,7 +32,10 @@ function execute(build) {
   let exit = run([require.resolve("typescript/bin/tsc"), "-p", "tsconfig.json", "--sourceMap", "--outDir", build]);
   if (exit !== 0) return exit;
 
-  const expected = files(join(backend, "test"), "**/*.test.ts").map((file) => file.replace(/\.ts$/, ".js"));
+  // Estas pruebas se compilan con tsconfig.demo-publica.json fuera de la huella histórica.
+  const expected = files(join(backend, "test"), "**/*.test.ts")
+    .filter((file) => !file.startsWith("demo-publica/") && !file.startsWith("runtime/"))
+    .map((file) => file.replace(/\.ts$/, ".js"));
   const emitted = files(join(build, "test"), "**/*.test.js");
   if (!expected.length || JSON.stringify(expected) !== JSON.stringify(emitted)) {
     throw new Error(`Inventario de pruebas distinto al compilado. Fuente: ${expected.join(", ")}. Compilado: ${emitted.join(", ")}`);

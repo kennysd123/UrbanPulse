@@ -1,0 +1,24 @@
+# Candidato de revisión local. El nombre de la app y la región se deciden
+# al autorizar el entorno. Este archivo no fija la cantidad de Machines.
+kill_signal = "SIGTERM"
+kill_timeout = 20
+
+[build]
+  dockerfile = "Dockerfile"
+
+[mounts]
+  source = "urbanpulse_demo_data"
+  destination = "/data"
+
+[http_service]
+  internal_port = 8080
+  force_https = true
+  auto_stop_machines = "off"
+
+  [[http_service.checks]]
+    protocol = "http"
+    method = "GET"
+    path = "/healthz"
+    interval = "15s"
+    timeout = "2s"
+    grace_period = "30s"

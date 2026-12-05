@@ -15,10 +15,12 @@ export function PublicPlaceDetailPage({
   id,
   onNavigate,
   getCourtAgendaUrl,
+  mostrarContacto = true,
 }: {
   id: string;
   onNavigate: (to: string) => void;
   getCourtAgendaUrl?: (establishmentId: string, resourceId: string) => string;
+  mostrarContacto?: boolean;
 }) {
   const [loading, setLoading] = useState(true);
   const [notFound, setNotFound] = useState(false);
@@ -109,7 +111,7 @@ export function PublicPlaceDetailPage({
     );
   }
 
-  const validWhatsApp = isValidWhatsAppLink(ficha.enlaceWhatsApp) ? ficha.enlaceWhatsApp : undefined;
+  const validWhatsApp = mostrarContacto && isValidWhatsAppLink(ficha.enlaceWhatsApp) ? ficha.enlaceWhatsApp : undefined;
 
   return (
     <article aria-labelledby="ficha-title" style={{ display: "grid", gap: 18 }}>

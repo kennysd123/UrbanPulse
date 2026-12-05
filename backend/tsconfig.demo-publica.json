@@ -1,0 +1,16 @@
+{
+  "compilerOptions": {
+    "target": "ES2023",
+    "lib": ["ES2023"],
+    "module": "NodeNext",
+    "moduleResolution": "NodeNext",
+    "types": ["node"],
+    "rootDir": ".",
+    "outDir": "dist-demo-publica",
+    "strict": true,
+    "noEmitOnError": true,
+    "forceConsistentCasingInFileNames": true
+  },
+  "files": ["src/app-demo-publica.ts"],
+  "include": ["src/runtime/**/*.ts", "test/demo-publica/**/*.test.ts", "test/runtime/**/*.test.ts"]
+}

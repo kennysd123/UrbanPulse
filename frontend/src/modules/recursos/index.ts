@@ -18,15 +18,15 @@ export const ResourceInventoryPage = __URBANPULSE_PROFILE__ === "demo"
 export const ResourcesSelectorPage = __URBANPULSE_PROFILE__ === "demo"
   ? lazy(() => import("./pages/OwnerResourcesPage").then((m) => ({ default: m.ResourcesSelectorPage })))
   : () => null;
-export const OwnerResourcesEntryPage = lazy(() =>
+export const OwnerResourcesEntryPage = /* @__PURE__ */ lazy(() =>
   import("./pages/OwnerResourcesEntryPage").then((m) => ({ default: m.OwnerResourcesEntryPage })),
 );
-export const OwnerResourcesHttpsListPage = lazy(() =>
+export const OwnerResourcesHttpsListPage = /* @__PURE__ */ lazy(() =>
   import("./pages/OwnerResourcesHttpsListPage").then((m) => ({ default: m.OwnerResourcesHttpsListPage })),
 );
-export const OwnerResourceHttpsFormPage = lazy(() =>
+export const OwnerResourceHttpsFormPage = /* @__PURE__ */ lazy(() =>
   import("./pages/OwnerResourceHttpsFormPage").then((m) => ({ default: m.OwnerResourceHttpsFormPage })),
 );
-export const OwnerResourceHttpsDetailPage = lazy(() =>
+export const OwnerResourceHttpsDetailPage = /* @__PURE__ */ lazy(() =>
   import("./pages/OwnerResourceHttpsDetailPage").then((m) => ({ default: m.OwnerResourceHttpsDetailPage })),
 );
