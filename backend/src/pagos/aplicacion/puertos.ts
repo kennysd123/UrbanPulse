@@ -47,9 +47,45 @@ export interface ProveedorPagos {
   verificarNotificacion(notificacion: unknown): Promise<ConsultaProveedor>;
 }
 
+export const ENTORNO_M08_R2A = "experimental-m08-r2a";
+
+export type VinculoExperimental = {
+  version: string;
+  propietarioId: string;
+  receptorId: string;
+  proveedor: string;
+  entorno: typeof ENTORNO_M08_R2A;
+  identidadRemotaAcreditada: boolean;
+  identidadSinteticaAcreditada: boolean;
+  ambienteAcreditado: boolean;
+  consentimientoVigente: boolean;
+  accesoDisponible: boolean;
+  autorizadoParaOperar: boolean;
+  revocado: boolean;
+};
+
+export type DespachoExperimental = ReferenciaProveedor & {
+  versionCondiciones: string;
+  vinculo: VinculoExperimental;
+  claveRemota: string;
+};
+
+export interface AdaptadorExperimental {
+  iniciar(despacho: DespachoExperimental): Promise<"recibido" | "incierto">;
+  consultar(despacho: DespachoExperimental): Promise<ConsultaProveedor>;
+  autenticar(senal: unknown, despacho: DespachoExperimental):
+    Promise<{ eventoId: string; pagoId: string } | null>;
+}
+
+export interface RegistroDespachosExperimentales {
+  buscar(intentoId: string): { despacho: DespachoExperimental; emisionComprometida: boolean } | null;
+  preparar(despacho: DespachoExperimental): void;
+  comprometer(intentoId: string): void;
+}
+
 export type ResultadoFijacion = { operacion: Operacion; obligacion: Obligacion };
 export type ResultadoEvidencia = { estado: EstadoIntento; incidencia: boolean };
-export type ResultadoComando = ResultadoFijacion | Intento | Aplicacion | ResultadoEvidencia;
+export type ResultadoComando = ResultadoFijacion | Intento | Aplicacion | ResultadoEvidencia | DespachoExperimental;
 export type ClaveComando = { principal: Principal; comando: string; clave: string };
 export type RegistroIdempotente = { huella: string; resultado: ResultadoComando };
 export type Historial = {
@@ -63,6 +99,7 @@ export type Historial = {
 };
 
 export interface RepositorioPagos {
+  readonly despachosExperimentales?: RegistroDespachosExperimentales;
   escritura<T>(efecto: () => T): T;
   lectura<T>(consulta: () => T): T;
   porSujeto(sujeto: Sujeto): ResultadoFijacion | null;

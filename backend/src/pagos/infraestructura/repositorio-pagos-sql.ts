@@ -1,5 +1,6 @@
 import type { DatabaseSync } from "node:sqlite";
-import type { ClaveComando, Historial, RegistroIdempotente, RepositorioPagos,
+import type { ClaveComando, DespachoExperimental, Historial, RegistroDespachosExperimentales,
+  RegistroIdempotente, RepositorioPagos,
   ResultadoEvidencia, ResultadoFijacion } from "../aplicacion/puertos.js";
 import { ErrorFinanciero } from "../dominio/dinero.js";
 import type { Aplicacion, EstadoIntento, Evidencia, Intento, Obligacion, Sujeto } from "../dominio/pago.js";
@@ -25,9 +26,18 @@ function ocupada(error: unknown): boolean {
 }
 
 export class RepositorioPagosSql implements RepositorioPagos {
-  constructor(private readonly db: DatabaseSync, private readonly ahora: () => number) {
+  readonly despachosExperimentales?: RegistroDespachosExperimentales;
+
+  constructor(private readonly db: DatabaseSync, private readonly ahora: () => number,
+    modo?: "arnes-r2a") {
     if (db.prepare("PRAGMA foreign_keys").get()?.foreign_keys !== 1) {
       throw new ErrorFinanciero("invalido");
+    }
+    if (modo === "arnes-r2a") {
+      if (!db.prepare("SELECT 1 FROM temp.m08_r2a_arnes").get()) {
+        throw new ErrorFinanciero("invalido");
+      }
+      this.despachosExperimentales = new DespachosExperimentalesSql(db);
     }
   }
 
@@ -166,5 +176,29 @@ export class RepositorioPagosSql implements RepositorioPagos {
     this.db.prepare(`INSERT INTO m08_historial (operacion_id, intento_id, actor_id, rol,
       momento, causa, anterior, siguiente) VALUES (?,?,?,?,?,?,?,?)`)
       .run(h.operacionId, h.intentoId, h.actor.id, h.actor.rol, h.momento, h.causa, h.anterior, h.siguiente);
+  }
+}
+
+class DespachosExperimentalesSql implements RegistroDespachosExperimentales {
+  constructor(private readonly db: DatabaseSync) {}
+
+  buscar(intentoId: string) {
+    const fila = this.db.prepare(`SELECT despacho, comprometido FROM m08_r2a_despachos WHERE intento_id = ?`)
+      .get(intentoId) as { despacho: string; comprometido: number } | undefined;
+    return fila ? {
+      despacho: JSON.parse(fila.despacho) as DespachoExperimental,
+      emisionComprometida: fila.comprometido === 1,
+    } : null;
+  }
+
+  preparar(despacho: DespachoExperimental): void {
+    this.db.prepare("INSERT INTO m08_r2a_despachos (intento_id, despacho) VALUES (?,?)")
+      .run(despacho.intentoId, JSON.stringify(despacho));
+  }
+
+  comprometer(intentoId: string): void {
+    const cambios = this.db.prepare(`UPDATE m08_r2a_despachos SET comprometido = 1
+      WHERE intento_id = ? AND comprometido = 0`).run(intentoId).changes;
+    if (Number(cambios) !== 1) throw new ErrorFinanciero("conflicto");
   }
 }

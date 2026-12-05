@@ -5,7 +5,8 @@ import { join } from "node:path";
 import { tmpdir } from "node:os";
 import type { TestContext } from "node:test";
 import { GestionPagos } from "../src/pagos/aplicacion/gestion-pagos.js";
-import type { AutoridadesPagos, ContextoEconomico, Permiso, Principal } from "../src/pagos/aplicacion/puertos.js";
+import type { AutoridadesPagos, ContextoEconomico, Permiso, Principal,
+  RepositorioPagos, VinculoExperimental } from "../src/pagos/aplicacion/puertos.js";
 import type { Evidencia, Intento, Sujeto } from "../src/pagos/dominio/pago.js";
 import { prepararEsquemaPagos } from "../src/pagos/infraestructura/esquema-pagos.js";
 import { RepositorioPagosSql } from "../src/pagos/infraestructura/repositorio-pagos-sql.js";
@@ -21,7 +22,10 @@ export function conectar(ruta: string, timeout = 5000) {
   return new DatabaseSync(ruta, { enableForeignKeyConstraints: true, timeout });
 }
 
-export function fixture(db: DatabaseSync) {
+export function fixture(db: DatabaseSync, opciones?: {
+  repo: RepositorioPagos;
+  vinculoActual: (propietarioId: string) => VinculoExperimental | null;
+}) {
   const condiciones: ContextoEconomico = {
     modalidad: "gras", clienteId: CLIENTE.id, propietarioId: PROPIETARIO.id, receptorId: "receptor",
     recursoId: "cancha", version: "v1", moneda: "PEN", totalCentimos: 10_000,
@@ -41,25 +45,33 @@ export function fixture(db: DatabaseSync) {
     acreditaDestino: (_s, destino) => estado.destinos.has(destino),
   };
   const ahora = () => 1710000000000;
-  const repo = new RepositorioPagosSql(db, ahora);
+  const repo = opciones?.repo ?? new RepositorioPagosSql(db, ahora);
   const pagos = new GestionPagos(repo, autoridades, randomUUID, ahora,
-    entrada => createHash("sha256").update(entrada).digest("hex"));
+    entrada => createHash("sha256").update(entrada).digest("hex"), opciones?.vinculoActual);
   return { pagos, estado, revocados };
 }
 
 export function baseTemporal(t: TestContext, preparar = true) {
   const dir = mkdtempSync(join(tmpdir(), "urbanpulse-m08-"));
   const ruta = join(dir, "prueba.sqlite");
+  const conexiones: DatabaseSync[] = [];
+  const abrirConexion = () => {
+    const conexion = conectar(ruta);
+    conexiones.push(conexion);
+    return conexion;
+  };
   let db: DatabaseSync | undefined;
   t.after(() => {
-    if (db?.isOpen) db.close();
+    for (const conexion of conexiones) {
+      if (conexion.isOpen) conexion.close();
+    }
     rmSync(dir, { recursive: true, force: true });
   });
   if (preparar) {
-    db = conectar(ruta);
+    db = abrirConexion();
     prepararEsquemaPagos(db);
   }
-  return { ruta, get db() {
+  return { ruta, abrirConexion, get db() {
     if (!db) throw new Error("Base sin inicializar");
     return db;
   } };

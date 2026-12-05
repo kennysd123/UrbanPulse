@@ -1,9 +1,11 @@
 import { ErrorFinanciero, fijarImportes, pendienteTrasAplicar, type Opcion } from "../dominio/dinero.js";
 import { decidirTransicion, terminal, type Aplicacion, type Evidencia, type Intento,
   type Obligacion, type Sujeto } from "../dominio/pago.js";
+import { ENTORNO_M08_R2A } from "./puertos.js";
 import type {
-  AutoridadesPagos, ClaveComando, ConsultaProveedor, Permiso, Principal, ProveedorPagos,
-  RepositorioPagos, ResultadoComando, ResultadoEvidencia, ResultadoFijacion,
+  AdaptadorExperimental, AutoridadesPagos, ClaveComando, ConsultaProveedor, DespachoExperimental,
+  Permiso, Principal, ProveedorPagos, RepositorioPagos, ResultadoComando, ResultadoEvidencia,
+  ResultadoFijacion, VinculoExperimental,
 } from "./puertos.js";
 
 const ROLES: Record<Permiso, readonly Principal["rol"][]> = {
@@ -31,6 +33,7 @@ export class GestionPagos<Credencial> {
     private readonly nuevoId: () => string,
     private readonly ahora: () => number,
     private readonly sha256: (entrada: string) => string,
+    private readonly vinculoActual?: (propietarioId: string) => VinculoExperimental | null,
   ) {}
 
   fijar(credencial: Credencial, clave: string, entrada: Sujeto, versionEsperada: string,
@@ -85,16 +88,132 @@ export class GestionPagos<Credencial> {
     });
   }
 
+  prepararDespacho(credencial: Credencial, clave: string, intentoId: string,
+    versionVinculo: string): DespachoExperimental {
+    return this.repo.escritura(() => {
+      const registro = this.registroExperimental();
+      const intento = this.intento(intentoId);
+      const { obligacion } = this.operacion(intento.operacionId);
+      const actor = this.autorizar(credencial, "intentar", obligacion.sujeto, obligacion);
+      return this.ejecutar(actor, "preparar_despacho_r2a", clave, [intentoId, texto(versionVinculo)], () => {
+        const anterior = registro.buscar(intentoId);
+        if (anterior || intento.estado !== "preparado") throw new ErrorFinanciero("conflicto");
+        const vinculo = this.vinculoElegible(obligacion, versionVinculo);
+        const despacho: DespachoExperimental = {
+          intentoId, operacionId: intento.operacionId, correlacion: intento.correlacion,
+          receptorId: obligacion.receptorId, importeCentimos: obligacion.requeridoCentimos,
+          moneda: obligacion.moneda, versionCondiciones: obligacion.version,
+          vinculo: { ...vinculo }, claveRemota: this.nuevoId(),
+        };
+        registro.preparar(despacho);
+        this.historial(actor, intento.operacionId, "despacho_preparado_r2a", intento, intento);
+        return despacho;
+      });
+    });
+  }
+
+  async emitirDespacho(credencial: Credencial, intentoId: string,
+    adaptador: Pick<AdaptadorExperimental, "iniciar">): Promise<"recibido" | "incierto"> {
+    const datos = this.repo.escritura(() => {
+      const registro = this.registroExperimental();
+      const intento = this.intento(intentoId);
+      const { obligacion } = this.operacion(intento.operacionId);
+      const actor = this.autorizar(credencial, "intentar", obligacion.sujeto, obligacion);
+      const fila = registro.buscar(intentoId);
+      if (!fila || fila.emisionComprometida || intento.estado !== "preparado" ||
+          this.repo.tieneIncidencia(intento.operacionId)) throw new ErrorFinanciero("conflicto");
+      const anterior = fila.despacho.vinculo;
+      const vigente = this.vinculoElegible(obligacion, anterior.version);
+      if (anterior.proveedor !== vigente.proveedor) throw new ErrorFinanciero("no_verificado");
+      registro.comprometer(intentoId);
+      this.historial(actor, intento.operacionId, "emision_comprometida_r2a", intento, intento);
+      return { actor, despacho: fila.despacho };
+    });
+
+    const respuesta = await adaptador.iniciar(datos.despacho);
+    this.repo.escritura(() => {
+      const actual = this.intento(intentoId);
+      if (respuesta === "incierto" && !terminal(actual.estado)) {
+        this.registrarEstado(datos.actor, actual, "incierto", "emision_incierta_r2a");
+      } else {
+        this.historial(datos.actor, actual.operacionId, "emision_observada_r2a", actual, actual);
+      }
+    });
+    return respuesta;
+  }
+
+  async recuperarDespacho(credencial: Credencial, clave: string, intentoId: string,
+    adaptador: Pick<AdaptadorExperimental, "consultar">): Promise<ResultadoEvidencia> {
+    const despacho = this.despachoParaConsulta(credencial, intentoId);
+    return this.recuperarConOrigen(credencial, clave, intentoId, ["r2a"],
+      () => this.observarDespacho(despacho, adaptador));
+  }
+
+  async procesarSenal(credencial: Credencial, clave: string, intentoId: string, senal: unknown,
+    adaptador: Pick<AdaptadorExperimental, "autenticar" | "consultar">): Promise<ResultadoEvidencia | null> {
+    const despacho = this.despachoParaConsulta(credencial, intentoId);
+    const evento = await adaptador.autenticar(senal, structuredClone(despacho));
+    if (!evento) return null;
+    const { eventoId, pagoId } = evento;
+    texto(eventoId);
+    texto(pagoId);
+    return this.recuperarConOrigen(credencial, clave, intentoId, ["r2a", eventoId, pagoId],
+      () => this.observarDespacho(despacho, adaptador, { eventoId, pagoId }));
+  }
+
+  private registroExperimental() {
+    const registro = this.repo.despachosExperimentales;
+    if (!registro || !this.vinculoActual) throw new ErrorFinanciero("no_encontrado");
+    return registro;
+  }
+
+  private vinculoElegible(obligacion: Obligacion, version: string): VinculoExperimental {
+    const vinculo = this.vinculoActual?.(obligacion.propietarioId);
+    if (!vinculo || vinculo.propietarioId !== obligacion.propietarioId ||
+        vinculo.receptorId !== obligacion.receptorId || vinculo.version !== version ||
+        vinculo.entorno !== ENTORNO_M08_R2A || !vinculo.identidadRemotaAcreditada ||
+        !vinculo.identidadSinteticaAcreditada || !vinculo.ambienteAcreditado ||
+        !vinculo.consentimientoVigente || !vinculo.accesoDisponible ||
+        !vinculo.autorizadoParaOperar || vinculo.revocado) throw new ErrorFinanciero("no_verificado");
+    texto(vinculo.proveedor);
+    return vinculo;
+  }
+
+  private despachoParaConsulta(credencial: Credencial, intentoId: string): DespachoExperimental {
+    return this.repo.lectura(() => {
+      const registro = this.registroExperimental();
+      const intento = this.intento(intentoId);
+      const { obligacion } = this.operacion(intento.operacionId);
+      this.autorizar(credencial, "acreditar", obligacion.sujeto, obligacion);
+      const fila = registro.buscar(intentoId);
+      if (!fila?.emisionComprometida) throw new ErrorFinanciero("no_verificado");
+      return fila.despacho;
+    });
+  }
+
+  private async observarDespacho(despacho: DespachoExperimental,
+    adaptador: Pick<AdaptadorExperimental, "consultar">,
+    evento?: { eventoId: string; pagoId: string }): Promise<ConsultaProveedor> {
+    const respuesta = await adaptador.consultar(structuredClone(despacho));
+    if (respuesta.tipo !== "acreditado") return respuesta;
+    const { evidencia } = respuesta;
+    if (evidencia.entorno !== despacho.vinculo.entorno || evidencia.proveedor !== despacho.vinculo.proveedor ||
+        (evento && evidencia.pagoId !== evento.pagoId)) throw new ErrorFinanciero("no_verificado");
+    return { tipo: "acreditado", evidencia: { ...evidencia, eventoId: evento?.eventoId ?? null } };
+  }
+
   consultar(credencial: Credencial, operacionId: string) {
     return this.repo.lectura(() => {
       const datos = this.operacion(operacionId);
       const { obligacion } = datos;
       this.autorizar(credencial, "consultar", obligacion.sujeto, obligacion);
       const intento = this.repo.ultimoIntento(operacionId);
+      const emisionSinRespuesta = intento?.estado === "preparado" &&
+        this.repo.despachosExperimentales?.buscar(intento.id)?.emisionComprometida;
       const aplicada = this.repo.aplicacion(operacionId);
       return {
         ...datos,
-        intento: intento && { id: intento.id, estado: intento.estado },
+        intento: intento && { id: intento.id, estado: emisionSinRespuesta ? "incierto" as const : intento.estado },
         aplicacion: aplicada && { id: aplicada.id, importeCentimos: aplicada.importeCentimos },
         estadoObligacion: aplicada ? "satisfecha_para_confirmar" : "pendiente_de_aplicacion",
         saldoPendienteCentimos: aplicada
@@ -107,18 +226,24 @@ export class GestionPagos<Credencial> {
   // R1 no llama a iniciar ni ofrece entrada pública para evidencia.
   async recuperar(credencial: Credencial, clave: string, intentoId: string,
     proveedor: Pick<ProveedorPagos, "consultar">): Promise<ResultadoEvidencia> {
+    return this.recuperarConOrigen(credencial, clave, intentoId, [], ref => proveedor.consultar(ref));
+  }
+
+  private async recuperarConOrigen(credencial: Credencial, clave: string, intentoId: string,
+    origen: readonly string[], consultar: ProveedorPagos["consultar"]): Promise<ResultadoEvidencia> {
+    const entrada = [intentoId, ...origen];
     const datos = this.repo.lectura(() => {
       const intento = this.intento(intentoId);
       const { obligacion } = this.operacion(intento.operacionId);
       const actor = this.autorizar(credencial, "acreditar", obligacion.sujeto, obligacion);
       const repeticion = this.leerRepeticion<ResultadoEvidencia>(
-        { principal: actor, comando: "recuperar", clave: texto(clave) }, this.huella([intento.id]));
+        { principal: actor, comando: "recuperar", clave: texto(clave) }, this.huella(entrada));
       return { intento, obligacion, repeticion, actor };
     });
     if (datos.repeticion) return datos.repeticion;
 
     const { intento, obligacion } = datos;
-    const observado = await proveedor.consultar({
+    const observado = await consultar({
       intentoId, operacionId: intento.operacionId, correlacion: intento.correlacion,
       receptorId: obligacion.receptorId, importeCentimos: obligacion.requeridoCentimos,
       moneda: obligacion.moneda,
@@ -127,7 +252,7 @@ export class GestionPagos<Credencial> {
     return this.repo.escritura(() => {
       const actor = this.autorizar(credencial, "acreditar", obligacion.sujeto, obligacion);
       if (actor.id !== datos.actor.id) throw new ErrorFinanciero("no_encontrado");
-      return this.ejecutar(actor, "recuperar", clave, [intento.id],
+      return this.ejecutar(actor, "recuperar", clave, entrada,
         () => this.registrarObservacion(actor, this.intento(intentoId), obligacion, observado));
     });
   }
@@ -192,17 +317,29 @@ export class GestionPagos<Credencial> {
     texto(evidencia.entorno);
     texto(evidencia.pagoId);
     if (evidencia.eventoId !== null) texto(evidencia.eventoId);
-    if (evidencia.operacionId !== intento.operacionId || evidencia.correlacion !== intento.correlacion ||
+    const experimental = evidencia.entorno === ENTORNO_M08_R2A;
+    if (experimental !== !!this.repo.despachosExperimentales ||
+        evidencia.operacionId !== intento.operacionId || evidencia.correlacion !== intento.correlacion ||
         evidencia.receptorId !== obligacion.receptorId || evidencia.moneda !== obligacion.moneda ||
         evidencia.importeCentimos !== obligacion.requeridoCentimos ||
         !["pendiente", "aprobado_verificado", "rechazado_verificado"].includes(evidencia.estado)) {
       throw new ErrorFinanciero("no_verificado");
     }
+    if (experimental) {
+      const fila = this.registroExperimental().buscar(intento.id);
+      if (!fila?.emisionComprometida || fila.despacho.vinculo.proveedor !== evidencia.proveedor) {
+        throw new ErrorFinanciero("no_verificado");
+      }
+    }
     const huella = this.huella(camposEvidencia(evidencia));
     const anterior = this.repo.evidenciaDeEvento(evidencia);
     if (anterior) {
-      if (anterior.huella !== huella) throw new ErrorFinanciero("conflicto");
-      return anterior.resultado;
+      if (anterior.huella === huella) return anterior.resultado;
+      if (!experimental) throw new ErrorFinanciero("conflicto");
+      const resultado = { estado: intento.estado, incidencia: true };
+      this.repo.registrarEvidencia(intento, { ...evidencia, eventoId: null }, huella, resultado);
+      this.historial(actor, intento.operacionId, "evento_reutilizado_en_conflicto_r2a", intento, intento);
+      return resultado;
     }
 
     // Un segundo pago sobre el mismo intento o una referencia de otro intento

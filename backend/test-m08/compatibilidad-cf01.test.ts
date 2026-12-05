@@ -10,6 +10,7 @@ import { huellaComposicionPiloto } from "../src/disponibilidad/infraestructura/p
 import { GestionOcupacionCf01, ErrorCf01 } from "../src/disponibilidad/aplicacion/gestion-ocupacion-cf01.js";
 import { altaPrueba, hoy, operador, politica, prepararCf01, propuesta } from "../test/disponibilidad/fixtures/cf01.js";
 import { baseTemporal } from "./fixture.js";
+import { arnesR2A } from "./arnes-r2a.js";
 import { randomUUID } from "node:crypto";
 
 test("v5 real y migración v4: DDL M08 ensayado solo en copia, con integridad y sin activación global", async t => {
@@ -36,6 +37,7 @@ test("v5 real y migración v4: DDL M08 ensayado solo en copia, con integridad y 
       const marca = db.prepare("SELECT * FROM disponibilidad_instancia").get();
       assert.throws(() => prepararEsquemaPagos(db), "El activador M08-R1 sigue sin adoptar v5");
       for (let i = 0; i < 2; i++) enEscritura(db, () => db.exec(ESQUEMA_PAGOS));
+      arnesR2A(db);
       assert.deepEqual(db.prepare(esquema).all(), antes);
       assert.deepEqual(db.prepare("SELECT * FROM disponibilidad_instancia").get(), marca);
       assert.equal(db.prepare("PRAGMA user_version").get()?.user_version, 5);
@@ -45,6 +47,7 @@ test("v5 real y migración v4: DDL M08 ensayado solo en copia, con integridad y 
       assert.equal(db.prepare("PRAGMA integrity_check").get()?.integrity_check, "ok");
       assert.ok(db.prepare("SELECT name FROM sqlite_schema WHERE type='index' AND name='m08_evidencias_evento'").get());
       assert.ok(db.prepare("SELECT name FROM sqlite_schema WHERE type='trigger' AND name='m08_aplicacion_acreditada'").get());
+      assert.ok(db.prepare("SELECT name FROM sqlite_schema WHERE type='table' AND name='m08_r2a_despachos'").get());
       assert.equal(original.prepare("SELECT name FROM sqlite_schema WHERE name GLOB 'm08_*'").get(), undefined);
     } finally { db.close(); }
   } finally { original.close(); }
