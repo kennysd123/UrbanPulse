@@ -1,6 +1,6 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { unlinkSync, existsSync, symlinkSync } from "node:fs";
+import { unlinkSync, existsSync, renameSync, symlinkSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { DatabaseSync } from "node:sqlite";
@@ -145,13 +145,14 @@ describe("SembradorDatosSinteticos — Infraestructura", () => {
 
   it("no borra el archivo en limpieza si la ruta fue sustituida por otro archivo", () => {
     const ruta = join(tmpdir(), `urbanpulse-test-sustituido-${Date.now()}-${Math.random().toString(36).slice(2)}.db`);
+    const rutaOriginal = `${ruta}.original`;
     if (existsSync(ruta)) unlinkSync(ruta);
 
     class SembradorConSustitucion extends SembradorDatosSinteticos {
       protected override insertarEstablecimientos(db: DatabaseSync): void {
-        // En Windows, para sustituir el archivo debe cerrarse la instancia temporal
-        try { db.close(); } catch {}
-        try { unlinkSync(ruta); } catch {}
+        // Conservar el original evita que el sistema recicle su inodo al crear el sustituto.
+        db.close();
+        renameSync(ruta, rutaOriginal);
         const dbSustituto = new DatabaseSync(ruta);
         dbSustituto.exec("CREATE TABLE sustituto (id INTEGER);");
         dbSustituto.close();
@@ -169,6 +170,7 @@ describe("SembradorDatosSinteticos — Infraestructura", () => {
       assert.equal(existsSync(ruta), true, "El archivo sustituto debe permanecer intacto");
     } finally {
       if (existsSync(ruta)) unlinkSync(ruta);
+      if (existsSync(rutaOriginal)) unlinkSync(rutaOriginal);
     }
   });
 });

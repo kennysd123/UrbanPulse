@@ -51,9 +51,11 @@ test("finalizers mark runtime-recording failures partial and fail the job", () =
 });
 
 test("scans history and synthetic secret fixtures with redacted, sanitized Gitleaks reports", () => {
-  assert.match(workflow, /synthetic_secret='AKIA1234'/);
-  assert.match(workflow, /synthetic_secret\+='567890ABCDEF'/);
-  assert.match(workflow, /finding\.RuleID === "generic-api-key"/);
+  assert.match(workflow, /synthetic_secret='AKIA[A-Z2-7]{8}'\s+synthetic_secret\+='[A-Z2-7]{8}'/);
+  assert.match(workflow, /SYNTHETIC_SECRET="\$synthetic_secret" node/);
+  assert.match(workflow, /const secret = process\.env\.SYNTHETIC_SECRET/);
+  assert.match(workflow, /finding\.RuleID === "aws-access-token"/);
+  assert.match(workflow, /if: \$\{\{ always\(\) && steps\.gitleaks_smoke\.outcome == 'success' \}\}/);
   assert.match(workflow, /"\$GITLEAKS_BIN"\s+git/);
   assert.match(workflow, /--log-opts "\$log_range"/);
   assert.equal((workflow.match(/--redact=100/g) ?? []).length, 2);

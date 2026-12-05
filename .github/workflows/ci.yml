@@ -388,8 +388,8 @@ jobs:
           fixture_dir="$(mktemp -d "$RUNNER_TEMP/urbanpulse-secret-fixture-XXXXXX")"
           report_dir="$(mktemp -d "$RUNNER_TEMP/urbanpulse-secret-report-XXXXXX")"
           trap 'rm -rf -- "$fixture_dir" "$report_dir"' EXIT
-          synthetic_secret='AKIA1234'
-          synthetic_secret+='567890ABCDEF'
+          synthetic_secret='AKIAQ4N7V2K6'
+          synthetic_secret+='M5T3R2PX'
           printf 'aws_access_key_id=%s\n' "$synthetic_secret" > "$fixture_dir/credential.txt"
           set +e
           "$GITLEAKS_BIN" dir "$fixture_dir" \
@@ -400,18 +400,18 @@ jobs:
             --no-color > "$report_dir/stdout" 2> "$report_dir/stderr"
           status=$?
           set -e
-          node --input-type=module - "$report_dir/report.json" "$report_dir/stdout" "$report_dir/stderr" "$EVIDENCE_DIR/gitleaks-smoke.json" "$status" <<'NODE'
+          SYNTHETIC_SECRET="$synthetic_secret" node --input-type=module - "$report_dir/report.json" "$report_dir/stdout" "$report_dir/stderr" "$EVIDENCE_DIR/gitleaks-smoke.json" "$status" <<'NODE'
           import { readFileSync, writeFileSync } from "node:fs";
-          const secret = "AKIAIOSFODNN7EXAMPLE";
+          const secret = process.env.SYNTHETIC_SECRET;
           const report = JSON.parse(readFileSync(process.argv[2], "utf8"));
           const output = `${readFileSync(process.argv[3], "utf8")}${readFileSync(process.argv[4], "utf8")}`;
           const status = Number(process.argv[6]);
           const errors = [];
           if (!Array.isArray(report) || status !== 1) errors.push("Gitleaks did not detect the synthetic fixture");
-          if (!report?.some((finding) => finding.RuleID === "generic-api-key")) {
+          if (!Array.isArray(report) || !report.some((finding) => finding.RuleID === "aws-access-token")) {
             errors.push("Gitleaks did not report the expected synthetic rule");
           }
-          if (output.includes(secret) || JSON.stringify(report).includes(secret)) {
+          if (!secret || output.includes(secret) || JSON.stringify(report).includes(secret)) {
             errors.push("synthetic secret value was not fully redacted");
           }
           writeFileSync(process.argv[5], `${JSON.stringify({
