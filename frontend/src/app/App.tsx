@@ -9,7 +9,11 @@ import {
   courtAgendaRoute,
   OwnerAvailabilityEntryPage,
   OwnerBlocksPreviewHttpsPage,
+  OwnerOccupationsEntryPage,
+  OwnerOccupationsHttpsPage,
   OwnerScheduleHttpsPage,
+  occupationsEntryHttpsRoute,
+  ownerOccupationsHttpsRoute,
   ownerScheduleHttpsRoute,
 } from "../modules/disponibilidad";
 import {
@@ -31,8 +35,12 @@ import {
   OwnerResourceHttpsFormPage,
   OwnerResourcesEntryPage,
   OwnerResourcesHttpsListPage,
+  OwnerSpatialConfigHttpsPage,
+  OwnerSpatialEntryPage,
   ownerResourcesEntryHttpsRoute,
   ownerResourcesHttpsRoute,
+  ownerSpatialHttpsRoute,
+  spatialEntryHttpsRoute,
 } from "../modules/recursos";
 import {
   AccountPage,
@@ -145,13 +153,26 @@ export function App() {
     );
   }
 
-  // Propietario HTTPS (/cuenta/establecimientos/**, /cuenta/recursos y /cuenta/disponibilidad) — static & M03/M04 routes before dynamic :id
+  // Propietario HTTPS (/cuenta/establecimientos/**, /cuenta/recursos, /cuenta/disponibilidad, /cuenta/espacio y /cuenta/ocupaciones) — static & M03/M04/CF01 routes before dynamic :id
+  const allowCf01Https = appProfile === "https";
   if (
+    (allowCf01Https && (path === spatialEntryHttpsRoute || path === occupationsEntryHttpsRoute)) ||
     path === ownerResourcesEntryHttpsRoute ||
     path === availabilityEntryHttpsRoute ||
     path === "/cuenta/establecimientos" ||
     path.startsWith("/cuenta/establecimientos/")
   ) {
+    const isSpatialEntry = allowCf01Https && path === spatialEntryHttpsRoute;
+    const isOccupationsEntry = allowCf01Https && path === occupationsEntryHttpsRoute;
+    const spatialDetailMatch = allowCf01Https
+      ? path.match(/^\/cuenta\/establecimientos\/([^/]+)\/espacio$/)
+      : null;
+    const occupationsDetailMatch = allowCf01Https
+      ? path.match(/^\/cuenta\/establecimientos\/([^/]+)\/ocupaciones$/)
+      : null;
+    const isSpatialRoute = Boolean(isSpatialEntry || spatialDetailMatch);
+    const isOccupationsRoute = Boolean(isOccupationsEntry || occupationsDetailMatch);
+
     const isResourcesEntry = path === ownerResourcesEntryHttpsRoute;
     const isAvailabilityEntry = path === availabilityEntryHttpsRoute;
     const dispBlocksMatch = path.match(/^\/cuenta\/establecimientos\/([^/]+)\/disponibilidad\/bloques$/);
@@ -172,15 +193,22 @@ export function App() {
     );
 
     const ownerEditMatch =
-      !isResourcesRoute && !isAvailabilityRoute
+      !isResourcesRoute && !isAvailabilityRoute && !isSpatialRoute && !isOccupationsRoute
         ? path.match(/^\/cuenta\/establecimientos\/([^/]+)\/editar$/)
         : null;
     const ownerDetailMatch =
-      !isResourcesRoute && !isAvailabilityRoute && path !== "/cuenta/establecimientos/nuevo" && !ownerEditMatch
+      !isResourcesRoute &&
+      !isAvailabilityRoute &&
+      !isSpatialRoute &&
+      !isOccupationsRoute &&
+      path !== "/cuenta/establecimientos/nuevo" &&
+      !ownerEditMatch
         ? path.match(/^\/cuenta\/establecimientos\/([^/]+)$/)
         : null;
 
     const activeEstId =
+      spatialDetailMatch?.[1] ??
+      occupationsDetailMatch?.[1] ??
       dispBlocksMatch?.[1] ??
       dispSchedMatch?.[1] ??
       resListMatch?.[1] ??
@@ -223,6 +251,26 @@ export function App() {
         active: isAvailabilityRoute,
         icon: <M02Icon kind="dashboard" size={18} />,
       },
+      ...(allowCf01Https
+        ? [
+            {
+              id: "owner-spatial",
+              label: "Configuración espacial",
+              mobileLabel: "Espacio",
+              href: activeEstId ? ownerSpatialHttpsRoute(segment(activeEstId)) : spatialEntryHttpsRoute,
+              active: isSpatialRoute,
+              icon: <M02Icon kind="places" size={18} />,
+            },
+            {
+              id: "owner-occupations",
+              label: "Agenda operativa",
+              mobileLabel: "Agenda",
+              href: activeEstId ? ownerOccupationsHttpsRoute(segment(activeEstId)) : occupationsEntryHttpsRoute,
+              active: isOccupationsRoute,
+              icon: <M02Icon kind="dashboard" size={18} />,
+            },
+          ]
+        : []),
       {
         id: "owner-account",
         label: "Mi cuenta",
@@ -235,7 +283,29 @@ export function App() {
 
     let ownerPage = <OwnerHttpsListPage onNavigate={navigate} />;
     let breadcrumb = "Propietario / Mis establecimientos";
-    if (isAvailabilityEntry) {
+    if (isSpatialEntry) {
+      ownerPage = <OwnerSpatialEntryPage onNavigate={navigate} />;
+      breadcrumb = "Propietario / Configuración espacial";
+    } else if (spatialDetailMatch) {
+      ownerPage = (
+        <OwnerSpatialConfigHttpsPage
+          establecimientoId={segment(spatialDetailMatch[1])}
+          onNavigate={navigate}
+        />
+      );
+      breadcrumb = "Propietario / Configuración espacial / Revisión y asignaciones";
+    } else if (isOccupationsEntry) {
+      ownerPage = <OwnerOccupationsEntryPage onNavigate={navigate} />;
+      breadcrumb = "Propietario / Agenda operativa";
+    } else if (occupationsDetailMatch) {
+      ownerPage = (
+        <OwnerOccupationsHttpsPage
+          establecimientoId={segment(occupationsDetailMatch[1])}
+          onNavigate={navigate}
+        />
+      );
+      breadcrumb = "Propietario / Agenda operativa / Ocupaciones";
+    } else if (isAvailabilityEntry) {
       ownerPage = <OwnerAvailabilityEntryPage onNavigate={navigate} />;
       breadcrumb = "Propietario / Disponibilidad";
     } else if (dispBlocksMatch) {

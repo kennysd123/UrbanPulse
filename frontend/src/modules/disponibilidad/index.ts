@@ -8,6 +8,10 @@ export {
   ownerBlocksPreviewHttpsRoute,
   ownerScheduleHttpsRoute,
 } from "./api/disponibilidad.https.api";
+export {
+  occupationsEntryHttpsRoute,
+  ownerOccupationsHttpsRoute,
+} from "./api/ocupaciones.https.api";
 export { CourtAgendaPage } from "./pages/CourtAgendaDemoLazy";
 
 export const CourtAvailabilityPanel = __URBANPULSE_PROFILE__ === "demo"
@@ -27,4 +31,10 @@ export const OwnerScheduleHttpsPage = /* @__PURE__ */ lazy(() =>
 );
 export const OwnerBlocksPreviewHttpsPage = /* @__PURE__ */ lazy(() =>
   import("./pages/OwnerBlocksPreviewHttpsPage").then((m) => ({ default: m.OwnerBlocksPreviewHttpsPage })),
+);
+export const OwnerOccupationsEntryPage = lazy(() =>
+  import("./pages/OwnerOccupationsEntryPage").then((m) => ({ default: m.OwnerOccupationsEntryPage })),
+);
+export const OwnerOccupationsHttpsPage = lazy(() =>
+  import("./pages/OwnerOccupationsHttpsPage").then((m) => ({ default: m.OwnerOccupationsHttpsPage })),
 );
