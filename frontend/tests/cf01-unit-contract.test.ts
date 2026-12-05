@@ -12,7 +12,18 @@ import {
   isValidPeriodo,
   isValidCf01Ocupacion,
   isValidCf01Ventana,
+  type CF01OcupacionHistorica,
 } from "../src/modules/disponibilidad/types/ocupaciones.https";
+import {
+  buildTimelineTicks,
+  describeOccupationVisual,
+  projectOccupationsToTimeline,
+} from "../src/modules/disponibilidad/utils/timelineLayout";
+import {
+  joinCivilDateTime,
+  normalizeCivilTime,
+  splitCivilDateTime,
+} from "../src/shared/utils/civilDateTime";
 import {
   createIdempotencyKey,
   savePendingOperation,
@@ -253,4 +264,54 @@ test("5. Revisión desactualizada (409 revision_desactualizada) y errores de con
 
   const err409Incomp = new ApiError(409, [], "ocupacion_incompatible");
   assert.match(describeCf01Error(err409Incomp).message, /conflicto/i);
+});
+
+test("6. CivilDateTimePicker helpers y TimelineLayout proporcional (parciales, medianoche, recorte)", () => {
+  assert.deepEqual(splitCivilDateTime("2026-12-10T10:15:30"), { date: "2026-12-10", time: "10:15:30" });
+  assert.deepEqual(splitCivilDateTime("2026-12-10T10:15"), { date: "2026-12-10", time: "10:15:00" });
+  assert.equal(normalizeCivilTime("09:05"), "09:05:00");
+  assert.equal(joinCivilDateTime("2026-12-10", "09:05"), "2026-12-10T09:05:00");
+
+  const ticks = buildTimelineTicks("2026-12-10T00:00:00", "2026-12-10T23:59:59");
+  assert.ok(ticks.length >= 10, "Debe generar marcas dinámicas para todo el día sin fijar 08–22");
+  assert.equal(ticks[0]?.label, "00:00");
+
+  const sampleItems: CF01OcupacionHistorica[] = [
+    {
+      ocupacionId: "ocu_partial",
+      revision: 1,
+      revisionEspacial: 1,
+      recursoId: "rec_1",
+      tipo: "restriccion",
+      categoria: "mantenimiento",
+      periodo: { inicio: "2026-12-10T06:00:00", fin: "2026-12-10T12:00:00", zona: "America/Lima" },
+      estado: "vigente",
+      efectivaEn: "2026-12-10T06:00:00Z",
+      esRevisionActual: true,
+    },
+    {
+      ocupacionId: "ocu_midnight",
+      revision: 1,
+      revisionEspacial: 1,
+      recursoId: "rec_2",
+      tipo: "compromiso_externo",
+      canal: "whatsapp",
+      periodo: { inicio: "2026-12-10T22:00:00", fin: "2026-12-11T02:00:00", zona: "America/Lima" },
+      estado: "vigente",
+      efectivaEn: "2026-12-10T22:00:00Z",
+      esRevisionActual: true,
+    },
+  ];
+
+  const blocks = projectOccupationsToTimeline(sampleItems, "2026-12-10T00:00:00", "2026-12-11T00:00:00");
+  assert.equal(blocks.length, 2);
+  assert.equal(Math.round(blocks[0].topPct), 25);
+  assert.equal(Math.round(blocks[0].heightPct), 25);
+  assert.equal(blocks[0].clippedStart, false);
+  assert.equal(blocks[0].clippedEnd, false);
+
+  assert.equal(blocks[1].crossesMidnight, true);
+  assert.equal(blocks[1].clippedEnd, true);
+  assert.equal(blocks[1].categoryLabel, "Alquiler fuera de UrbanPulse");
+  assert.equal(describeOccupationVisual(sampleItems[0]).toneClass, "is-mantenimiento");
 });
