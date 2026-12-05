@@ -8,12 +8,15 @@ import {
   savePendingOperation,
   type PendingIdempotentOp,
 } from "../../../shared/api/idempotency";
+import { Cf01Icon, CivilDateTimePicker } from "../../../shared/components/Cf01Ui";
+import "../../../shared/components/cf01.css";
 import { Loading } from "../../../shared/components/States";
+import { formatLimaHuman, isFutureTimestamp } from "../../../shared/utils/civilDateTime";
 import {
   getOwnerEstablishmentHttps,
   isValidEstablishmentId,
-  M02Icon,
   useIdentityIsolation,
+  type M02Categoria,
 } from "../../establecimientos";
 import { loginRoute } from "../../usuarios";
 import {
@@ -23,7 +26,7 @@ import {
   spatialEntryHttpsRoute,
 } from "../api/espacio.https.api";
 import { listOwnerResourcesHttps } from "../api/recursos.https.api";
-import { SpatialLayoutDiagram } from "../components/SpatialLayoutDiagram";
+import { classifySpatialConfiguration, SpatialLayoutDiagram } from "../components/SpatialLayoutDiagram";
 import {
   isValidCf01Id,
   isValidCivilSecondIso,
@@ -69,6 +72,7 @@ export function OwnerSpatialConfigHttpsPage({
 
   const validId = isValidEstablishmentId(establecimientoId);
   const [placeName, setPlaceName] = useState<string>(establecimientoId);
+  const [placeCategory, setPlaceCategory] = useState<M02Categoria | undefined>(undefined);
   const [resources, setResources] = useState<M03Recurso[]>([]);
   const [espacio, setEspacio] = useState<CF01Espacio | null>(null);
   const [fechaHoraConsulta, setFechaHoraConsulta] = useState<string>("");
@@ -76,7 +80,8 @@ export function OwnerSpatialConfigHttpsPage({
   const [loadError, setLoadError] = useState<string>();
   const [reloadTick, setReloadTick] = useState(0);
 
-  // Draft state for PUT /configuracion-espacial
+  // 3-step wizard state
+  const [wizardStep, setWizardStep] = useState<1 | 2 | 3>(1);
   const [vigenciaDesde, setVigenciaDesde] = useState<string>(defaultProspectiveLimaIso);
   const [aliasInput, setAliasInput] = useState<string>("");
   const [altasUnidades, setAltasUnidades] = useState<string[]>([]);
@@ -90,16 +95,19 @@ export function OwnerSpatialConfigHttpsPage({
   const [pendingOp, setPendingOp] = useState<PendingIdempotentOp<CF01Propuesta> | null>(null);
   const [conflictReloadNeeded, setConflictReloadNeeded] = useState(false);
 
-  // Clear state strictly when identity or establishment changes
+  const editorSectionRef = useRef<HTMLElement>(null);
+
   useEffect(() => {
     setEspacio(null);
     setResources([]);
+    setPlaceCategory(undefined);
     setLoadError(undefined);
     setFormError(undefined);
     setSaveNotice(undefined);
     setAltasUnidades([]);
     setDraftAssignments({});
     setConflictReloadNeeded(false);
+    setWizardStep(1);
     submitLock.current = false;
     setSubmitting(false);
 
@@ -121,7 +129,7 @@ export function OwnerSpatialConfigHttpsPage({
 
     const consulta = fechaHoraConsulta.trim() || undefined;
     if (consulta && !isValidCivilSecondIso(consulta)) {
-      setLoadError("La fecha y hora de consulta debe tener formato YYYY-MM-DDTHH:mm:ss en America/Lima.");
+      setLoadError("La fecha y hora de consulta debe tener formato válido en America/Lima.");
       setLoading(false);
       return;
     }
@@ -134,6 +142,7 @@ export function OwnerSpatialConfigHttpsPage({
       .then(([est, resList, esp]) => {
         if (!req.isCurrent()) return;
         setPlaceName(est.nombrePublico);
+        setPlaceCategory(est.categoria);
         setResources(resList.recursos);
         setEspacio(esp);
         const initialMap: Record<string, string[]> = {};
@@ -141,6 +150,9 @@ export function OwnerSpatialConfigHttpsPage({
           initialMap[a.recursoId] = [...a.unidades];
         }
         setDraftAssignments(initialMap);
+        if (esp.unidades.length > 0 && esp.asignaciones.length > 0) {
+          setWizardStep(2);
+        }
         setLoading(false);
         req.finish();
       })
@@ -171,14 +183,41 @@ export function OwnerSpatialConfigHttpsPage({
     return [...existing, ...altasUnidades.filter((a) => !existing.includes(a))];
   }, [espacio, altasUnidades]);
 
+  const unitLabels = useMemo(() => {
+    const existing = espacio?.unidades ?? [];
+    const map: Record<string, string> = {};
+    availableUnits.forEach((u, idx) => {
+      map[u] = existing.includes(u) ? `Espacio ${idx + 1}` : `Nuevo espacio: ${u}`;
+    });
+    return map;
+  }, [espacio, availableUnits]);
+
+  const draftAsignacionesList = useMemo<CF01Asignacion[]>(() => {
+    return Object.entries(draftAssignments)
+      .filter(([, u]) => u.length > 0)
+      .map(([recursoId, unidades]) => ({ recursoId, unidades }));
+  }, [draftAssignments]);
+
+  const detectedKind = useMemo(
+    () => classifySpatialConfiguration(draftAsignacionesList),
+    [draftAsignacionesList],
+  );
+
+  const kindCommercialLabel =
+    detectedKind === "independiente"
+      ? "Espacios independientes"
+      : detectedKind === "divisible"
+        ? "Espacio divisible"
+        : "Espacios independientes y combinables";
+
   function addAliasUnit() {
-    const trimmed = aliasInput.trim();
+    const trimmed = aliasInput.trim().replace(/\s+/g, "_");
     if (!isValidCf01Id(trimmed)) {
-      setFormError("El alias de unidad física debe tener 1–64 caracteres alfanuméricos, guion o subrayado.");
+      setFormError("Escribe un nombre corto para el espacio (letras, números, guion o subrayado, máximo 64 caracteres).");
       return;
     }
     if (availableUnits.includes(trimmed)) {
-      setFormError(`La unidad o alias "${trimmed}" ya existe en la lista.`);
+      setFormError(`El espacio "${trimmed}" ya está en la lista.`);
       return;
     }
     setFormError(undefined);
@@ -196,10 +235,15 @@ export function OwnerSpatialConfigHttpsPage({
     });
   }
 
+  function focusEditor() {
+    setWizardStep(2);
+    editorSectionRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+  }
+
   function buildCanonicalProposal(): CF01Propuesta | null {
     if (!espacio) return null;
     if (!isValidCivilSecondIso(vigenciaDesde.trim())) {
-      setFormError("La vigencia prospectiva debe tener formato YYYY-MM-DDTHH:mm:ss en America/Lima.");
+      setFormError("Selecciona una fecha y hora de entrada en vigor válida en America/Lima.");
       return null;
     }
     const asignaciones: CF01Asignacion[] = [];
@@ -209,7 +253,7 @@ export function OwnerSpatialConfigHttpsPage({
       }
     }
     if (asignaciones.length === 0) {
-      setFormError("Asigna al menos una unidad física a un recurso antes de guardar.");
+      setFormError("Relaciona al menos un espacio físico con un recurso antes de confirmar.");
       return null;
     }
     return {
@@ -234,7 +278,7 @@ export function OwnerSpatialConfigHttpsPage({
       setPendingOp(null);
       setAltasUnidades([]);
       setSaveNotice(
-        `Configuración espacial guardada (revisión ${res.data.revision}, vigente desde ${res.data.vigenteDesde}). Unidades definitivas del servidor: ${res.data.unidades.join(", ")}.`,
+        `Configuración guardada (versión ${res.data.revision}, vigente desde ${formatLimaHuman(res.data.vigenteDesde)}).`,
       );
       setReloadTick((t) => t + 1);
     } catch (err) {
@@ -259,7 +303,7 @@ export function OwnerSpatialConfigHttpsPage({
           setConflictReloadNeeded(true);
         }
       }
-      setFormError(info.code ? `[${info.code}] ${info.message}` : info.message);
+      setFormError(info.message);
     } finally {
       submitLock.current = false;
       setSubmitting(false);
@@ -268,7 +312,7 @@ export function OwnerSpatialConfigHttpsPage({
 
   function handleSaveNewProposal() {
     if (pendingOp) {
-      setFormError("Existe una operación espacial previa con resultado incierto. Reintenta esa operación o descártala tras reconciliar antes de iniciar otra.");
+      setFormError("Hay un guardado pendiente de confirmación. Reinténtalo o recarga el estado antes de enviar otro cambio.");
       return;
     }
     const proposal = buildCanonicalProposal();
@@ -302,7 +346,7 @@ export function OwnerSpatialConfigHttpsPage({
             onNavigate(spatialEntryHttpsRoute);
           }}
         >
-          Volver al selector espacial
+          Volver al selector de espacios
         </a>
       </section>
     );
@@ -327,15 +371,35 @@ export function OwnerSpatialConfigHttpsPage({
     );
   }
 
+  const revisionStatusLabel = espacio
+    ? espacio.revision !== null
+      ? `Versión ${espacio.revision} (vigente)`
+      : espacio.revisionUltima !== null
+        ? `Sin versión vigente · Última registrada: ${espacio.revisionUltima}`
+        : "Sin configuración registrada aún"
+    : "—";
+
+  const isFutureVigencia = Boolean(espacio?.vigenteDesde && isFutureTimestamp(espacio.vigenteDesde));
+  const missingRequirementReason =
+    resources.length === 0
+      ? "Primero registra al menos un recurso en la sección Recursos para poder relacionarlo con un espacio."
+      : availableUnits.length === 0
+        ? "Añade al menos un espacio físico en el Paso 1 para continuar."
+        : draftAsignacionesList.length === 0
+          ? "Relaciona al menos un espacio con un recurso en el Paso 2 para poder guardar."
+          : undefined;
+
   return (
-    <div className="m02-stack">
-      <section className="m02-hero">
-        <div className="m02-hero-copy">
-          <div className="m02-eyebrow">Configuración espacial · UI-P18</div>
+    <div className="cf01-page">
+      <header className="cf01-page-header">
+        <div>
+          <div className="m02-eyebrow">Configuración de espacios · UI-P18</div>
           <h1 className="m02-page-title">{placeName}</h1>
-          <p className="m02-page-subtitle">Administra unidades físicas estables, asignaciones simples o compuestas y revisiones prospectivas.</p>
+          <p className="m02-page-subtitle">
+            Organiza tus espacios físicos y define qué recursos se reservan por separado o combinados.
+          </p>
         </div>
-        <div className="m02-row">
+        <div className="cf01-header-actions">
           <a
             href={ownerSpatialHttpsRoute(establecimientoId)}
             className="m02-btn m02-btn-secondary"
@@ -344,73 +408,91 @@ export function OwnerSpatialConfigHttpsPage({
               setReloadTick((t) => t + 1);
             }}
           >
-            <M02Icon kind="dashboard" size={16} /> Actualizar lectura
+            <Cf01Icon kind="refresh" size={16} />
+            <span>Actualizar vista</span>
           </a>
         </div>
-      </section>
+      </header>
 
-      {loading && <Loading text="Cargando configuración espacial…" />}
+      {loading && <Loading text="Cargando configuración de espacios…" />}
 
       {!loading && loadError && (
-        <section className="m02-glass-card" role="alert">
-          <h2>No pudimos cargar la configuración espacial</h2>
+        <section className="m02-glass-card cf01-error-card" role="alert">
+          <h2>No pudimos cargar la configuración</h2>
           <p>{loadError}</p>
           <button type="button" className="m02-btn m02-btn-secondary" onClick={() => setReloadTick((t) => t + 1)}>
-            Reintentar consulta
+            Reintentar
           </button>
         </section>
       )}
 
       {!loading && espacio && (
         <>
-          <section className="m02-glass-card" aria-labelledby="p18-status-title">
-            <div className="m02-row-between">
-              <h2 id="p18-status-title">Estado de revisión y cobertura</h2>
-              <span className={espacio.cobertura === "acreditada" ? "m02-tag" : "m02-tag m02-tag-warn"}>
-                Cobertura: {espacio.cobertura}
+          <section className="cf01-status-strip" aria-labelledby="p18-status-title">
+            <h2 id="p18-status-title" className="sr-only">Estado de habilitación y vigencia</h2>
+            <div className="cf01-status-cell">
+              <span className="cf01-status-icon" aria-hidden="true">
+                <Cf01Icon kind="coverage" size={18} />
               </span>
+              <div>
+                <span className="cf01-status-label">Estado operativo</span>
+                <div className="cf01-status-value">
+                  <span className={espacio.cobertura === "acreditada" ? "cf01-badge is-ok" : "cf01-badge is-warn"}>
+                    {espacio.cobertura === "acreditada" ? "Habilitado" : "Pendiente de habilitación"}
+                  </span>
+                </div>
+              </div>
             </div>
-            <div className="m02-grid" style={{ marginTop: "12px" }}>
-              <div className="m02-card" style={{ display: "flex", flexDirection: "column", gap: "4px" }}>
-                <span className="m02-muted">Revisión aplicable ahora / consulta</span>
-                <strong>{espacio.revision ?? "Ninguna aún"}</strong>
+
+            <div className="cf01-status-cell">
+              <span className="cf01-status-icon" aria-hidden="true">
+                <Cf01Icon kind="history" size={18} />
+              </span>
+              <div>
+                <span className="cf01-status-label">Configuración actual</span>
+                <strong className="cf01-status-value">{revisionStatusLabel}</strong>
               </div>
-              <div className="m02-card" style={{ display: "flex", flexDirection: "column", gap: "4px" }}>
-                <span className="m02-muted">Última revisión registrada</span>
-                <strong>{espacio.revisionUltima ?? "Sin revisiones"}</strong>
-              </div>
-              <div className="m02-card" style={{ display: "flex", flexDirection: "column", gap: "4px" }}>
-                <span className="m02-muted">Vigencia actual (America/Lima)</span>
-                <strong title={espacio.vigenteDesde ?? undefined}>
-                  {espacio.vigenteDesde
-                    ? `${new Intl.DateTimeFormat("es-PE", { timeZone: "America/Lima", dateStyle: "medium", timeStyle: "medium" }).format(new Date(espacio.vigenteDesde))}`
-                    : "No aplica todavía"}
+            </div>
+
+            <div className="cf01-status-cell">
+              <span className="cf01-status-icon" aria-hidden="true">
+                <Cf01Icon kind="calendar" size={18} />
+              </span>
+              <div>
+                <span className="cf01-status-label">
+                  {isFutureVigencia ? "Entra en vigor (America/Lima)" : "Vigente desde (America/Lima)"}
+                </span>
+                <strong className="cf01-status-value" title={espacio.vigenteDesde ?? undefined}>
+                  {espacio.vigenteDesde ? formatLimaHuman(espacio.vigenteDesde) : "Sin fecha programada"}
                 </strong>
               </div>
             </div>
+          </section>
 
-            {espacio.cobertura === "indeterminada" && (
-              <div className="m02-note" role="status" style={{ marginTop: "12px" }}>
-                <strong>Cobertura indeterminada:</strong> el propietario no puede autoacreditarse desde esta vista. Para guardar o aplicar una nueva propuesta espacial, el operador autorizado debe emitir previamente la acreditación CF01 correspondiente.
+          {espacio.cobertura === "indeterminada" && (
+            <div className="cf01-alert is-warn" role="status">
+              <Cf01Icon kind="info" size={18} />
+              <div>
+                <strong>Habilitación pendiente:</strong> este establecimiento aún requiere validación operativa del administrador para aplicar cambios de distribución. No es posible autoacreditarse desde esta pantalla.
               </div>
-            )}
+            </div>
+          )}
 
-            <div className="m02-row" style={{ marginTop: "12px", alignItems: "flex-end", gap: "12px" }}>
-              <label style={{ flex: "1 1 240px" }}>
-                Consultar revisión aplicable en fechaHora civil (opcional, YYYY-MM-DDTHH:mm:ss)
-                <input
-                  type="text"
-                  value={fechaHoraConsulta}
-                  placeholder="2033-01-02T09:00:00"
-                  onChange={(e) => setFechaHoraConsulta(e.target.value)}
-                />
-              </label>
+          <section className="m02-glass-card cf01-instant-bar" aria-label="Consultar configuración en una fecha y hora">
+            <CivilDateTimePicker
+              label="Consultar distribución vigente en otra fecha y hora (America/Lima)"
+              value={fechaHoraConsulta}
+              onChange={setFechaHoraConsulta}
+              idPrefix="p18-consulta"
+            />
+            <div className="cf01-instant-actions">
               <button
                 type="button"
                 className="m02-btn m02-btn-secondary"
                 onClick={() => setReloadTick((t) => t + 1)}
               >
-                Consultar instante
+                <Cf01Icon kind="clock" size={16} />
+                <span>Consultar fecha</span>
               </button>
               {fechaHoraConsulta && (
                 <button
@@ -418,171 +500,369 @@ export function OwnerSpatialConfigHttpsPage({
                   className="m02-btn m02-btn-secondary"
                   onClick={() => setFechaHoraConsulta("")}
                 >
-                  Limpiar instante
+                  Ver actual
                 </button>
               )}
             </div>
           </section>
 
-          <SpatialLayoutDiagram
-            unidades={availableUnits}
-            asignaciones={Object.entries(draftAssignments)
-              .filter(([, u]) => u.length > 0)
-              .map(([recursoId, unidades]) => ({ recursoId, unidades }))}
-            resourceNames={resourceNames}
-          />
-
           {pendingOp && (
-            <section className="m02-glass-card" role="alert" style={{ borderColor: "#f59e0b" }}>
-              <h2>Operación pendiente de confirmación (resultado incierto)</h2>
-              <p>{pendingOp.uncertainReason}</p>
-              <p className="m02-muted">
-                Idempotency-Key conservada: <code>{pendingOp.idempotencyKey}</code> · Vigencia:{" "}
-                <code>{pendingOp.payload.vigenciaDesde}</code>
-              </p>
-              <div className="m02-row">
-                <button
-                  type="button"
-                  className="m02-btn m02-btn-primary"
-                  disabled={submitting}
-                  onClick={handleRetryPending}
-                >
-                  {submitting ? "Reintentando…" : "Reintentar misma operación"}
-                </button>
-                <button
-                  type="button"
-                  className="m02-btn m02-btn-secondary"
-                  disabled={submitting}
-                  onClick={handleDiscardPendingAfterReconcile}
-                >
-                  Reconciliar y recargar estado
-                </button>
+            <section className="m02-glass-card cf01-alert is-warn" role="alert">
+              <div>
+                <h2>Guardado pendiente de confirmación</h2>
+                <p>{pendingOp.uncertainReason}</p>
+                <div className="m02-row" style={{ marginTop: "10px" }}>
+                  <button
+                    type="button"
+                    className="m02-btn m02-btn-primary"
+                    disabled={submitting}
+                    onClick={handleRetryPending}
+                  >
+                    {submitting ? "Reintentando…" : "Reintentar guardado"}
+                  </button>
+                  <button
+                    type="button"
+                    className="m02-btn m02-btn-secondary"
+                    disabled={submitting}
+                    onClick={handleDiscardPendingAfterReconcile}
+                  >
+                    Recargar estado actual
+                  </button>
+                </div>
               </div>
             </section>
           )}
 
-          <section className="m02-glass-card" aria-labelledby="p18-editor-title">
-            <h2 id="p18-editor-title">Proponer nueva revisión espacial</h2>
-            <p className="m02-muted">
-              Revisión esperada para escritura: <strong>{espacio.revisionUltima ?? "null (alta inicial)"}</strong>
-            </p>
+          <div className="cf01-two-col">
+            <div className="cf01-col-main">
+              <SpatialLayoutDiagram
+                unidades={availableUnits}
+                asignaciones={draftAsignacionesList}
+                resourceNames={resourceNames}
+                categoria={placeCategory}
+                unitLabels={unitLabels}
+                onEditDistribution={focusEditor}
+              />
 
-            <div className="m02-row" style={{ marginTop: "12px", gap: "12px", alignItems: "flex-end" }}>
-              <label style={{ flex: "1 1 260px" }}>
-                Vigencia prospectiva (America/Lima, YYYY-MM-DDTHH:mm:ss)
-                <input
-                  type="text"
-                  value={vigenciaDesde}
-                  onChange={(e) => setVigenciaDesde(e.target.value)}
-                />
-              </label>
-              <label style={{ flex: "1 1 220px" }}>
-                Alta de unidad física por alias local
-                <input
-                  type="text"
-                  value={aliasInput}
-                  placeholder="ej. unidad_norte"
-                  onChange={(e) => setAliasInput(e.target.value)}
-                />
-              </label>
-              <button type="button" className="m02-btn m02-btn-secondary" onClick={addAliasUnit}>
-                Añadir alias
-              </button>
-            </div>
-
-            {altasUnidades.length > 0 && (
-              <p className="m02-muted" style={{ marginTop: "8px" }}>
-                Altas pendientes (el servidor emitirá IDs opacos estables al guardar):{" "}
-                <strong>{altasUnidades.join(", ")}</strong>
-              </p>
-            )}
-
-            <div style={{ marginTop: "16px" }}>
-              <h3>Asignación de unidades por recurso ({resources.length} recurso(s))</h3>
-              {resources.length === 0 ? (
-                <p className="m02-muted">No hay recursos registrados en este establecimiento.</p>
-              ) : (
-                <div className="m02-stack">
-                  {resources.map((r) => {
-                    const assigned = draftAssignments[r.recursoId] ?? [];
-                    return (
-                      <div key={r.recursoId} className="m02-card">
-                        <div className="m02-row-between">
-                          <strong>{r.nombre}</strong>
-                          <span className="m02-muted">
-                            {assigned.length > 1 ? "Compuesto" : assigned.length === 1 ? "Unitario" : "Sin asignar"}
-                          </span>
-                        </div>
-                        <div style={{ display: "flex", flexWrap: "wrap", gap: "10px", marginTop: "8px" }}>
-                          {availableUnits.map((u) => (
-                            <label key={u} style={{ display: "inline-flex", alignItems: "center", gap: "6px" }}>
-                              <input
-                                type="checkbox"
-                                checked={assigned.includes(u)}
-                                onChange={() => toggleUnitAssignment(r.recursoId, u)}
-                              />
-                              <span>{u}</span>
-                            </label>
-                          ))}
-                        </div>
-                      </div>
-                    );
-                  })}
+              <section className="m02-glass-card cf01-card" aria-labelledby="p18-history-title">
+                <div className="cf01-card-header">
+                  <div className="cf01-card-title-group">
+                    <span className="cf01-card-icon" aria-hidden="true">
+                      <Cf01Icon kind="history" size={20} />
+                    </span>
+                    <div>
+                      <h2 id="p18-history-title" className="cf01-card-title">
+                        Historial de configuraciones ({espacio.historial.length})
+                      </h2>
+                      <p className="cf01-card-subtitle">
+                        Versiones guardadas y su fecha de entrada en vigor en America/Lima.
+                      </p>
+                    </div>
+                  </div>
                 </div>
-              )}
+
+                {espacio.historial.length === 0 ? (
+                  <p className="m02-muted">Aún no hay configuraciones guardadas.</p>
+                ) : (
+                  <div className="cf01-table-wrap">
+                    <table className="cf01-table">
+                      <thead>
+                        <tr>
+                          <th>Versión</th>
+                          <th>Estado</th>
+                          <th>Vigente desde (America/Lima)</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {espacio.historial.map((h) => {
+                          const isCurrent = espacio.revision === h.revision;
+                          const isFuture = isFutureTimestamp(h.vigenteDesde);
+                          return (
+                            <tr key={h.revision}>
+                              <td><strong>Versión {h.revision}</strong></td>
+                              <td>
+                                <span className={isCurrent ? "cf01-badge is-ok" : isFuture ? "cf01-badge is-warn" : "cf01-badge is-neutral"}>
+                                  {isCurrent ? "Vigente" : isFuture ? "Programada" : "Registrada"}
+                                </span>
+                              </td>
+                              <td title={h.vigenteDesde}>{formatLimaHuman(h.vigenteDesde)}</td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+
+                <details className="cf01-tech-details">
+                  <summary>Detalles técnicos avanzados (solo soporte)</summary>
+                  <p className="m02-muted">
+                    Establecimiento: <code>{espacio.establecimientoId}</code> · Cobertura: <code>{espacio.cobertura}</code> · revisionEsperada: <code>{espacio.revisionUltima ?? "null"}</code>
+                  </p>
+                  {availableUnits.length > 0 && (
+                    <ul className="cf01-tech-list">
+                      {availableUnits.map((u) => (
+                        <li key={u}>
+                          <strong>{unitLabels[u]}</strong> · identificador interno: <code>{u}</code>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </details>
+              </section>
             </div>
 
-            {formError && (
-              <div className="m02-note" role="alert" style={{ marginTop: "12px", background: "#fef2f2", color: "#991b1b" }}>
-                <p>{formError}</p>
-                {conflictReloadNeeded && (
+            <div className="cf01-col-side">
+              <section className="m02-glass-card cf01-card" aria-labelledby="p18-relations-summary">
+                <div className="cf01-card-header">
+                  <div className="cf01-card-title-group">
+                    <span className="cf01-card-icon" aria-hidden="true">
+                      <Cf01Icon kind="space" size={20} />
+                    </span>
+                    <h2 id="p18-relations-summary" className="cf01-card-title">Resumen de distribución</h2>
+                  </div>
+                </div>
+                <div className="cf01-relation-pill">
+                  <span>Modalidad espacial:</span>
+                  <strong>{kindCommercialLabel}</strong>
+                </div>
+                <div className="cf01-kpi-pair">
+                  <div className="cf01-kpi-mini">
+                    <span className="cf01-status-label">Espacios físicos</span>
+                    <strong>{availableUnits.length}</strong>
+                  </div>
+                  <div className="cf01-kpi-mini">
+                    <span className="cf01-status-label">Recursos configurados</span>
+                    <strong>{draftAsignacionesList.length}</strong>
+                  </div>
+                </div>
+              </section>
+
+              <section ref={editorSectionRef} className="m02-glass-card cf01-card" aria-labelledby="p18-editor-title">
+                <div className="cf01-card-header">
+                  <div className="cf01-card-title-group">
+                    <span className="cf01-card-icon" aria-hidden="true">
+                      <Cf01Icon kind="plus" size={20} />
+                    </span>
+                    <div>
+                      <h2 id="p18-editor-title" className="cf01-card-title">Configurar espacios en 3 pasos</h2>
+                      <p className="cf01-card-subtitle">
+                        Define tus espacios físicos, relaciónalos con tus recursos y confirma el cambio.
+                      </p>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="cf01-wizard-steps" role="tablist" aria-label="Pasos de configuración espacial">
                   <button
                     type="button"
-                    className="m02-btn m02-btn-secondary"
-                    onClick={() => {
-                      setConflictReloadNeeded(false);
-                      setFormError(undefined);
-                      setReloadTick((t) => t + 1);
-                    }}
+                    role="tab"
+                    aria-selected={wizardStep === 1}
+                    className={wizardStep === 1 ? "cf01-step-btn is-active" : "cf01-step-btn"}
+                    onClick={() => setWizardStep(1)}
                   >
-                    Releer configuración y resolver conflicto
+                    <strong>Paso 1</strong>
+                    <span>Añadir espacios</span>
                   </button>
-                )}
-              </div>
-            )}
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={wizardStep === 2}
+                    className={wizardStep === 2 ? "cf01-step-btn is-active" : "cf01-step-btn"}
+                    onClick={() => setWizardStep(2)}
+                  >
+                    <strong>Paso 2</strong>
+                    <span>Relacionar recursos</span>
+                  </button>
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={wizardStep === 3}
+                    className={wizardStep === 3 ? "cf01-step-btn is-active" : "cf01-step-btn"}
+                    onClick={() => setWizardStep(3)}
+                  >
+                    <strong>Paso 3</strong>
+                    <span>Revisar y confirmar</span>
+                  </button>
+                </div>
 
-            {saveNotice && (
-              <div className="m02-note" role="status" style={{ marginTop: "12px" }}>
-                {saveNotice}
-              </div>
-            )}
+                <div className="cf01-form-stack">
+                  {wizardStep === 1 && (
+                    <>
+                      <div className="cf01-alias-row">
+                        <label style={{ flex: "1 1 180px" }}>
+                          Nombre del nuevo espacio físico
+                          <input
+                            type="text"
+                            value={aliasInput}
+                            placeholder="ej. zona_norte"
+                            onChange={(e) => setAliasInput(e.target.value)}
+                          />
+                        </label>
+                        <button type="button" className="m02-btn m02-btn-secondary" onClick={addAliasUnit}>
+                          Añadir espacio
+                        </button>
+                      </div>
+                      <div className="cf01-assignment-card">
+                        <strong>Espacios disponibles ({availableUnits.length})</strong>
+                        {availableUnits.length === 0 ? (
+                          <p className="m02-muted">Aún no hay espacios físicos. Añade al menos uno para continuar.</p>
+                        ) : (
+                          <div className="cf01-unit-checks">
+                            {availableUnits.map((u) => (
+                              <span key={u} className="cf01-badge is-neutral">{unitLabels[u]}</span>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                      <div className="cf01-wizard-nav">
+                        <span />
+                        <button type="button" className="m02-btn m02-btn-primary" onClick={() => setWizardStep(2)}>
+                          Siguiente: Relacionar recursos →
+                        </button>
+                      </div>
+                    </>
+                  )}
 
-            <div className="m02-row" style={{ marginTop: "16px" }}>
-              <button
-                type="button"
-                className="m02-btn m02-btn-primary"
-                disabled={submitting || Boolean(pendingOp) || resources.length === 0 || availableUnits.length === 0}
-                onClick={handleSaveNewProposal}
-              >
-                {submitting ? "Guardando propuesta…" : "Guardar propuesta espacial"}
-              </button>
+                  {wizardStep === 2 && (
+                    <>
+                      <div>
+                        <h3 className="cf01-subhead">Elige qué espacios ocupa cada recurso ({resources.length})</h3>
+                        {resources.length === 0 ? (
+                          <p className="m02-muted">No hay recursos registrados en este establecimiento.</p>
+                        ) : (
+                          <div className="cf01-assignment-list">
+                            {resources.map((r) => {
+                              const assigned = draftAssignments[r.recursoId] ?? [];
+                              return (
+                                <div key={r.recursoId} className="cf01-assignment-card">
+                                  <div className="cf01-assignment-head">
+                                    <strong>{r.nombre}</strong>
+                                    <span className="cf01-badge is-neutral">
+                                      {assigned.length > 1
+                                        ? "Espacio combinado"
+                                        : assigned.length === 1
+                                          ? "Espacio individual"
+                                          : "Sin asignar"}
+                                    </span>
+                                  </div>
+                                  {availableUnits.length === 0 ? (
+                                    <p className="m02-muted">Vuelve al Paso 1 para añadir espacios físicos.</p>
+                                  ) : (
+                                    <div className="cf01-unit-checks">
+                                      {availableUnits.map((u) => {
+                                        const checked = assigned.includes(u);
+                                        return (
+                                          <label
+                                            key={u}
+                                            className={checked ? "cf01-unit-check is-checked" : "cf01-unit-check"}
+                                          >
+                                            <input
+                                              type="checkbox"
+                                              checked={checked}
+                                              onChange={() => toggleUnitAssignment(r.recursoId, u)}
+                                            />
+                                            <span>{unitLabels[u]}</span>
+                                          </label>
+                                        );
+                                      })}
+                                    </div>
+                                  )}
+                                </div>
+                              );
+                            })}
+                          </div>
+                        )}
+                      </div>
+                      <div className="cf01-wizard-nav">
+                        <button type="button" className="m02-btn m02-btn-secondary" onClick={() => setWizardStep(1)}>
+                          ← Paso anterior
+                        </button>
+                        <button type="button" className="m02-btn m02-btn-primary" onClick={() => setWizardStep(3)}>
+                          Siguiente: Revisar y confirmar →
+                        </button>
+                      </div>
+                    </>
+                  )}
+
+                  {wizardStep === 3 && (
+                    <>
+                      <CivilDateTimePicker
+                        label="Fecha y hora de entrada en vigor (America/Lima)"
+                        value={vigenciaDesde}
+                        onChange={setVigenciaDesde}
+                        required
+                        idPrefix="p18-vigencia"
+                      />
+
+                      <div className="cf01-assignment-card">
+                        <strong>Resumen a guardar</strong>
+                        <p className="m02-muted">
+                          {availableUnits.length} espacio(s) físico(s) · {draftAsignacionesList.length} recurso(s) relacionado(s) · {kindCommercialLabel}.
+                        </p>
+                        {draftAsignacionesList.map((a) => (
+                          <div key={a.recursoId} style={{ fontSize: "0.86rem" }}>
+                            <strong>{resourceNames[a.recursoId] ?? a.recursoId}:</strong>{" "}
+                            {a.unidades.map((u) => unitLabels[u] ?? u).join(" + ")}
+                          </div>
+                        ))}
+                      </div>
+
+                      {missingRequirementReason && (
+                        <div className="cf01-alert is-warn" role="status">
+                          <Cf01Icon kind="info" size={16} />
+                          <span>{missingRequirementReason}</span>
+                        </div>
+                      )}
+
+                      {formError && (
+                        <div className="cf01-alert is-error" role="alert">
+                          <div>
+                            <p>{formError}</p>
+                            {conflictReloadNeeded && (
+                              <button
+                                type="button"
+                                className="m02-btn m02-btn-secondary"
+                                style={{ marginTop: "8px" }}
+                                onClick={() => {
+                                  setConflictReloadNeeded(false);
+                                  setFormError(undefined);
+                                  setReloadTick((t) => t + 1);
+                                }}
+                              >
+                                Recargar configuración actual
+                              </button>
+                            )}
+                          </div>
+                        </div>
+                      )}
+
+                      {saveNotice && (
+                        <div className="cf01-alert is-ok" role="status">
+                          {saveNotice}
+                        </div>
+                      )}
+
+                      <div className="cf01-wizard-nav">
+                        <button type="button" className="m02-btn m02-btn-secondary" onClick={() => setWizardStep(2)}>
+                          ← Paso anterior
+                        </button>
+                        <button
+                          type="button"
+                          className="m02-btn m02-btn-primary"
+                          disabled={submitting || Boolean(pendingOp) || Boolean(missingRequirementReason)}
+                          onClick={handleSaveNewProposal}
+                        >
+                          <Cf01Icon kind="save" size={16} />
+                          <span>{submitting ? "Guardando…" : "Guardar configuración espacial"}</span>
+                        </button>
+                      </div>
+                    </>
+                  )}
+                </div>
+              </section>
             </div>
-          </section>
-
-          <section className="m02-glass-card" aria-labelledby="p18-history-title">
-            <h2 id="p18-history-title">Historial de revisiones ({espacio.historial.length})</h2>
-            {espacio.historial.length === 0 ? (
-              <p className="m02-muted">Aún no existen revisiones espaciales registradas.</p>
-            ) : (
-              <ul className="m02-stack">
-                {espacio.historial.map((h) => (
-                  <li key={h.revision} className="m02-card">
-                    <strong>Revisión {h.revision}</strong> · Vigente desde (UTC): {h.vigenteDesde}
-                  </li>
-                ))}
-              </ul>
-            )}
-          </section>
+          </div>
         </>
       )}
     </div>
