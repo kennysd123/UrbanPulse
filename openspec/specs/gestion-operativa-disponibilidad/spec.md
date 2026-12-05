@@ -112,7 +112,7 @@ El piloto SHALL autorizar emitir, consultar y revocar solo al operador técnico 
 
 ### Requirement: Contrato privado y separación de disponibilidad pública
 
-R1 SHALL documentar GET y PUT de horario y GET de vista previa en Swagger/OpenAPI, incluyendo DTO, errores y motivos cerrados, precondición de revisión, límite de 64 KiB para PUT, Security de sesión y Cache-Control no-store. El GET SHALL distinguir última programación registrada y revisión aplicable hoy. Corrupción estructural SHALL devolver 503. SHALL preservar las operaciones M01–M03 y los perfiles demo. La vista privada SHALL representar configuración y procedencia, y SHALL NOT afirmar disponibilidad favorable, publicar agenda o generar retenciones. Fuentes ADR-005, RF03/RF09 y RN-12.
+R1 SHALL documentar en Swagger/OpenAPI GET/PUT horario y GET vista previa: DTO, errores y motivos cerrados, precondición de revisión, PUT ≤64 KiB, Security de sesión y Cache-Control no-store. GET SHALL distinguir última programación registrada y revisión aplicable hoy. Corrupción estructural: 503. SHALL preservar operaciones M01–M03 y perfiles demo. Vista privada SHALL mostrar configuración y procedencia sin afirmar disponibilidad favorable, publicar agenda ni retener. ADR-005, RF03/RF09, RN-12.
 
 #### Scenario: Configuración frente a disponibilidad
 

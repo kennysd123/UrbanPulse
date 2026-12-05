@@ -107,7 +107,7 @@ M03 SHALL reutilizar el coordinador HTTPS y añadir una migración v3 transaccio
 
 ### Requirement: Contrato HTTPS y separación de perfiles
 
-El OpenAPI combinado SHALL documentar las seis operaciones privadas, DTO cerrados, cookie, paginación, Location, errores, Allow, desafío de sesión y Cache-Control no-store en las respuestas privadas. SHALL preservar los contratos M01 y M02, la política 8–128 y el autorregistro deshabilitado por defecto. El piloto SHALL excluir rutas demo. El estado activo SHALL NOT generar disponibilidad, reservas ni publicación de la ficha. El R1 SHALL conservar la proyección informativa M02 vigente. Fuentes RF09-A/B, M01 R2 y M02 R1.
+OpenAPI combinado SHALL documentar seis operaciones privadas: DTO cerrados, cookie, paginación, Location, errores, Allow, desafío de sesión y Cache-Control no-store en respuestas privadas. SHALL preservar contratos M01/M02, política 8–128 y autorregistro deshabilitado por defecto. Piloto SHALL excluir rutas demo. Estado activo SHALL NOT generar disponibilidad, reservas ni publicación de ficha. R1 SHALL conservar la proyección informativa M02 vigente. Fuentes RF09-A/B, M01 R2 y M02 R1.
 
 #### Scenario: Contrato real y Swagger
 

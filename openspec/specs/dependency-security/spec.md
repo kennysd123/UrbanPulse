@@ -73,7 +73,7 @@ La remediación SHALL poder instalarse reproduciblemente desde los lockfiles con
 - **THEN** esa evidencia se reutiliza sin volver a ejecutar los casos; si cambia cualquiera de esas identidades o falta el reporte, se comprueban dentro de la única ejecución necesaria de la suite completa.
 
 ### Requirement: Clasificación y contrato de excepciones
-Cada hallazgo SHALL clasificarse como Remediado, Excepción temporal aprobada o No conforme. Remediado SHALL significar que una auditoría efectiva ya no reporta el aviso para la resolución examinada. Una excepción SHALL identificar, como mínimo, `advisory_ids` (GHSA/CVE), `package`, `version`, `dependency_chain`, `environment`, `exposure`, `mitigations`, `responsible`, `approval` (aprobador, fecha y referencia) y `expires_at` en UTC. Si la excepción se presenta o modifica en un PR, su aprobador SHALL ser distinto del autor de ese PR. Una excepción SHALL NOT equivaler a remediación ni autorizar un despliegue.
+Hallazgo SHALL clasificarse como Remediado, Excepción temporal aprobada o No conforme. Remediado exige auditoría efectiva sin ese aviso en la resolución. Excepción SHALL incluir `advisory_ids` (GHSA/CVE), `package`, `version`, `dependency_chain`, `environment`, `exposure`, `mitigations`, `responsible`, `approval` (aprobador, fecha y referencia) y `expires_at` UTC. Si un PR la presenta o modifica, aprobador SHALL diferir del autor. SHALL NOT equivaler a remediación ni autorizar despliegue.
 
 #### Scenario: Hallazgo remediado
 - **WHEN** una auditoría exitosa ya no reporta el aviso para la resolución aplicable

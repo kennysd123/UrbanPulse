@@ -273,7 +273,7 @@ En el ensayo interno de gras sintético el sistema SHALL comprobar bloques indiv
 
 ### Requirement: Exclusión experimental por periodo y espacio
 
-El ensayo SHALL adquirir de forma indivisible las unidades físicas acreditadas para el periodo y SHALL impedir adquisiciones incompatibles aun entre conexiones o procesos distintos. Con evidencia suficiente, base saludable y presupuesto adecuado, SHALL comprometer exactamente una adquisición íntegra y rechazar la competidora por incompatibilidad. En competencia compatible SHALL comprometer ambas si cumplen las guardas. Horario, espacio y revisiones SHALL resolverse dentro de la misma frontera de consistencia.
+El ensayo SHALL adquirir indivisiblemente las unidades físicas acreditadas para el periodo e impedir adquisiciones incompatibles aun entre conexiones o procesos. Con evidencia suficiente, base saludable y presupuesto adecuado, SHALL comprometer una sola adquisición íntegra y rechazar la competidora incompatible. Si ambas son compatibles y cumplen las guardas, SHALL comprometer ambas. SHALL resolver horario, espacio y revisiones en la misma frontera de consistencia.
 
 #### Scenario: Competidores sobre la misma cancha
 - **WHEN** dos escritores intentan adquirir a la vez periodos solapados del mismo espacio
@@ -293,9 +293,7 @@ El ensayo SHALL adquirir de forma indivisible las unidades físicas acreditadas 
 
 ### Requirement: Integridad y recuperación del ensayo de adquisición
 
-El ensayo SHALL validar formato, ámbito e identidad experimental, abrir la transacción y comparar por actor y clave la petición canónica antes de evaluar guardas mutables. Solo para una operación nueva SHALL evaluar autoridades vigentes y persistir adquisición, idempotencia y ocupaciones en una unidad de trabajo. Un éxito SHALL corresponder a persistencia íntegra. El ensayo SHALL distinguir colisión de clave, conflicto de negocio e indisponibilidad técnica.
-
-Dos procesos del mismo actor, clave y petición equivalente SHALL converger en un único resultado comprometido. Actores distintos con la misma clave SHALL mantener ámbitos idempotentes independientes y quedan sujetos a la exclusión.
+SHALL validar formato, ámbito e identidad experimental, abrir transacción y cotejar petición canónica por actor/clave antes de guardas mutables. Solo para nuevas, SHALL evaluar autoridades vigentes y persistir adquisición, idempotencia y ocupaciones atómicamente. Éxito exige persistencia íntegra. SHALL distinguir colisión de clave, conflicto de negocio e indisponibilidad técnica. Mismo actor/clave/petición equivalente: un resultado comprometido. Actores distintos: claves aisladas y exclusión.
 
 #### Scenario: Fallo en el conjunto antes de commit
 - **WHEN** un fallo ocurre después de insertar una parte del conjunto

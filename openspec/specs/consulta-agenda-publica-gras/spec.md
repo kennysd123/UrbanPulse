@@ -117,7 +117,7 @@ La agenda SHALL exponer solo IDs públicos, fecha, referencia temporal, instante
 
 ### Requirement: OpenAPI y preservación de perfiles
 
-El perfil HTTPS SHALL documentar en Swagger/OpenAPI la agenda y el cambio de proyección de ficha, con parámetros y DTO cerrados donde corresponda, ejemplos, códigos y Cache-Control no-store en respuestas y errores. SHALL añadir una sola operación frente a las 21/22 de la base, conservar autorregistro deshabilitado por defecto, los contratos M01–M03 salvo la proyección autorizada, las operaciones privadas M04-R1 y los contratos demo. Fuentes ADR-005 y [contratos M02](../gestion-operativa-establecimientos/spec.md).
+HTTPS SHALL documentar en Swagger/OpenAPI agenda y cambio de proyección de ficha: parámetros y DTO cerrados donde proceda, ejemplos, códigos y Cache-Control no-store para respuestas y errores. SHALL sumar una operación a las 21/22 de base y preservar autorregistro deshabilitado por defecto, contratos M01–M03 salvo proyección autorizada, operaciones privadas M04-R1 y contratos demo. Fuentes ADR-005 y [contratos M02](../gestion-operativa-establecimientos/spec.md).
 
 #### Scenario: Documentación real en ambos perfiles de autorregistro
 
