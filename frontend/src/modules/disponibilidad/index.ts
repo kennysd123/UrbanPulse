@@ -38,3 +38,6 @@ export const OwnerOccupationsEntryPage = lazy(() =>
 export const OwnerOccupationsHttpsPage = lazy(() =>
   import("./pages/OwnerOccupationsHttpsPage").then((m) => ({ default: m.OwnerOccupationsHttpsPage })),
 );
+export const OperacionGrasHttpsPage = __URBANPULSE_PROFILE__ === "https"
+  ? lazy(() => import("./pages/OperacionGrasHttpsPage").then((m) => ({ default: m.OperacionGrasHttpsPage })))
+  : () => null;

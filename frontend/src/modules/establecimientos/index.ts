@@ -16,6 +16,19 @@ export {
   listOwnerEstablishmentsHttps,
 } from "./api/establecimientos.https.api";
 export {
+  centimosToSolesInput,
+  formatAdelantoResumen,
+  formatCentimosSoles,
+  formatLimaReadable,
+  formatModalidadPagoLabel,
+  pbToPorcentajeInput,
+  porcentajeInputToPb,
+  solesInputToCentimos,
+  type AdelantoConfigGras,
+  type FranjaTarifaGras,
+  type ModalidadPagoGras,
+} from "./api/politicaComercialGras.https.api";
+export {
   formatM02Categoria,
   M02_ESTADOS,
   isValidEstablishmentId,

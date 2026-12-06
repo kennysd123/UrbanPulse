@@ -4,6 +4,7 @@ import { Loading } from "../../../shared/components/States";
 import { loginRoute } from "../../usuarios";
 import { getOwnerEstablishmentHttps, revokeOwnerWhatsAppHttps } from "../api/establecimientos.https.api";
 import { ConfirmModal, EstablishmentStatusBadge, M02Icon } from "../components/M02Ui";
+import { PoliticaComercialGrasSection } from "../components/PoliticaComercialGrasSection";
 import { useIdentityIsolation } from "../hooks/useIdentityIsolation";
 import {
   formatM02Categoria,
@@ -295,6 +296,14 @@ export function OwnerHttpsDetailPage({
           </div>
         </div>
       </div>
+
+      {item.categoria === "cancha" && (
+        <PoliticaComercialGrasSection
+          establecimientoId={item.establecimientoId}
+          disabled={operationsSuspended}
+          onAuthError={handleAuthError}
+        />
+      )}
 
       <ConfirmModal open={revokeOpen} title="Confirmar revocación de contacto" onClose={() => setRevokeOpen(false)}>
         <p style={{ margin: 0 }}>

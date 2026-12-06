@@ -7,6 +7,7 @@ import {
   CourtAgendaPage,
   CourtAvailabilityPanel,
   courtAgendaRoute,
+  OperacionGrasHttpsPage,
   OwnerAvailabilityEntryPage,
   OwnerBlocksPreviewHttpsPage,
   OwnerOccupationsEntryPage,
@@ -469,6 +470,7 @@ export function App() {
   const catalogActive = path === "/establecimientos" || path.startsWith("/establecimientos/");
   const eventActive = path.startsWith("/solicitudes/");
   const courtAgenda = path.match(/^\/establecimientos\/([^/]+)\/recursos\/([^/]+)$/);
+  const operacionGras = path.match(/^\/operaciones-gras\/([^/]+)$/);
   const detail = path.match(/^\/establecimientos\/([^/]+)$/);
   const request = path.match(/^\/solicitudes\/([^/]+)$/);
   const catalogQuery = new URLSearchParams(location.search).get("catalogo");
@@ -480,7 +482,9 @@ export function App() {
   else if (path === "/establecimientos") {
     page = useHttpsPublic || !CatalogPage ? <PublicCatalogPage onNavigate={navigate} /> : <CatalogPage />;
   } else if (path === "/solicitudes/nueva" && EventRequestPage) page = <EventRequestPage />;
-  else if (courtAgenda) {
+  else if (operacionGras && useHttpsPublic) {
+    page = <OperacionGrasHttpsPage procesoId={segment(operacionGras[1])} onNavigate={navigate} />;
+  } else if (courtAgenda) {
     page = useHttpsPublic || !CourtAgendaPage ? (
       <CourtAgendaHttpsPage
         establishmentId={segment(courtAgenda[1])}

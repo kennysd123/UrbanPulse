@@ -32,6 +32,7 @@ import {
   isValidResourceId,
   type M03Recurso,
 } from "../types/recurso.https";
+import { ConfiguracionComercialGrasSection } from "../components/ConfiguracionComercialGrasSection";
 
 export function OwnerResourceHttpsDetailPage({
   establecimientoId,
@@ -471,6 +472,14 @@ export function OwnerResourceHttpsDetailPage({
           </button>
         </div>
       </ConfirmModal>
+
+      {resource.modalidad === "gras_sintetico" && (
+        <ConfiguracionComercialGrasSection
+          recursoId={resource.recursoId}
+          disabled={operationsSuspended}
+          onAuthError={handleAuthError}
+        />
+      )}
 
       {/* Modal Confirmar desactivación (para inactivos elegibles / manejo defensivo) */}
       <ConfirmModal

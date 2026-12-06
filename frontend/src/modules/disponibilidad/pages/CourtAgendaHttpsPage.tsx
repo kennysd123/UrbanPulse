@@ -11,6 +11,7 @@ import {
   getPublicCourtAgendaHttps,
 } from "../api/agendaPublica.https.api";
 import { PublicAgendaBlocksGrid } from "../components/PublicAgendaBlocksGrid";
+import { ComercialGrasSelectorPanel } from "../components/ComercialGrasSelectorPanel";
 import {
   addCivilDaysIso,
   formatCivilDateLong,
@@ -470,7 +471,39 @@ export function CourtAgendaHttpsPage({
           </EmptyState>
         </div>
       ) : agenda ? (
-        <PublicAgendaBlocksGrid agenda={agenda} />
+        <>
+          {agenda.estadoConfiguracion === "generada" && (
+            <div
+              className="m02-glass-card"
+              style={{
+                display: "flex",
+                justifyContent: "space-between",
+                alignItems: "center",
+                gap: 12,
+                flexWrap: "wrap",
+                background: "var(--lavender)",
+                borderColor: "var(--brand)",
+              }}
+            >
+              <div style={{ minWidth: 0 }}>
+                <strong style={{ color: "var(--brand-dark)" }}>Consulta precios y disponibilidad acreditada</strong>
+                <p className="m02-hint" style={{ margin: "4px 0 0" }}>
+                  Arriba ves el horario referencial publicado; abajo puedes elegir tus bloques para ver el precio exacto y retener tu horario.
+                </p>
+              </div>
+              <a href="#seleccion-comercial-gras" className="m02-btn m02-btn-primary">
+                Elegir bloques y ver precio ↓
+              </a>
+            </div>
+          )}
+          <PublicAgendaBlocksGrid agenda={agenda} />
+          <ComercialGrasSelectorPanel
+            establishmentId={establishmentId}
+            resourceId={resourceId}
+            agenda={agenda}
+            onNavigate={onNavigate}
+          />
+        </>
       ) : null}
     </article>
   );
