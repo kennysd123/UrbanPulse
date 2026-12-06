@@ -7,6 +7,13 @@ import { textoOperativo, type PoliticaPiloto } from "./politica-operativa-piloto
 
 const escritores = ["m01-usuarios", "m02-establecimientos", "m03-recursos", "m04-horarios", "m04-cli-acreditaciones"] as const;
 const escritoresCf01 = [...escritores, "m03-configuracion-espacial", "m04-ocupaciones", "m04-cli-cf01"] as const;
+const escritoresIncrementoA = [
+  ...escritoresCf01,
+  "m02-comercial",
+  "m03-comercial",
+  "m05-inicio-gras",
+  "m08-obligacion-inicio",
+] as const;
 const alcanceTemporal = "todo-el-ambito-afectado";
 type Fuente = { id: string; estado: "excluida" | "conciliada_sin_compromisos"; evidencia: string };
 type Operador = PoliticaPiloto["operadores"][number];
@@ -52,12 +59,13 @@ export class AutoridadPilotoM04 {
     const version = this.db.prepare("PRAGMA user_version").get()?.user_version;
     const familia = this.db.prepare("PRAGMA application_id").get()?.application_id;
     if (familia !== APLICACION_HTTPS || !fila || !idValido(fila.instancia)
-      || (version !== 4 && version !== 5) || fila.huella_esquema !== huellaEsquema(this.db)) {
+      || (version !== 4 && version !== 5 && version !== 6) || fila.huella_esquema !== huellaEsquema(this.db)) {
       throw new Error("Base de piloto incompatible");
     }
     return { instancia: fila.instancia, entornoVinculado: fila.entorno, version, esquema: String(fila.huella_esquema),
       perfil: "piloto-https", composicion: this.composicion,
-      escritores: version === 5 ? escritoresCf01 : escritores, importadorHabilitado: false } as const;
+      escritores: version === 6 ? escritoresIncrementoA : version === 5 ? escritoresCf01 : escritores,
+      importadorHabilitado: false } as const;
   }
 
   contexto(establecimientoId: string, politica: PoliticaPiloto) {
@@ -141,6 +149,34 @@ export class AutoridadPilotoM04 {
 
   permite(establecimientoId: string, ahora: number): boolean {
     return this.evaluar(establecimientoId, ahora).estado === "vigente";
+  }
+
+  /** Evaluación OBS01 real para Incremento A: exige vigencia completa y exclusión acreditada de confirmadas. */
+  evaluarComercialGras(establecimientoId: string, ahora: number):
+    | Readonly<{ estado: "acreditado"; id: string; huella: string; emitidaEn: number; venceEn: number }>
+    | Readonly<{ estado: "no_acreditado" | "revocado" | "vencido" }> {
+    const ev = this.evaluar(establecimientoId, ahora);
+    if (ev.estado === "ausente") return { estado: "no_acreditado" };
+    if (ev.estado === "vencida") return { estado: "vencido" };
+    if (ev.estado === "invalidada") return { estado: "revocado" };
+    const fila = this.db
+      .prepare("SELECT registro, huella FROM disponibilidad_acreditaciones WHERE id=?")
+      .get(ev.id) as { registro?: string; huella?: string } | undefined;
+    if (!fila?.registro || !fila?.huella) return { estado: "no_acreditado" };
+    const registro = JSON.parse(fila.registro) as Registro;
+    const confirmadas = registro.manifiesto.fuentesExternas.find(
+      (f) => f.id === "reservas-confirmadas-comerciales",
+    );
+    if (!confirmadas || confirmadas.estado !== "excluida") {
+      return { estado: "no_acreditado" };
+    }
+    return {
+      estado: "acreditado",
+      id: ev.id,
+      huella: fila.huella,
+      emitidaEn: registro.emitidaEn,
+      venceEn: registro.manifiesto.venceEn,
+    };
   }
 
   autorizarEfecto(establecimientoId: string, ahora: number): boolean {

@@ -271,7 +271,7 @@ test("HTTPS real: proyección, validación, privacidad, degradación, calendario
       { fecha: "2026-12-08", hora: "00:00" });
     assert.equal(Object.values(api.paths as Record<string, object>).reduce(
       (total, rutas) => total + Object.keys(rutas).filter(k => ["post", "get", "put", "patch", "delete", "head", "options"].includes(k)).length, 0),
-    registro ? 29 : 28);
+    registro ? 36 : 35);
     const baseDir = process.env.URBANPULSE_M04_R2_BASE;
     if (baseDir) {
       const base = JSON.parse(readFileSync(join(baseDir, "openapi-m04-https-registro-" + modo + ".json"), "utf8"));

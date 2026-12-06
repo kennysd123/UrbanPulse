@@ -13,6 +13,21 @@ export function abrirBaseUsuarios(ruta: string): DatabaseSync {
   }
 }
 
+export function consultarPrincipalPorHuella(
+  db: DatabaseSync,
+  huella: string,
+  ahora: number,
+): PrincipalAutenticado | undefined {
+  const filas = db.prepare(`SELECT c.id, r.rol FROM usuarios_sesion s
+    JOIN usuarios_cuenta c ON c.id = s.cuenta_id
+    LEFT JOIN usuarios_rol r ON r.cuenta_id = c.id
+    WHERE s.huella = ? AND s.revocada_en IS NULL AND s.vence_en > ? AND c.habilitada = 1
+    ORDER BY r.rol`).all(huella, ahora);
+  if (!filas.length) return;
+  const roles = filas.flatMap(fila => fila.rol === null ? [] : [fila.rol as RolUsuario]);
+  return Object.freeze({ usuarioId: filas[0].id as string, roles: Object.freeze(roles) });
+}
+
 export class RepositorioAccesoSql implements RepositorioAcceso {
   constructor(private readonly db: DatabaseSync) {}
 
@@ -55,14 +70,7 @@ export class RepositorioAccesoSql implements RepositorioAcceso {
   }
 
   buscarPrincipal(huella: string, ahora: number): PrincipalAutenticado | undefined {
-    const filas = this.db.prepare(`SELECT c.id, r.rol FROM usuarios_sesion s
-      JOIN usuarios_cuenta c ON c.id = s.cuenta_id
-      LEFT JOIN usuarios_rol r ON r.cuenta_id = c.id
-      WHERE s.huella = ? AND s.revocada_en IS NULL AND s.vence_en > ? AND c.habilitada = 1
-      ORDER BY r.rol`).all(huella, ahora);
-    if (!filas.length) return;
-    const roles = filas.flatMap(fila => fila.rol === null ? [] : [fila.rol as RolUsuario]);
-    return Object.freeze({ usuarioId: filas[0].id as string, roles: Object.freeze(roles) });
+    return consultarPrincipalPorHuella(this.db, huella, ahora);
   }
 
   revocarSesion(huella: string, ahora: number): void {

@@ -10,7 +10,7 @@ import { SecretosUsuarios } from "./usuarios/infraestructura/secretos-acceso.js"
 import { crearHttpUsuarios } from "./usuarios/presentacion/http-usuarios.js";
 import { crearSwaggerUsuarios } from "./usuarios/presentacion/swagger-usuarios.js";
 
-import { abrirBaseHttps } from "./piloto/infraestructura/base-https.js";
+import { abrirBaseHttps, MIGRACIONES_HTTPS_V6 } from "./piloto/infraestructura/base-https.js";
 import { AutoridadCf01 } from "./disponibilidad/infraestructura/autoridad-cf01.js";
 import { GestionOcupacionCf01 } from "./disponibilidad/aplicacion/gestion-ocupacion-cf01.js";
 import { RepositorioOcupacionCf01 } from "./disponibilidad/infraestructura/repositorio-ocupacion-cf01.js";
@@ -36,6 +36,15 @@ import { huellaComposicionPiloto, leerPoliticaPiloto } from "./disponibilidad/in
 import { RepositorioHorariosM04 } from "./disponibilidad/infraestructura/repositorio-horarios-m04.js";
 import { crearHttpDisponibilidad } from "./disponibilidad/presentacion/http-disponibilidad-https.js";
 import { openapiDisponibilidadHttps } from "./disponibilidad/presentacion/openapi-disponibilidad-https.js";
+import { componerInicioComercialGras } from "./reservas/infraestructura/composicion-inicio-gras.js";
+import { cabecerasComunes, openapiPoliticaComercialGras } from "./establecimientos/presentacion/openapi-politica-comercial-gras.js";
+import { openapiConfiguracionComercialGras } from "./recursos/presentacion/openapi-configuracion-comercial-gras.js";
+import { openapiCondicionesGras } from "./disponibilidad/presentacion/openapi-condiciones-gras.js";
+import {
+  ESQUEMAS_OPENAPI_OPERACIONES_GRAS,
+  RESPUESTAS_OPENAPI_OPERACIONES_GRAS,
+  RUTAS_OPENAPI_OPERACIONES_GRAS,
+} from "./reservas/presentacion/openapi-operaciones-gras.js";
 
 function requerido(nombre: string): string {
   const valor = process.env[nombre];
@@ -83,8 +92,9 @@ async function aprovisionar(acceso: AccesoUsuarios): Promise<void> {
 async function iniciar(): Promise<void> {
   const vigenciaMs = entero("URBANPULSE_USUARIOS_SESION_MIN", 60, 1440) * 60_000;
   const rutaBase = requerido("URBANPULSE_USUARIOS_SQLITE");
-  const db = abrirBaseHttps(rutaBase);
-  const acceso = new AccesoUsuarios(new RepositorioAccesoSql(db), new SecretosUsuarios(),
+  const db = abrirBaseHttps(rutaBase, MIGRACIONES_HTTPS_V6);
+  const secretos = new SecretosUsuarios();
+  const acceso = new AccesoUsuarios(new RepositorioAccesoSql(db), secretos,
     randomUUID, Date.now, vigenciaMs);
   if (process.argv.length > 2) {
     try {
@@ -98,8 +108,27 @@ async function iniciar(): Promise<void> {
   try {
     const registro = habilitado("URBANPULSE_USUARIOS_REGISTRO");
     const documentacion = habilitado("URBANPULSE_USUARIOS_DOCS")
-      ? crearSwaggerUsuarios(registro, openapiEstablecimientosHttps(), openapiRecursosHttps(), openapiDisponibilidadHttps(),
-        openapiAgendaGrasHttps(), openapiCf01())
+      ? crearSwaggerUsuarios(
+          registro,
+          openapiEstablecimientosHttps(),
+          openapiRecursosHttps(),
+          openapiDisponibilidadHttps(),
+          openapiAgendaGrasHttps(),
+          openapiCf01(),
+          openapiPoliticaComercialGras(),
+          openapiConfiguracionComercialGras(),
+          openapiCondicionesGras(),
+          {
+            basePath: "/api/v1",
+            paths: RUTAS_OPENAPI_OPERACIONES_GRAS,
+            schemas: ESQUEMAS_OPENAPI_OPERACIONES_GRAS,
+            responses: RESPUESTAS_OPENAPI_OPERACIONES_GRAS,
+            headers: {
+              IncrementoAGrasCacheControl: cabecerasComunes["Cache-Control"],
+              IncrementoAGrasXContentTypeOptions: cabecerasComunes["X-Content-Type-Options"],
+            },
+          },
+        )
       : undefined;
     const origen = requerido("URBANPULSE_USUARIOS_ORIGEN");
     const puerto = entero("URBANPULSE_USUARIOS_PUERTO", 3443, 65_535);
@@ -133,13 +162,24 @@ async function iniciar(): Promise<void> {
         leer: consulta => horarios.leer(consulta),
         listarGrasActivos: id => repoRecursos.listarGrasActivos(id),
       }, (id, ahora) => ocupaciones.compromete(id, ahora)), origen);
+    const inicioComercialGras = componerInicioComercialGras({
+      db,
+      acceso,
+      secretos,
+      origen,
+      autoridadM04,
+    });
     const servidor = createServer({
       key: readFileSync(requerido("URBANPULSE_USUARIOS_TLS_CLAVE")),
       cert: readFileSync(requerido("URBANPULSE_USUARIOS_TLS_CERT")),
       minVersion: "TLSv1.2", headersTimeout: 10_000, requestTimeout: 15_000, connectionsCheckingInterval: 1000,
     }, async (req, res) => {
       if (!atenderAgendaGras(req, res) && !await atenderCf01(req, res) && !await atenderDisponibilidad(req, res)
-        && !await atenderRecursos(req, res) && !await atenderEstablecimientos(req, res)) {
+        && !await atenderRecursos(req, res) && !await atenderEstablecimientos(req, res)
+        && !await inicioComercialGras.atenderPoliticaComercial(req, res)
+        && !await inicioComercialGras.atenderConfiguracionComercial(req, res)
+        && !inicioComercialGras.atenderCondicionesGras(req, res)
+        && !await inicioComercialGras.atenderOperacionesGras(req, res)) {
         await atenderUsuarios(req, res);
       }
     });

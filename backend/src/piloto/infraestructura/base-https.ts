@@ -8,11 +8,29 @@ import { MIGRACION_DISPONIBILIDAD } from "../../disponibilidad/infraestructura/m
 import { huellaEsquema, identificarMigracionDisponibilidad } from "../../disponibilidad/infraestructura/identidad-base-disponibilidad.js";
 import { MIGRACION_ESPACIO_CF01 } from "../../recursos/infraestructura/migracion-espacio-cf01.js";
 import { MIGRACION_OCUPACION_CF01 } from "../../disponibilidad/infraestructura/migracion-ocupacion-cf01.js";
+import { MIGRACION_POLITICA_COMERCIAL_GRAS } from "../../establecimientos/infraestructura/migracion-politica-comercial-gras.js";
+import { MIGRACION_CONFIGURACION_COMERCIAL_GRAS } from "../../recursos/infraestructura/migracion-configuracion-comercial-gras.js";
+import { MIGRACION_PADRES_INICIO_GRAS } from "../../reservas/infraestructura/migracion-padres-inicio-gras.js";
+import { DDL_M08_INICIO_GRAS } from "../../pagos/infraestructura/migracion-obligacion-inicio.js";
+import { MIGRACION_RESULTADO_INICIO_GRAS } from "../../reservas/infraestructura/migracion-resultado-inicio-gras.js";
 
 export const APLICACION_HTTPS = 0x55504d31;
 export const MIGRACIONES_HTTPS_V4 = [MIGRACION_USUARIOS, MIGRACION_ESTABLECIMIENTOS,
   MIGRACION_RECURSOS, MIGRACION_DISPONIBILIDAD] as const;
 export const MIGRACION_CF01 = MIGRACION_ESPACIO_CF01 + MIGRACION_OCUPACION_CF01;
+export const MIGRACION_INCREMENTO_A = [
+  MIGRACION_POLITICA_COMERCIAL_GRAS,
+  MIGRACION_CONFIGURACION_COMERCIAL_GRAS,
+  MIGRACION_PADRES_INICIO_GRAS,
+  DDL_M08_INICIO_GRAS,
+  MIGRACION_RESULTADO_INICIO_GRAS,
+].join("\n");
+
+export const MIGRACIONES_HTTPS_V6 = [
+  ...MIGRACIONES_HTTPS_V4,
+  MIGRACION_CF01,
+  MIGRACION_INCREMENTO_A,
+] as const;
 
 export function enEscritura<T>(db: DatabaseSync, operacion: () => T): T {
   db.exec("BEGIN IMMEDIATE");
@@ -58,9 +76,13 @@ export function abrirBaseHttps(ruta: string,
           const identidad = db.prepare("SELECT huella_esquema FROM disponibilidad_instancia WHERE unica=1").get();
           if (i !== 4 || identidad?.huella_esquema !== huellaEsquema(db)) throw new Error("Esquema v4 no acreditado");
         }
+        if (migraciones[i] === MIGRACION_INCREMENTO_A) {
+          const identidad = db.prepare("SELECT huella_esquema FROM disponibilidad_instancia WHERE unica=1").get();
+          if (i !== 5 || identidad?.huella_esquema !== huellaEsquema(db)) throw new Error("Esquema v5 no acreditado");
+        }
         db.exec(migraciones[i]);
         if (migraciones[i] === MIGRACION_DISPONIBILIDAD) identificarMigracionDisponibilidad(db);
-        if (migraciones[i] === MIGRACION_CF01) {
+        if (migraciones[i] === MIGRACION_CF01 || migraciones[i] === MIGRACION_INCREMENTO_A) {
           db.prepare("UPDATE disponibilidad_instancia SET huella_esquema=? WHERE unica=1").run(huellaEsquema(db));
         }
         db.exec(`PRAGMA user_version = ${i + 1}`);

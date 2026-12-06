@@ -81,8 +81,20 @@ test("fronteras M08 sin ciclos, dependencias ajenas, montaje productivo ni doble
     const propio = archivo.startsWith(pagos + sep);
     const imports = ts.preProcessFile(readFileSync(archivo, "utf8"), true, true).importedFiles;
     if (!propio) {
+      const permitidosR4 = new Set([
+        resolve(pagos, "aplicacion", "obligacion-inicio-gras.ts"),
+        resolve(pagos, "infraestructura", "migracion-obligacion-inicio.ts"),
+        resolve(pagos, "infraestructura", "repositorio-obligacion-inicio-sql.ts"),
+      ]);
+      const esComposicionA4 =
+        archivo === resolve(fuente, "reservas", "infraestructura", "composicion-inicio-gras.ts") ||
+        archivo === resolve(fuente, "piloto", "infraestructura", "coordinador-inicio-gras.ts") ||
+        archivo === resolve(fuente, "piloto", "infraestructura", "base-https.ts");
       for (const imp of imports) {
-        assert.equal(resolve(dirname(archivo), imp.fileName).startsWith(pagos + sep), false,
+        const destino = resolve(dirname(archivo), imp.fileName.replace(/\.js$/, ".ts"));
+        const enPagos = destino.startsWith(pagos + sep);
+        if (enPagos && esComposicionA4 && permitidosR4.has(destino)) continue;
+        assert.equal(enPagos, false,
           "M08 no puede estar montado desde el perfil de producto");
       }
       continue;
