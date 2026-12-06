@@ -1,0 +1,12 @@
+# Revisión del change
+
+- Base ratificada `b463f047dc302be75b9aac85acbf4f8d0ea84af0`, tree `2607c7634e639be4887edbe6549fb59ff50b4201`, SQLite v6.
+- Propose coordinado recibido y aceptado para coordinación. El responsable ratificó el [contrato común M05/M08 R1](anexos/contrato-comun-m05-m08-r1.md) y autorizó Apply y Verify modular mediante `JOINT-CONTRACT-APPLY-VERIFY-AUTHORIZATION-01`.
+- SHA-256 del contrato en UTF-8 sin BOM y LF `f1dc0d8cd9369f26493f0bdf1111d61a9eebef54adcc626cea0b8a71426b8d25`.
+- DH-B01/B03 preservan aprobación tardía y prohíben nueva confirmación o despacho al vencer. DH-B04 exige atomicidad de aplicación y reserva. DH-B10 exige resumen autorizado de M08. DH-B02, DH-B05–B07, DH-B09 y DH-B11–B12 se conservan como reglas ratificadas del carril M05 y de la integración. DH-B08 reserva v7 condicionada a la compatibilidad y al DDL conjunto.
+- El corte M08 usa la raíz A3, el receptor histórico y la identidad completa del contrato. M05 conserva las autoridades de vigencia y destino. Los puertos usan los aliases A3; el adaptador de composición deberá pasar el reloj lógico del coordinador correspondiente al scope autenticado.
+- Composición real M05/M08, registro global de SQLite v7 (`MIGRACIONES_HTTPS_V7`), guardas de escritores, reacreditación OBS01 y paridad OpenAPI/Swagger ejecutados bajo `INTEGRATED-APPLY-VERIFY-AUTHORIZATION-01` en `antigravity/sprint03-incremento-b-integracion` (base `6db26845687b1f1f882379bbab70858d29dfd5ec`). Se incorporan **DEC-B13 a DEC-B16** (resumen no verificable `503`/`no_verificable`, omisión de `desde` conforme a spec, omisión de `condicionesVersion` en DTOs de Reserva y `Location` en `201` de E1). Cierre de Verify integrado (`INTEGRATED-VERIFY-COMPLETION-01` / `STORAGE-D-EXECUTION-AND-VERIFY-RESUME-01`) conforme: Tx-D/Tx-V reales de `ContinuidadGras`, `incremento-b-m05-m08.test.ts` `3/3`, `test-cf01-m08-r1.ps1 -SoloM08` `67/67`, Swagger Try It Out HTTPS v7 Chrome headless PASS (`E1`–`E5`) y regresión general backend `1863/1868` (`0` fail, `5` skipped conocidos). Mercado Pago R2B (tareas 2.1–2.4) sigue pendiente y exige autorización separada (`ALLOW_ORDER_CREATION=false`, SB01 parcial, SB02–SB12 pendientes). ADR-012 propuesto y RF13 pendiente.
+
+## Validación documental previa
+
+Propose validado con OpenSpec 1.13.1. Validación general reportada 48/48 y check-sdd conforme. Cuatro artefactos de esquema completos, cuatro requisitos, diez escenarios y nueve tareas iniciales. Aviso preexistente de N04 duplicado en el change histórico de confirmación.

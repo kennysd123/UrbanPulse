@@ -160,6 +160,7 @@
     "test/disponibilidad/condiciones-gras-cf02.test.ts",
     "test/reservas/inicio-operacion-gras.test.ts",
     "test/reservas/recuperacion-operacion-gras.test.ts",
-    "test/integracion/inicio-comercial-gras-integrado.test.ts"
+    "test/integracion/inicio-comercial-gras-integrado.test.ts",
+    "test/integracion/incremento-b-m05-m08.test.ts"
   ]
 }

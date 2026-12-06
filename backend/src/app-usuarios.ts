@@ -10,7 +10,7 @@ import { SecretosUsuarios } from "./usuarios/infraestructura/secretos-acceso.js"
 import { crearHttpUsuarios } from "./usuarios/presentacion/http-usuarios.js";
 import { crearSwaggerUsuarios } from "./usuarios/presentacion/swagger-usuarios.js";
 
-import { abrirBaseHttps, MIGRACIONES_HTTPS_V6 } from "./piloto/infraestructura/base-https.js";
+import { abrirBaseHttps, MIGRACIONES_HTTPS_V7 } from "./piloto/infraestructura/base-https.js";
 import { AutoridadCf01 } from "./disponibilidad/infraestructura/autoridad-cf01.js";
 import { GestionOcupacionCf01 } from "./disponibilidad/aplicacion/gestion-ocupacion-cf01.js";
 import { RepositorioOcupacionCf01 } from "./disponibilidad/infraestructura/repositorio-ocupacion-cf01.js";
@@ -36,7 +36,7 @@ import { huellaComposicionPiloto, leerPoliticaPiloto } from "./disponibilidad/in
 import { RepositorioHorariosM04 } from "./disponibilidad/infraestructura/repositorio-horarios-m04.js";
 import { crearHttpDisponibilidad } from "./disponibilidad/presentacion/http-disponibilidad-https.js";
 import { openapiDisponibilidadHttps } from "./disponibilidad/presentacion/openapi-disponibilidad-https.js";
-import { componerInicioComercialGras } from "./reservas/infraestructura/composicion-inicio-gras.js";
+import { componerInicioComercialGras, crearGuardasCompromisosComerciales } from "./reservas/infraestructura/composicion-inicio-gras.js";
 import { cabecerasComunes, openapiPoliticaComercialGras } from "./establecimientos/presentacion/openapi-politica-comercial-gras.js";
 import { openapiConfiguracionComercialGras } from "./recursos/presentacion/openapi-configuracion-comercial-gras.js";
 import { openapiCondicionesGras } from "./disponibilidad/presentacion/openapi-condiciones-gras.js";
@@ -45,6 +45,7 @@ import {
   RESPUESTAS_OPENAPI_OPERACIONES_GRAS,
   RUTAS_OPENAPI_OPERACIONES_GRAS,
 } from "./reservas/presentacion/openapi-operaciones-gras.js";
+import { openapiOperacionGrasB, openapiReservasGras } from "./reservas/presentacion/openapi-reservas-gras.js";
 
 function requerido(nombre: string): string {
   const valor = process.env[nombre];
@@ -92,7 +93,7 @@ async function aprovisionar(acceso: AccesoUsuarios): Promise<void> {
 async function iniciar(): Promise<void> {
   const vigenciaMs = entero("URBANPULSE_USUARIOS_SESION_MIN", 60, 1440) * 60_000;
   const rutaBase = requerido("URBANPULSE_USUARIOS_SQLITE");
-  const db = abrirBaseHttps(rutaBase, MIGRACIONES_HTTPS_V6);
+  const db = abrirBaseHttps(rutaBase, MIGRACIONES_HTTPS_V7);
   const secretos = new SecretosUsuarios();
   const acceso = new AccesoUsuarios(new RepositorioAccesoSql(db), secretos,
     randomUUID, Date.now, vigenciaMs);
@@ -107,6 +108,8 @@ async function iniciar(): Promise<void> {
 
   try {
     const registro = habilitado("URBANPULSE_USUARIOS_REGISTRO");
+    const { ["/operaciones-gras/{procesoId}"]: _retiradaGetA, ...rutasOperacionesGrasSoloPost } =
+      RUTAS_OPENAPI_OPERACIONES_GRAS;
     const documentacion = habilitado("URBANPULSE_USUARIOS_DOCS")
       ? crearSwaggerUsuarios(
           registro,
@@ -120,7 +123,7 @@ async function iniciar(): Promise<void> {
           openapiCondicionesGras(),
           {
             basePath: "/api/v1",
-            paths: RUTAS_OPENAPI_OPERACIONES_GRAS,
+            paths: rutasOperacionesGrasSoloPost,
             schemas: ESQUEMAS_OPENAPI_OPERACIONES_GRAS,
             responses: RESPUESTAS_OPENAPI_OPERACIONES_GRAS,
             headers: {
@@ -128,6 +131,8 @@ async function iniciar(): Promise<void> {
               IncrementoAGrasXContentTypeOptions: cabecerasComunes["X-Content-Type-Options"],
             },
           },
+          openapiOperacionGrasB(),
+          openapiReservasGras(),
         )
       : undefined;
     const origen = requerido("URBANPULSE_USUARIOS_ORIGEN");
@@ -150,10 +155,13 @@ async function iniciar(): Promise<void> {
     const autoridadCf01 = new AutoridadCf01(db, autoridadM04, politica);
     const espacio = new RepositorioEspacioCf01(db);
     const ocupaciones = new RepositorioOcupacionCf01(db);
+    const compromisosComerciales = crearGuardasCompromisosComerciales(db);
     const atenderCf01 = crearHttpCf01(new GestionOcupacionCf01(acceso, repoEstablecimientos, espacio,
-      ocupaciones, (id, alcance, ahora) => autoridadCf01.autoriza(id, alcance, ahora), randomUUID), origen);
+      ocupaciones, (id, alcance, ahora) => autoridadCf01.autoriza(id, alcance, ahora), randomUUID,
+      Date.now, () => true, compromisosComerciales), origen);
     const atenderDisponibilidad = crearHttpDisponibilidad(new GestionHorarioM04(acceso, repoEstablecimientos,
-      repoRecursos, horarios, (id, ahora) => !ocupaciones.compromete(id, ahora) && autoridadM04.autorizarEfecto(id, ahora),
+      repoRecursos, horarios, (id, ahora) => !ocupaciones.compromete(id, ahora)
+        && !compromisosComerciales.compromete(id, ahora, ahora) && autoridadM04.autorizarEfecto(id, ahora),
       randomUUID), origen);
     const atenderRecursos = crearHttpRecursos(
       new GestionRecursosHttps(acceso, repoEstablecimientos, repoRecursos, randomUUID), origen);
@@ -161,7 +169,7 @@ async function iniciar(): Promise<void> {
       new GestionEstablecimientos(acceso, repoEstablecimientos, randomUUID, Date.now, {
         leer: consulta => horarios.leer(consulta),
         listarGrasActivos: id => repoRecursos.listarGrasActivos(id),
-      }, (id, ahora) => ocupaciones.compromete(id, ahora)), origen);
+      }, (id, ahora) => ocupaciones.compromete(id, ahora) || compromisosComerciales.compromete(id, ahora, ahora)), origen);
     const inicioComercialGras = componerInicioComercialGras({
       db,
       acceso,
@@ -179,7 +187,9 @@ async function iniciar(): Promise<void> {
         && !await inicioComercialGras.atenderPoliticaComercial(req, res)
         && !await inicioComercialGras.atenderConfiguracionComercial(req, res)
         && !inicioComercialGras.atenderCondicionesGras(req, res)
-        && !await inicioComercialGras.atenderOperacionesGras(req, res)) {
+        && !await inicioComercialGras.atenderOperacionGrasB(req, res)
+        && !await inicioComercialGras.atenderOperacionesGras(req, res)
+        && !await inicioComercialGras.atenderReservasGras(req, res)) {
         await atenderUsuarios(req, res);
       }
     });

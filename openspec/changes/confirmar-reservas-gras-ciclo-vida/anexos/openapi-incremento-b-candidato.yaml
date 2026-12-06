@@ -1,0 +1,1211 @@
+# Generado desde los fragmentos OpenAPI del Apply modular M05-B (JSON es YAML 1.2 válido).
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "UrbanPulse — Incremento B (confirmación y consulta de reservas de gras) API v1",
+    "version": "1.0.0-b-apply-modular",
+    "description": "Generado desde backend/src/reservas/presentacion/openapi-reservas-gras.ts (Apply modular). No montado en el agregador HTTPS hasta la composición conjunta. GET /operaciones-gras/{procesoId} (E2-B) sustituye a la operación GET de A. Sin rutas de comando financiero M08, cancelación ni devolución."
+  },
+  "servers": [
+    {
+      "url": "/api/v1"
+    }
+  ],
+  "security": [
+    {
+      "sesion": []
+    }
+  ],
+  "paths": {
+    "/operaciones-gras/{procesoId}": {
+      "get": {
+        "summary": "Consultar operación comercial de gras propia (incluye `confirmada` y `reservaId`)",
+        "operationId": "consultarOperacionGras",
+        "security": [
+          {
+            "sesion": []
+          }
+        ],
+        "x-urbanpulse-actor": "cliente",
+        "parameters": [
+          {
+            "name": "procesoId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{1,64}$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Operación propia; `estado` = confirmada si existe Reserva, si no retenida/expirada por reloj backend",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/IncrementoBGrasCacheControl"
+              },
+              "X-Content-Type-Options": {
+                "$ref": "#/components/headers/IncrementoBGrasXContentTypeOptions"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IncrementoBGrasOperacionGrasResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/IncrementoBGrasError400"
+          },
+          "401": {
+            "$ref": "#/components/responses/IncrementoBGrasError401"
+          },
+          "403": {
+            "$ref": "#/components/responses/IncrementoBGrasError403"
+          },
+          "404": {
+            "$ref": "#/components/responses/IncrementoBGrasError404"
+          },
+          "405": {
+            "$ref": "#/components/responses/IncrementoBGrasError405"
+          },
+          "503": {
+            "$ref": "#/components/responses/IncrementoBGrasError503"
+          }
+        }
+      }
+    },
+    "/operaciones-gras/{procesoId}/confirmacion": {
+      "post": {
+        "summary": "Confirmar la reserva de gras de una operación propia (sin cuerpo, idempotente por proceso)",
+        "operationId": "confirmarReservaGras",
+        "security": [
+          {
+            "sesion": []
+          }
+        ],
+        "x-urbanpulse-actor": "cliente",
+        "parameters": [
+          {
+            "name": "procesoId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{1,64}$"
+            }
+          }
+        ],
+        "description": "Confirma solo con retención vigente (`ahora < venceEn`), titularidad sin cambios, disponibilidad física acreditada y aprobación verificada concordante, aplicada por M08 en la misma transacción. No crea cobros, no renueva la retención, no cancela ni devuelve. Cuerpo no admitido.",
+        "responses": {
+          "200": {
+            "description": "Replay: la reserva ya estaba confirmada (sin nuevos efectos)",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/IncrementoBGrasCacheControl"
+              },
+              "X-Content-Type-Options": {
+                "$ref": "#/components/headers/IncrementoBGrasXContentTypeOptions"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IncrementoBGrasReservaConfirmada"
+                },
+                "example": {
+                  "reservaId": "res-ejemplo-01",
+                  "procesoId": "proc-ejemplo-01",
+                  "estado": "confirmada",
+                  "confirmadaEn": "2026-12-06T14:05:00.000Z"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Reserva confirmada por esta solicitud",
+            "headers": {
+              "Location": {
+                "description": "Ruta del detalle E4 de la Reserva creada.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Cache-Control": {
+                "$ref": "#/components/headers/IncrementoBGrasCacheControl"
+              },
+              "X-Content-Type-Options": {
+                "$ref": "#/components/headers/IncrementoBGrasXContentTypeOptions"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IncrementoBGrasReservaConfirmada"
+                },
+                "example": {
+                  "reservaId": "res-ejemplo-01",
+                  "procesoId": "proc-ejemplo-01",
+                  "estado": "confirmada",
+                  "confirmadaEn": "2026-12-06T14:05:00.000Z"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/IncrementoBGrasError400"
+          },
+          "401": {
+            "$ref": "#/components/responses/IncrementoBGrasError401"
+          },
+          "403": {
+            "$ref": "#/components/responses/IncrementoBGrasError403"
+          },
+          "404": {
+            "$ref": "#/components/responses/IncrementoBGrasError404"
+          },
+          "405": {
+            "$ref": "#/components/responses/IncrementoBGrasError405"
+          },
+          "409": {
+            "$ref": "#/components/responses/IncrementoBGrasError409Confirmacion"
+          },
+          "503": {
+            "$ref": "#/components/responses/IncrementoBGrasError503"
+          }
+        }
+      }
+    },
+    "/reservas-gras": {
+      "get": {
+        "summary": "Listar reservas de gras propias del cliente",
+        "operationId": "listarReservasGrasPropias",
+        "security": [
+          {
+            "sesion": []
+          }
+        ],
+        "x-urbanpulse-actor": "cliente",
+        "parameters": [
+          {
+            "name": "limite",
+            "in": "query",
+            "required": false,
+            "description": "Tamaño de página (1–50; por defecto 20).",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 50,
+              "default": 20
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "description": "Cursor opaco devuelto en `siguienteCursor`; ligado al ámbito autorizado. Orden determinista por inicio de uso y `reservaId` como desempate.",
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{1,512}$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Página de reservas propias",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/IncrementoBGrasCacheControl"
+              },
+              "X-Content-Type-Options": {
+                "$ref": "#/components/headers/IncrementoBGrasXContentTypeOptions"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IncrementoBGrasPaginaReservasCliente"
+                },
+                "example": {
+                  "reservas": [
+                    {
+                      "reservaId": "res-ejemplo-01",
+                      "procesoId": "proc-ejemplo-01",
+                      "estado": "confirmada",
+                      "establecimientoId": "establecimiento-ejemplo",
+                      "recursoId": "recurso-ejemplo",
+                      "clavesDeBloque": [
+                        "g1.recurso-ejemplo.2026-12-06.10"
+                      ],
+                      "inicioUso": "2026-12-06T15:00:00.000Z",
+                      "finUso": "2026-12-06T16:00:00.000Z",
+                      "confirmadaEn": "2026-12-06T14:05:00.000Z",
+                      "moneda": "PEN",
+                      "totalCentimos": 8000,
+                      "requeridoCentimos": 3000,
+                      "opcion": "adelanto",
+                      "modalidadPago": "adelanto",
+                      "desglose": [
+                        {
+                          "claveDeBloque": "g1.recurso-ejemplo.2026-12-06.10",
+                          "franja": "diurna",
+                          "tarifaCentimos": 8000
+                        }
+                      ],
+                      "resumenFinanciero": {
+                        "estado": "verificado",
+                        "aplicadoCentimos": 3000,
+                        "pendienteCentimos": 5000,
+                        "recepcionPosterior": null
+                      }
+                    }
+                  ],
+                  "siguienteCursor": null
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/IncrementoBGrasError400"
+          },
+          "401": {
+            "$ref": "#/components/responses/IncrementoBGrasError401"
+          },
+          "403": {
+            "$ref": "#/components/responses/IncrementoBGrasError403"
+          },
+          "405": {
+            "$ref": "#/components/responses/IncrementoBGrasError405"
+          },
+          "503": {
+            "$ref": "#/components/responses/IncrementoBGrasError503"
+          }
+        }
+      }
+    },
+    "/reservas-gras/{reservaId}": {
+      "get": {
+        "summary": "Detalle de una reserva de gras propia",
+        "operationId": "detalleReservaGrasPropia",
+        "security": [
+          {
+            "sesion": []
+          }
+        ],
+        "x-urbanpulse-actor": "cliente",
+        "parameters": [
+          {
+            "name": "reservaId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{1,64}$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Reserva propia",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/IncrementoBGrasCacheControl"
+              },
+              "X-Content-Type-Options": {
+                "$ref": "#/components/headers/IncrementoBGrasXContentTypeOptions"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IncrementoBGrasReservaCliente"
+                },
+                "example": {
+                  "reservaId": "res-ejemplo-01",
+                  "procesoId": "proc-ejemplo-01",
+                  "estado": "confirmada",
+                  "establecimientoId": "establecimiento-ejemplo",
+                  "recursoId": "recurso-ejemplo",
+                  "clavesDeBloque": [
+                    "g1.recurso-ejemplo.2026-12-06.10"
+                  ],
+                  "inicioUso": "2026-12-06T15:00:00.000Z",
+                  "finUso": "2026-12-06T16:00:00.000Z",
+                  "confirmadaEn": "2026-12-06T14:05:00.000Z",
+                  "moneda": "PEN",
+                  "totalCentimos": 8000,
+                  "requeridoCentimos": 3000,
+                  "opcion": "adelanto",
+                  "modalidadPago": "adelanto",
+                  "desglose": [
+                    {
+                      "claveDeBloque": "g1.recurso-ejemplo.2026-12-06.10",
+                      "franja": "diurna",
+                      "tarifaCentimos": 8000
+                    }
+                  ],
+                  "resumenFinanciero": {
+                    "estado": "verificado",
+                    "aplicadoCentimos": 3000,
+                    "pendienteCentimos": 5000,
+                    "recepcionPosterior": null
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/IncrementoBGrasError400"
+          },
+          "401": {
+            "$ref": "#/components/responses/IncrementoBGrasError401"
+          },
+          "403": {
+            "$ref": "#/components/responses/IncrementoBGrasError403"
+          },
+          "404": {
+            "$ref": "#/components/responses/IncrementoBGrasError404"
+          },
+          "405": {
+            "$ref": "#/components/responses/IncrementoBGrasError405"
+          },
+          "503": {
+            "$ref": "#/components/responses/IncrementoBGrasError503"
+          }
+        }
+      }
+    },
+    "/establecimientos/{establecimientoId}/reservas-gras": {
+      "get": {
+        "summary": "Listar reservas de gras de un establecimiento del propietario titular",
+        "operationId": "listarReservasGrasEstablecimiento",
+        "security": [
+          {
+            "sesion": []
+          }
+        ],
+        "x-urbanpulse-actor": "propietario",
+        "parameters": [
+          {
+            "name": "establecimientoId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{1,64}$"
+            }
+          },
+          {
+            "name": "limite",
+            "in": "query",
+            "required": false,
+            "description": "Tamaño de página (1–50; por defecto 20).",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 50,
+              "default": 20
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "description": "Cursor opaco devuelto en `siguienteCursor`; ligado al ámbito autorizado. Orden determinista por inicio de uso y `reservaId` como desempate.",
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{1,512}$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Página de reservas del establecimiento con referencia opaca del cliente",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/IncrementoBGrasCacheControl"
+              },
+              "X-Content-Type-Options": {
+                "$ref": "#/components/headers/IncrementoBGrasXContentTypeOptions"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IncrementoBGrasPaginaReservasPropietario"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/IncrementoBGrasError400"
+          },
+          "401": {
+            "$ref": "#/components/responses/IncrementoBGrasError401"
+          },
+          "403": {
+            "$ref": "#/components/responses/IncrementoBGrasError403"
+          },
+          "404": {
+            "$ref": "#/components/responses/IncrementoBGrasError404"
+          },
+          "405": {
+            "$ref": "#/components/responses/IncrementoBGrasError405"
+          },
+          "503": {
+            "$ref": "#/components/responses/IncrementoBGrasError503"
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "sesion": {
+        "type": "apiKey",
+        "in": "cookie",
+        "name": "__Host-urbanpulse_sesion"
+      }
+    },
+    "schemas": {
+      "IncrementoBGrasReservaConfirmada": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "reservaId",
+          "procesoId",
+          "estado",
+          "confirmadaEn"
+        ],
+        "properties": {
+          "reservaId": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{1,64}$"
+          },
+          "procesoId": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{1,64}$"
+          },
+          "estado": {
+            "type": "string",
+            "enum": [
+              "confirmada"
+            ]
+          },
+          "confirmadaEn": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "IncrementoBGrasResumenFinanciero": {
+        "oneOf": [
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "estado",
+              "aplicadoCentimos",
+              "pendienteCentimos",
+              "recepcionPosterior"
+            ],
+            "properties": {
+              "estado": {
+                "type": "string",
+                "enum": [
+                  "verificado"
+                ]
+              },
+              "aplicadoCentimos": {
+                "type": "integer",
+                "minimum": 0,
+                "nullable": true
+              },
+              "pendienteCentimos": {
+                "type": "integer",
+                "minimum": 0,
+                "nullable": true
+              },
+              "recepcionPosterior": {
+                "type": "string",
+                "nullable": true,
+                "enum": [
+                  null
+                ],
+                "description": "Sin registrar en este incremento (RF20 fuera de alcance)."
+              }
+            }
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "estado"
+            ],
+            "properties": {
+              "estado": {
+                "type": "string",
+                "enum": [
+                  "no_verificable"
+                ]
+              }
+            }
+          }
+        ]
+      },
+      "IncrementoBGrasReservaCliente": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "reservaId",
+          "estado",
+          "establecimientoId",
+          "recursoId",
+          "clavesDeBloque",
+          "inicioUso",
+          "finUso",
+          "confirmadaEn",
+          "moneda",
+          "totalCentimos",
+          "requeridoCentimos",
+          "opcion",
+          "modalidadPago",
+          "desglose",
+          "resumenFinanciero",
+          "procesoId"
+        ],
+        "properties": {
+          "reservaId": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{1,64}$"
+          },
+          "estado": {
+            "type": "string",
+            "enum": [
+              "confirmada"
+            ]
+          },
+          "establecimientoId": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{1,64}$"
+          },
+          "recursoId": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{1,64}$"
+          },
+          "clavesDeBloque": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "string"
+            }
+          },
+          "inicioUso": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "finUso": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "confirmadaEn": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "moneda": {
+            "type": "string",
+            "enum": [
+              "PEN"
+            ]
+          },
+          "totalCentimos": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9007199254740991
+          },
+          "requeridoCentimos": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9007199254740991
+          },
+          "opcion": {
+            "type": "string",
+            "enum": [
+              "total",
+              "adelanto"
+            ]
+          },
+          "modalidadPago": {
+            "type": "string",
+            "enum": [
+              "total",
+              "adelanto",
+              "eleccion"
+            ]
+          },
+          "desglose": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "claveDeBloque",
+                "franja",
+                "tarifaCentimos"
+              ],
+              "properties": {
+                "claveDeBloque": {
+                  "type": "string"
+                },
+                "franja": {
+                  "type": "string",
+                  "enum": [
+                    "diurna",
+                    "nocturna"
+                  ]
+                },
+                "tarifaCentimos": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              }
+            }
+          },
+          "resumenFinanciero": {
+            "$ref": "#/components/schemas/IncrementoBGrasResumenFinanciero"
+          },
+          "procesoId": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{1,64}$"
+          }
+        }
+      },
+      "IncrementoBGrasReservaPropietario": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "reservaId",
+          "estado",
+          "establecimientoId",
+          "recursoId",
+          "clavesDeBloque",
+          "inicioUso",
+          "finUso",
+          "confirmadaEn",
+          "moneda",
+          "totalCentimos",
+          "requeridoCentimos",
+          "opcion",
+          "modalidadPago",
+          "desglose",
+          "resumenFinanciero",
+          "clienteRef"
+        ],
+        "properties": {
+          "reservaId": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{1,64}$"
+          },
+          "estado": {
+            "type": "string",
+            "enum": [
+              "confirmada"
+            ]
+          },
+          "establecimientoId": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{1,64}$"
+          },
+          "recursoId": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{1,64}$"
+          },
+          "clavesDeBloque": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "string"
+            }
+          },
+          "inicioUso": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "finUso": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "confirmadaEn": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "moneda": {
+            "type": "string",
+            "enum": [
+              "PEN"
+            ]
+          },
+          "totalCentimos": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9007199254740991
+          },
+          "requeridoCentimos": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9007199254740991
+          },
+          "opcion": {
+            "type": "string",
+            "enum": [
+              "total",
+              "adelanto"
+            ]
+          },
+          "modalidadPago": {
+            "type": "string",
+            "enum": [
+              "total",
+              "adelanto",
+              "eleccion"
+            ]
+          },
+          "desglose": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "claveDeBloque",
+                "franja",
+                "tarifaCentimos"
+              ],
+              "properties": {
+                "claveDeBloque": {
+                  "type": "string"
+                },
+                "franja": {
+                  "type": "string",
+                  "enum": [
+                    "diurna",
+                    "nocturna"
+                  ]
+                },
+                "tarifaCentimos": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              }
+            }
+          },
+          "resumenFinanciero": {
+            "$ref": "#/components/schemas/IncrementoBGrasResumenFinanciero"
+          },
+          "clienteRef": {
+            "type": "string",
+            "pattern": "^cli_[A-Za-z0-9_-]{22}$",
+            "description": "Referencia opaca por establecimiento (DH-B09)."
+          }
+        }
+      },
+      "IncrementoBGrasPaginaReservasCliente": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "reservas",
+          "siguienteCursor"
+        ],
+        "properties": {
+          "reservas": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/IncrementoBGrasReservaCliente"
+            }
+          },
+          "siguienteCursor": {
+            "type": "string",
+            "nullable": true
+          }
+        }
+      },
+      "IncrementoBGrasPaginaReservasPropietario": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "reservas",
+          "siguienteCursor"
+        ],
+        "properties": {
+          "reservas": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/IncrementoBGrasReservaPropietario"
+            }
+          },
+          "siguienteCursor": {
+            "type": "string",
+            "nullable": true
+          }
+        }
+      },
+      "IncrementoBGrasOperacionGrasResponse": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "procesoId",
+          "retencionId",
+          "estado",
+          "reservaId",
+          "adquiridaEn",
+          "venceEn",
+          "obligacionId",
+          "operacionId",
+          "estadoObligacion",
+          "moneda",
+          "totalCentimos",
+          "opcion",
+          "requeridoCentimos",
+          "clavesDeBloque",
+          "condicionesVersion",
+          "adelantoCentimos",
+          "modalidadPago",
+          "desglose"
+        ],
+        "properties": {
+          "procesoId": {
+            "type": "string"
+          },
+          "retencionId": {
+            "type": "string"
+          },
+          "estado": {
+            "type": "string",
+            "enum": [
+              "retenida",
+              "expirada",
+              "confirmada"
+            ]
+          },
+          "reservaId": {
+            "type": "string",
+            "nullable": true
+          },
+          "adquiridaEn": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "venceEn": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "obligacionId": {
+            "type": "string"
+          },
+          "operacionId": {
+            "type": "string"
+          },
+          "estadoObligacion": {
+            "type": "string",
+            "enum": [
+              "pendiente"
+            ],
+            "description": "Campo histórico A sin semántica financiera vigente (ver delta E2)."
+          },
+          "moneda": {
+            "type": "string",
+            "enum": [
+              "PEN"
+            ]
+          },
+          "totalCentimos": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9007199254740991
+          },
+          "opcion": {
+            "type": "string",
+            "enum": [
+              "total",
+              "adelanto"
+            ]
+          },
+          "requeridoCentimos": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9007199254740991
+          },
+          "clavesDeBloque": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "condicionesVersion": {
+            "type": "string"
+          },
+          "adelantoCentimos": {
+            "type": "integer",
+            "nullable": true,
+            "minimum": 1
+          },
+          "modalidadPago": {
+            "type": "string",
+            "enum": [
+              "total",
+              "adelanto",
+              "eleccion"
+            ]
+          },
+          "desglose": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "claveDeBloque",
+                "franja",
+                "tarifaCentimos"
+              ],
+              "properties": {
+                "claveDeBloque": {
+                  "type": "string"
+                },
+                "franja": {
+                  "type": "string",
+                  "enum": [
+                    "diurna",
+                    "nocturna"
+                  ]
+                },
+                "tarifaCentimos": {
+                  "type": "integer"
+                }
+              }
+            }
+          }
+        }
+      },
+      "IncrementoBGrasErrorBody": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "error",
+          "mensaje"
+        ],
+        "properties": {
+          "error": {
+            "type": "string"
+          },
+          "mensaje": {
+            "type": "string"
+          }
+        }
+      },
+      "IncrementoBGrasErrorConfirmacionBody": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "error",
+          "mensaje",
+          "motivo"
+        ],
+        "properties": {
+          "error": {
+            "type": "string",
+            "enum": [
+              "CONFIRMACION_NO_PROCEDENTE"
+            ]
+          },
+          "mensaje": {
+            "type": "string"
+          },
+          "motivo": {
+            "type": "string",
+            "enum": [
+              "PAGO_NO_INICIADO",
+              "PAGO_EN_PROCESO",
+              "PAGO_INCIERTO",
+              "PAGO_RECHAZADO",
+              "PAGO_CON_INCIDENCIA",
+              "PAGO_DISCORDANTE",
+              "RETENCION_EXPIRADA",
+              "TITULARIDAD_CAMBIADA",
+              "DISPONIBILIDAD_INCOMPATIBLE",
+              "COBERTURA_INSUFICIENTE"
+            ]
+          }
+        }
+      }
+    },
+    "responses": {
+      "IncrementoBGrasError400": {
+        "description": "Entrada inválida: identificador fuera de patrón, query no admitida, cursor inválido o ajeno, o cuerpo presente en confirmación",
+        "headers": {
+          "Cache-Control": {
+            "$ref": "#/components/headers/IncrementoBGrasCacheControl"
+          },
+          "X-Content-Type-Options": {
+            "$ref": "#/components/headers/IncrementoBGrasXContentTypeOptions"
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/IncrementoBGrasErrorBody"
+            }
+          }
+        }
+      },
+      "IncrementoBGrasError401": {
+        "description": "Sesión ausente, revocada o expirada",
+        "headers": {
+          "WWW-Authenticate": {
+            "description": "Desafío de sesión requerido.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          "Cache-Control": {
+            "$ref": "#/components/headers/IncrementoBGrasCacheControl"
+          },
+          "X-Content-Type-Options": {
+            "$ref": "#/components/headers/IncrementoBGrasXContentTypeOptions"
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/IncrementoBGrasErrorBody"
+            }
+          }
+        }
+      },
+      "IncrementoBGrasError403": {
+        "description": "Rol sin permiso",
+        "headers": {
+          "Cache-Control": {
+            "$ref": "#/components/headers/IncrementoBGrasCacheControl"
+          },
+          "X-Content-Type-Options": {
+            "$ref": "#/components/headers/IncrementoBGrasXContentTypeOptions"
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/IncrementoBGrasErrorBody"
+            }
+          }
+        }
+      },
+      "IncrementoBGrasError404": {
+        "description": "Neutral: recurso inexistente, ajeno o fuera del ámbito del titular",
+        "headers": {
+          "Cache-Control": {
+            "$ref": "#/components/headers/IncrementoBGrasCacheControl"
+          },
+          "X-Content-Type-Options": {
+            "$ref": "#/components/headers/IncrementoBGrasXContentTypeOptions"
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/IncrementoBGrasErrorBody"
+            }
+          }
+        }
+      },
+      "IncrementoBGrasError405": {
+        "description": "Método HTTP no permitido",
+        "headers": {
+          "Allow": {
+            "schema": {
+              "type": "string"
+            }
+          },
+          "Cache-Control": {
+            "$ref": "#/components/headers/IncrementoBGrasCacheControl"
+          },
+          "X-Content-Type-Options": {
+            "$ref": "#/components/headers/IncrementoBGrasXContentTypeOptions"
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/IncrementoBGrasErrorBody"
+            }
+          }
+        }
+      },
+      "IncrementoBGrasError409Confirmacion": {
+        "description": "CONFIRMACION_NO_PROCEDENTE con `motivo` de negocio; sin efectos financieros nuevos",
+        "headers": {
+          "Cache-Control": {
+            "$ref": "#/components/headers/IncrementoBGrasCacheControl"
+          },
+          "X-Content-Type-Options": {
+            "$ref": "#/components/headers/IncrementoBGrasXContentTypeOptions"
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/IncrementoBGrasErrorConfirmacionBody"
+            }
+          }
+        }
+      },
+      "IncrementoBGrasError503": {
+        "description": "CONTENCION_TEMPORAL o RESULTADO_INCIERTO; reintento seguro sin efectos parciales",
+        "headers": {
+          "Retry-After": {
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "example": 1
+          },
+          "Cache-Control": {
+            "$ref": "#/components/headers/IncrementoBGrasCacheControl"
+          },
+          "X-Content-Type-Options": {
+            "$ref": "#/components/headers/IncrementoBGrasXContentTypeOptions"
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/IncrementoBGrasErrorBody"
+            }
+          }
+        }
+      }
+    },
+    "headers": {
+      "IncrementoBGrasCacheControl": {
+        "schema": {
+          "type": "string",
+          "enum": [
+            "no-store"
+          ]
+        }
+      },
+      "IncrementoBGrasXContentTypeOptions": {
+        "schema": {
+          "type": "string",
+          "enum": [
+            "nosniff"
+          ]
+        }
+      }
+    }
+  }
+}

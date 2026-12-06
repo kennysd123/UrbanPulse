@@ -27,7 +27,11 @@ export class GestionOcupacionCf01 {
     private readonly espacio: PuertoEspacioCf01, private readonly ocupaciones: PuertoOcupacionCf01,
     private readonly cobertura: (id: string, alcance: AlcanceCf01, ahora: number) => boolean,
     private readonly nuevoId: () => string, private readonly reloj = Date.now,
-    private readonly permiso: (actor: string, permiso: Permiso) => boolean = () => true) {}
+    private readonly permiso: (actor: string, permiso: Permiso) => boolean = () => true,
+    private readonly compromisosComerciales?: Readonly<{
+      compromete(id: string, desde: number, ahora: number): boolean;
+      interfiere(id: string, unidades: readonly string[], inicio: number, fin: number, ahora: number): boolean;
+    }>) {}
 
   comprobar(token: string | undefined, id: string, permiso: Permiso, origen = true) {
     const acceso = autorizarPropietario(this.identidad, token, actor => this.permiso(actor, permiso));
@@ -69,7 +73,9 @@ export class GestionOcupacionCf01 {
       if (!preparada) throw new ErrorCf01(400);
       this.exigirCobertura(id, { inicio: desde, fin: desde + 1, revision: preparada.revision.revision,
         huellaPropuesta: canonica }, ahora);
-      if (this.ocupaciones.compromete(id, desde)) throw new ErrorCf01(409, "ocupacion_incompatible");
+      if (this.ocupaciones.compromete(id, desde) || this.compromisosComerciales?.compromete(id, desde, ahora)) {
+        throw new ErrorCf01(409, "ocupacion_incompatible");
+      }
       this.espacio.guardar(id, preparada.revision, preparada.altas, actor, ahora, canonica);
       return { estado: ultima ? 200 : 201, dato: { establecimientoId: id, revision: preparada.revision.revision,
         vigenteDesde: propuesta.vigenciaDesde, unidades: this.espacio.unidades(id), asignaciones: preparada.revision.asignaciones } };
@@ -145,7 +151,10 @@ export class GestionOcupacionCf01 {
     if (!resuelta) throw new ErrorCf01(409, "compromisos_no_acreditados");
     if (resuelta.revision !== alta.revisionEspacialEsperada) throw new ErrorCf01(409, "revision_desactualizada");
     this.exigirCobertura(id, { inicio, fin, revision: resuelta.revision }, ahora);
-    if (this.ocupaciones.interfiere(id, resuelta.unidades, inicio, fin, ocupacionId)) throw new ErrorCf01(409, "ocupacion_incompatible");
+    if (this.ocupaciones.interfiere(id, resuelta.unidades, inicio, fin, ocupacionId)
+      || this.compromisosComerciales?.interfiere(id, resuelta.unidades, inicio, fin, ahora)) {
+      throw new ErrorCf01(409, "ocupacion_incompatible");
+    }
     const ocupacion = { id: ocupacionId, revision, revisionEspacial: resuelta.revision, recursoId: alta.recursoId,
       tipo: alta.tipo, categoria: alta.categoria, canal: alta.canal, motivo: alta.motivo, periodo: alta.periodo,
       estado: "vigente", efectivaEn: ahora } as const;

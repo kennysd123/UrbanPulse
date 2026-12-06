@@ -103,6 +103,18 @@ export type DependenciasCF02 = Readonly<{
   m03: LecturaConfiguracionM03;
   malla: LecturaMallaCF01;
   retenciones: LecturaRetencionesM05;
+  reservasConfirmadas?: Readonly<{
+    leer(corte: Corte, consulta: Readonly<{
+      establecimientoId: Id;
+      unidades: readonly Id[];
+      inicioMs: MsUtc;
+      finMs: MsUtc;
+      ahoraMs: MsUtc;
+    }>): Readonly<{
+      evidencia: readonly Evidencia[];
+      reservas: readonly Readonly<{ reservaId: Id; unidades: readonly Id[]; inicioMs: MsUtc; finMs: MsUtc }>[];
+    }>;
+  }>;
   obs01: AmbitoObs01;
   canon: CanonCondicionesV2;
   reloj: () => MsUtc;
@@ -175,16 +187,24 @@ export class CondicionesGrasCF02 implements FuenteCondicionesCF02 {
     if (unidades.estado !== "resuelta") return sin("Por verificar", recursoId);
     const periodo = { unidades: unidades.unidades, inicioMs, finMs };
 
-    // Impedimentos conocidos (CF01 y retenciones M05 vigentes) permiten No disponible aunque falte evidencia.
+    // Impedimentos conocidos (CF01, retenciones M05 vigentes y reservas confirmadas M05) permiten No disponible aunque falte evidencia.
     const ocupaciones = this.d.malla.ocupaciones(corte, { establecimientoId, ...periodo, ahoraMs });
     const inventario = this.d.retenciones.leer(corte, { establecimientoId, ...periodo, ahoraMs });
+    const confirmadas = this.d.reservasConfirmadas?.leer(corte, { establecimientoId, ...periodo, ahoraMs });
     const retenido = inventario.retenciones.some(r => retencionActiva(r.venceMs, ahoraMs) && incompatible(r, periodo));
-    if (ocupaciones.impedimento || retenido) return sin("No disponible", recursoId);
+    const reservado = confirmadas?.reservas.some(r => incompatible(r, periodo)) ?? false;
+    if (ocupaciones.impedimento || retenido || reservado) return sin("No disponible", recursoId);
 
     // Cobertura íntegra: OBS01 vigente y todos los productores requeridos con evidencia propia.
     const ambito = this.d.obs01.evaluar(corte, { establecimientoId, desdeMs: inicioMs, hastaMs: finMs, ahoraMs });
     if (ambito.estado !== "acreditado") return sin("Por verificar", recursoId);
-    const evidencias = [...malla.evidencia, ...ocupaciones.evidencia, ...inventario.evidencia, ...ambito.evidencia];
+    const evidencias = [
+      ...malla.evidencia,
+      ...ocupaciones.evidencia,
+      ...inventario.evidencia,
+      ...(confirmadas?.evidencia ?? []),
+      ...ambito.evidencia,
+    ];
     if (!coberturaCompleta(evidencias, this.requeridos, inicioMs, finMs)) return sin("Por verificar", recursoId);
 
     const titular = this.d.m02.titular(corte, establecimientoId);

@@ -1,4 +1,4 @@
-import { createHash, randomUUID } from "node:crypto";
+import { createHash, randomBytes, randomUUID } from "node:crypto";
 import type { DatabaseSync } from "node:sqlite";
 import { AccesoUsuarios } from "../../usuarios/aplicacion/acceso-usuarios.js";
 import { consultarPrincipalPorHuella } from "../../usuarios/infraestructura/repositorio-acceso-sql.js";
@@ -29,7 +29,21 @@ import { RepositorioOcupacionCf01 } from "../../disponibilidad/infraestructura/r
 import { CoordinadorInicioGrasSql } from "../../piloto/infraestructura/coordinador-inicio-gras.js";
 import { crearObligacionInicioM08 } from "../../pagos/aplicacion/obligacion-inicio-gras.js";
 import { RepositorioObligacionInicioSql } from "../../pagos/infraestructura/repositorio-obligacion-inicio-sql.js";
+import { ContinuidadGras } from "../../pagos/aplicacion/continuidad-gras.js";
+import type { ProveedorPagos } from "../../pagos/aplicacion/puertos.js";
+import { RepositorioContinuidadGrasSql } from "../../pagos/infraestructura/repositorio-continuidad-gras-sql.js";
+import { unidadesDeSeleccion } from "../../recursos/aplicacion/configuracion-comercial-gras.js";
 import { CANON_GRAS_V2 } from "../aplicacion/canon-gras-v2.js";
+import { crearConfirmacionReservasGras } from "../aplicacion/confirmar-reserva-gras.js";
+import { crearConsultasReservasGras } from "../aplicacion/consultar-reservas-gras.js";
+import { crearLecturaReservasConfirmadasM05 } from "../aplicacion/lectura-reservas-confirmadas-gras.js";
+import type {
+  AutoridadDestinoM05,
+  AutorizacionServicioConfirmacion,
+  DisponibilidadExternaConfirmacion,
+  LectorVigenciaM05,
+  RevalidacionSesionM01,
+} from "../aplicacion/puertos-confirmacion-gras.js";
 import {
   crearConsultarOperacionGras,
   crearLecturaRetencionesM05,
@@ -46,7 +60,10 @@ import type {
   RevalidacionAutorizacionM01,
 } from "../aplicacion/puertos-inicio-gras.js";
 import { crearRepositorioInicioGrasSql } from "./repositorio-inicio-gras-sql.js";
+import { crearRepositorioReservasGrasSql } from "./repositorio-reservas-gras-sql.js";
+import { crearReferenciaOpacaClienteHmac } from "./referencia-opaca-cliente.js";
 import { crearHttpOperacionesGras } from "../presentacion/http-operaciones-gras.js";
+import { crearHttpOperacionGrasB, crearHttpReservasGras } from "../presentacion/http-reservas-gras.js";
 
 function limaAHoraUtcMs(fecha: string, horaStr: string): number {
   const [anio, mes, dia] = fecha.split("-").map(Number);
@@ -113,14 +130,20 @@ export const evaluadorObs01PorDefecto: EvaluadorObs01Aislado = (db, consulta) =>
   }
   const fuentes = registro.manifiesto?.fuentesExternas ?? [];
   const tieneConfirmadas = fuentes.find((f) => f.id === "reservas-confirmadas-comerciales");
-  if (!tieneConfirmadas || tieneConfirmadas.estado !== "excluida") {
+  const version = Number(db.prepare("PRAGMA user_version").get()?.user_version ?? 0);
+  if (!tieneConfirmadas) {
+    return { estado: "no_acreditado" };
+  }
+  if (version >= 7) {
+    if (tieneConfirmadas.estado !== "cubierta") return { estado: "no_acreditado" };
+  } else if (tieneConfirmadas.estado !== "excluida") {
     return { estado: "no_acreditado" };
   }
   return {
     estado: "acreditado",
     revision: vigente.acreditacion_id,
     huella: fila.huella,
-    modo: "excluido",
+    modo: tieneConfirmadas.estado === "cubierta" ? "cubierto" : "excluido",
     desdeMs: Math.min(consulta.desdeMs, registro.emitidaEn ?? consulta.desdeMs),
     hastaMs: venceEn,
   };
@@ -140,7 +163,13 @@ export type DependenciasComposicionInicioGras = Readonly<{
     nuevoReceptorId: () => string;
     nuevaObligacionId: () => string;
     nuevaOperacionId: () => string;
+    nuevaReservaId?: () => string;
+    nuevoIntentoId?: () => string;
   }>;
+  claveReferenciaOpaca?: Uint8Array;
+  proveedorPagos?: ProveedorPagos;
+  ambientePagos?: Readonly<{ proveedor: string; entorno: string }>;
+  autorizacionServicio?: AutorizacionServicioConfirmacion;
 }>;
 
 export function crearEvaluadorObs01Real(autoridad: AutoridadPilotoM04): EvaluadorObs01Aislado {
@@ -151,7 +180,7 @@ export function crearEvaluadorObs01Real(autoridad: AutoridadPilotoM04): Evaluado
       estado: "acreditado",
       revision: res.id,
       huella: res.huella,
-      modo: "excluido",
+      modo: res.modo,
       desdeMs: Math.min(consulta.desdeMs, res.emitidaEn),
       hastaMs: res.venceEn,
     };
@@ -170,8 +199,8 @@ export function componerInicioComercialGras(deps: DependenciasComposicionInicioG
   // BLQ-A4-01: vínculo privado por petición entre Actor y huella SHA-256 de la cookie
   const huellasPorActor = new WeakMap<Actor, string>();
 
-  const revalidacionM01: RevalidacionAutorizacionM01 = {
-    revalidar(scope: Corte, ahoraMs: number, actor: Actor) {
+  const revalidacionM01Rol: RevalidacionSesionM01 = {
+    revalidar(scope: Corte, ahoraMs: number, actor: Actor, rolExigido: "cliente" | "propietario") {
       const huella = huellasPorActor.get(actor);
       if (!huella) {
         return { ok: false, error: "SESION_REQUERIDA" };
@@ -181,10 +210,16 @@ export function componerInicioComercialGras(deps: DependenciasComposicionInicioG
       if (!principal || principal.usuarioId !== actor.id) {
         return { ok: false, error: "SESION_REQUERIDA" };
       }
-      if (!principal.roles.includes("cliente")) {
+      if (!principal.roles.includes(rolExigido)) {
         return { ok: false, error: "ROL_NO_PERMITIDO" };
       }
       return { ok: true, valor: actor };
+    },
+  };
+
+  const revalidacionM01: RevalidacionAutorizacionM01 = {
+    revalidar(scope: Corte, ahoraMs: number, actor: Actor) {
+      return revalidacionM01Rol.revalidar(scope, ahoraMs, actor, "cliente");
     },
   };
 
@@ -313,6 +348,7 @@ export function componerInicioComercialGras(deps: DependenciasComposicionInicioG
   };
 
   const repoM05 = crearRepositorioInicioGrasSql(resolverDb as never);
+  const repoReservas = crearRepositorioReservasGrasSql(resolverDb as never);
   const fuenteAcreditacionM05: FuenteAcreditacionCoberturaM05 = {
     evaluarCobertura(scope, consulta) {
       const dbCorte = resolverDb(scope, false);
@@ -336,17 +372,44 @@ export function componerInicioComercialGras(deps: DependenciasComposicionInicioG
     },
   };
   const lecturaRetencionesM05 = crearLecturaRetencionesM05(repoM05, fuenteAcreditacionM05);
+  const lecturaReservasConfirmadas = crearLecturaReservasConfirmadasM05(repoReservas, {
+    evaluarCobertura(scope, consulta) {
+      const dbCorte = resolverDb(scope, false);
+      const res = evaluarObs01(dbCorte, {
+        establecimientoId: consulta.establecimientoId,
+        desdeMs: consulta.inicioMs,
+        hastaMs: consulta.finMs,
+        ahoraMs: consulta.ahoraMs,
+      });
+      if (res.estado !== "acreditado" || res.modo !== "cubierto") return [];
+      return [
+        {
+          productor: "m05-reservas",
+          revision: res.revision,
+          huella: res.huella,
+          estado: "cubierto",
+          desdeMs: res.desdeMs,
+          hastaMs: res.hastaMs,
+        },
+      ];
+    },
+  });
 
+  const tieneReservasB =
+    deps.db.prepare("SELECT 1 FROM sqlite_schema WHERE type = 'table' AND name = 'm05_b_reservas_gras'").get() !== undefined;
   const cf02 = new CondicionesGrasCF02({
     verificador: coordinador,
     m02: repoM02,
     m03: repoM03,
     malla: mallaCF01,
     retenciones: lecturaRetencionesM05 as never,
+    ...(tieneReservasB ? { reservasConfirmadas: lecturaReservasConfirmadas as never } : {}),
     obs01,
     canon: CANON_GRAS_V2,
     reloj,
-    productoresRequeridos: ["cf01", "m04", "m05", "obs01"],
+    productoresRequeridos: tieneReservasB
+      ? ["cf01", "m04", "m05", "m05-reservas", "obs01"]
+      : ["cf01", "m04", "m05", "obs01"],
   });
 
   const lecturaTitularM02: LecturaTitularM02 = {
@@ -414,15 +477,199 @@ export function componerInicioComercialGras(deps: DependenciasComposicionInicioG
     return actor;
   };
 
+  const repoContinuidadM08 = new RepositorioContinuidadGrasSql(deps.db, resolverDb);
+  const proveedorPagos: ProveedorPagos = deps.proveedorPagos ?? {
+    async iniciar() {
+      throw new Error("Proveedor de pagos no habilitado");
+    },
+    async consultar() {
+      throw new Error("Proveedor de pagos no habilitado");
+    },
+    async verificarNotificacion() {
+      throw new Error("Proveedor de pagos no habilitado");
+    },
+  };
+  let m05Destino!: AutoridadDestinoM05;
+  let m05Vigencia!: LectorVigenciaM05;
+  const continuidadM08 = new ContinuidadGras<Actor>(
+    coordinador as unknown as ConstructorParameters<typeof ContinuidadGras<Actor>>[0],
+    repoContinuidadM08,
+    {
+      acreditaDestino: (scope, identidad, destino) =>
+        m05Destino.acreditaDestino(scope as unknown as Parameters<AutoridadDestinoM05["acreditaDestino"]>[0], identidad, destino),
+      vigencia: (corte, sujeto, ahoraMs) =>
+        m05Vigencia.vigencia(corte as unknown as Parameters<LectorVigenciaM05["vigencia"]>[0], sujeto, ahoraMs),
+    },
+    (corte, actor, _ctx, _accion, clienteId) => {
+      const r = revalidacionM01Rol.revalidar(
+        corte as unknown as Parameters<RevalidacionSesionM01["revalidar"]>[0],
+        coordinador.ahoraEn(corte),
+        actor,
+        "cliente",
+      );
+      return r.ok && r.valor.id === clienteId ? r.valor.id : null;
+    },
+    proveedorPagos,
+    deps.ambientePagos ?? { proveedor: "deshabilitado", entorno: "piloto" },
+    () => (deps.generadorIds?.nuevoIntentoId ? deps.generadorIds.nuevoIntentoId() : randomUUID()),
+  );
+
+  const disponibilidadExterna: DisponibilidadExternaConfirmacion = {
+    evaluar(corte, consulta) {
+      const dbCorte = resolverDb(corte as unknown as object, false);
+      const u = unidadesDeSeleccion(repoM03, corte as never, {
+        establecimientoId: consulta.establecimientoId,
+        recursoId: consulta.recursoId,
+        inicioMs: consulta.inicioMs,
+        finMs: consulta.finMs,
+      });
+      if (u.estado !== "resuelta") return "no_acreditada";
+      const esperadas = new Set(consulta.unidades);
+      if (u.unidades.length !== esperadas.size || u.unidades.some((id) => !esperadas.has(id))) {
+        return "impedimento";
+      }
+      const cf01 = new RepositorioOcupacionCf01(dbCorte);
+      if (cf01.interfiere(consulta.establecimientoId, consulta.unidades, consulta.inicioMs, consulta.finMs)) {
+        return "impedimento";
+      }
+      const obs = evaluarObs01(dbCorte, {
+        establecimientoId: consulta.establecimientoId,
+        desdeMs: consulta.inicioMs,
+        hastaMs: consulta.finMs,
+        ahoraMs: consulta.ahoraMs,
+      });
+      return obs.estado === "acreditado" ? "acreditada" : "no_acreditada";
+    },
+  };
+
+  const confirmacionBundle = crearConfirmacionReservasGras({
+    ambito: coordinador as never,
+    repoInicio: repoM05,
+    repoReservas,
+    m02: lecturaTitularM02 as never,
+    disponibilidad: disponibilidadExterna,
+    situacionM08: {
+      situacion: (corte, sujeto) =>
+        continuidadM08.situacion(corte as unknown as Parameters<typeof continuidadM08.situacion>[0], sujeto),
+    },
+    aplicacionM08: {
+      aplicarParaConfirmar: (scope, solicitud) =>
+        continuidadM08.aplicarParaConfirmar(
+          scope as unknown as Parameters<typeof continuidadM08.aplicarParaConfirmar>[0],
+          solicitud,
+        ),
+    },
+    autorizacion: revalidacionM01Rol,
+    autorizacionServicio: deps.autorizacionServicio,
+    generadorIds: {
+      nuevaReservaId: () => (deps.generadorIds?.nuevaReservaId ? deps.generadorIds.nuevaReservaId() : randomUUID()),
+    },
+  });
+  m05Destino = confirmacionBundle.autoridadDestino;
+  m05Vigencia = confirmacionBundle.lectorVigencia;
+
+  const consultasReservas = crearConsultasReservasGras({
+    ambito: coordinador as never,
+    repoInicio: repoM05,
+    repoReservas,
+    m02: lecturaTitularM02 as never,
+    autorizacion: revalidacionM01Rol,
+    resumenM08: {
+      resumen: (corte, sujeto) =>
+        continuidadM08.resumen(corte as unknown as Parameters<typeof continuidadM08.resumen>[0], sujeto),
+    },
+    referenciaCliente: crearReferenciaOpacaClienteHmac(deps.claveReferenciaOpaca ?? randomBytes(32)),
+  });
+
   return {
     coordinador,
     cf02,
     operacionesM05,
+    continuidadM08,
+    autenticarActor: autenticarSesionCliente,
+    confirmacionReservas: confirmacionBundle.confirmacion,
+    consultasReservas,
+    lectorEvaluaciones: confirmacionBundle.lectorEvaluaciones,
+    lecturaReservasConfirmadas,
     atenderPoliticaComercial: crearHttpPoliticaComercialGras(gestionM02, deps.origen),
     atenderConfiguracionComercial: crearHttpConfiguracionComercialGras(gestionM03, deps.origen),
     atenderCondicionesGras: crearHttpCondicionesGras(
       new ConsultaPublicaCondicionesGras(cf02, coordinador),
     ),
+    atenderOperacionGrasB: crearHttpOperacionGrasB(consultasReservas, autenticarSesionCliente),
     atenderOperacionesGras: crearHttpOperacionesGras(operacionesM05, autenticarSesionCliente),
+    atenderReservasGras: crearHttpReservasGras(
+      { confirmacion: confirmacionBundle.confirmacion, consultas: consultasReservas },
+      autenticarSesionCliente,
+    ),
+  };
+}
+
+/**
+ * Guarda de compromisos comerciales M05 (Reservas confirmadas y retenciones activas) para
+ * escritores operativos (CF01, M04, M03, M02). Se ejecuta en la transacción del escritor.
+ */
+export function crearGuardasCompromisosComerciales(db: DatabaseSync) {
+  const tieneTablasB = (): boolean =>
+    db.prepare("SELECT 1 FROM sqlite_schema WHERE type = 'table' AND name = 'm05_b_reservas_gras'").get() !== undefined;
+  const tieneTablasA = (): boolean =>
+    db.prepare("SELECT 1 FROM sqlite_schema WHERE type = 'table' AND name = 'm05_a_retenciones_gras'").get() !== undefined;
+
+  return {
+    compromete(establecimientoId: string, desdeMs: number, ahoraMs: number): boolean {
+      if (tieneTablasB()) {
+        const res = db
+          .prepare(
+            `SELECT 1 FROM m05_b_reservas_gras rv
+             JOIN m05_a_retenciones_gras ret ON ret.proceso_id = rv.proceso_id AND ret.retencion_id = rv.retencion_id
+             WHERE rv.establecimiento_id = ? AND ret.fin_uso_ms > ? LIMIT 1`,
+          )
+          .get(establecimientoId, desdeMs);
+        if (res !== undefined) return true;
+      }
+      if (tieneTablasA()) {
+        const ret = db
+          .prepare(
+            `SELECT 1 FROM m05_a_retenciones_gras ret
+             JOIN m05_a_inicios_gras ini ON ini.proceso_id = ret.proceso_id
+             JOIN m05_a_resultados_inicio r ON r.proceso_id = ret.proceso_id
+             WHERE ini.establecimiento_id = ? AND ret.vence_en_ms > ? AND ret.fin_uso_ms > ? LIMIT 1`,
+          )
+          .get(establecimientoId, ahoraMs, desdeMs);
+        if (ret !== undefined) return true;
+      }
+      return false;
+    },
+    interfiere(establecimientoId: string, unidades: readonly string[], inicioMs: number, finMs: number, ahoraMs: number): boolean {
+      if (!unidades.length) return false;
+      const unidadesJson = JSON.stringify(unidades);
+      if (tieneTablasB()) {
+        const res = db
+          .prepare(
+            `SELECT 1 FROM m05_b_reservas_gras rv
+             JOIN m05_a_retenciones_gras ret ON ret.proceso_id = rv.proceso_id AND ret.retencion_id = rv.retencion_id
+             JOIN m05_a_retencion_unidades u ON u.proceso_id = rv.proceso_id AND u.retencion_id = rv.retencion_id
+             WHERE rv.establecimiento_id = ? AND ret.inicio_uso_ms < ? AND ret.fin_uso_ms > ?
+               AND u.unidad_id IN (SELECT value FROM json_each(?)) LIMIT 1`,
+          )
+          .get(establecimientoId, finMs, inicioMs, unidadesJson);
+        if (res !== undefined) return true;
+      }
+      if (tieneTablasA()) {
+        const ret = db
+          .prepare(
+            `SELECT 1 FROM m05_a_retenciones_gras ret
+             JOIN m05_a_inicios_gras ini ON ini.proceso_id = ret.proceso_id
+             JOIN m05_a_resultados_inicio r ON r.proceso_id = ret.proceso_id
+             JOIN m05_a_retencion_unidades u ON u.proceso_id = ret.proceso_id AND u.retencion_id = ret.retencion_id
+             WHERE ini.establecimiento_id = ? AND ret.vence_en_ms > ?
+               AND ret.inicio_uso_ms < ? AND ret.fin_uso_ms > ?
+               AND u.unidad_id IN (SELECT value FROM json_each(?)) LIMIT 1`,
+          )
+          .get(establecimientoId, ahoraMs, finMs, inicioMs, unidadesJson);
+        if (ret !== undefined) return true;
+      }
+      return false;
+    },
   };
 }

@@ -9,7 +9,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { createServer, request, type IncomingMessage, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { test, type TestContext } from "node:test";
 import { abrirBaseHttps, enEscritura } from "../../src/piloto/infraestructura/base-https.js";
 import { AccesoUsuarios } from "../../src/usuarios/aplicacion/acceso-usuarios.js";
@@ -84,16 +84,21 @@ const canon: Record<string, (e: any) => ReturnType<typeof encode>> = {
 };
 const canonDoble = { canonCondiciones: (o: Oferta) => canon.canonCondiciones(o) };
 
-const RUTA_VECTORES = process.env.URBANPULSE_CANON_V2_VECTORES ?? "D:/UNSCH/Arquitectura de sotfware/Proyecto final/UrbanPulse/"
-  + "openspec/changes/operar-inicio-comercial-reservas-gras/anexos/canon-v2-vectores.json";
+const RUTA_VECTORES = [
+  resolve(import.meta.dirname, "../../../test/fixtures/canon-v2-vectores.json"),
+  resolve(process.cwd(), "test/fixtures/canon-v2-vectores.json"),
+  resolve(process.cwd(), "backend/test/fixtures/canon-v2-vectores.json"),
+].find(existsSync) ?? resolve(import.meta.dirname, "../../../test/fixtures/canon-v2-vectores.json");
+const BYTES_VECTORES = 30417;
 const SHA_VECTORES = "a9c25430ced55a8884cc1e7567d8929c5da3796d01ef5ce70e8cef7d6101f3f5";
 const VERSION_CRUCE = "a159a5fc931a2082a677811c9ab44a9161e3fb9f461081fb0ea91d90be35e69c";
 const VERSION_HERENCIA = "3ac2b166dd95d9c9a8bc4690da332032e029346d6c387309564d3d9d9c6d1426";
 const HTTP_TOTAL_SIN_OPCION = "b5e9df80c75d66329d06bc83c63e28caffc6d34983d75dbc655e318c0944e831";
 
-function vectores(): { id: string; funcion: string; entrada: any; textoCanonico: string; bytesHex: string; sha256: string }[] | undefined {
-  if (!existsSync(RUTA_VECTORES)) return;
+function vectores(): { id: string; funcion: string; entrada: any; textoCanonico: string; bytesHex: string; sha256: string }[] {
+  assert.ok(existsSync(RUTA_VECTORES), `fixture obligatorio canon-v2-vectores.json ausente en ${RUTA_VECTORES}`);
   const bytes = readFileSync(RUTA_VECTORES);
+  assert.equal(bytes.length, BYTES_VECTORES, "vectores canon v2 tamaño inesperado");
   assert.equal(createHash("sha256").update(bytes).digest("hex"), SHA_VECTORES, "vectores canon v2 alterados");
   const documento = JSON.parse(bytes.toString("utf8"));
   assert.equal(documento.version, 2);
@@ -209,9 +214,8 @@ const cobertura = (r: Resultado<Condiciones>) => r.ok ? r.valor.cobertura : r.er
 
 // ---------------------------------------------------------------------------------------------
 
-test("Canon v2: el doble reproduce los 12 vectores compartidos (texto, bytes y SHA-256)", t => {
+test("Canon v2: el doble reproduce los 12 vectores compartidos (texto, bytes y SHA-256)", () => {
   const lista = vectores();
-  if (!lista) { t.skip(`vectores no disponibles en ${RUTA_VECTORES}`); return; }
   assert.equal(lista.length, 12);
   assert.deepEqual([...new Set(lista.map(v => v.funcion))].sort(),
     ["canonClaveInterna", "canonCondiciones", "canonFijacion", "canonHttp", "canonInstantanea"]);
@@ -230,11 +234,7 @@ test("CF02 reproduce de extremo a extremo los vectores condiciones-* y la versi�
   assert.equal(sinOpcion.opcionEfectiva, null);
   assert.equal(sinOpcion.requeridoCentimos, null);
   const lista = vectores();
-  if (lista) {
-    assert.deepEqual(sinOpcion.oferta, lista.find(v => v.id === "condiciones-arreglos-reordenados")!.entrada);
-  } else {
-    t.diagnostic("vectores no disponibles: se comparan solo las huellas embebidas");
-  }
+  assert.deepEqual(sinOpcion.oferta, lista.find(v => v.id === "condiciones-arreglos-reordenados")!.entrada);
   assert.deepEqual(sinOpcion.oferta.bloques.map(b => [b.clave, b.revisionMalla, b.franja, b.tarifaCentimos]),
     [[CLAVE_23, 6, "nocturna", 9000], [CLAVE_00, 7, "nocturna", 11000]]);
   // La versión no depende de la opción; el importe requerido sí.

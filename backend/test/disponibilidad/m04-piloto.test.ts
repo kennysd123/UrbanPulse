@@ -102,21 +102,24 @@ test("Piloto HTTPS real y CLI OBS01: emisión, 16/17 bloques, concurrencia, revo
     const verbos = new Set(["get", "put", "post", "delete", "options", "head", "patch", "trace"]);
     const operaciones = Object.values(doc.paths as Record<string, object>)
       .reduce((n, item) => n + Object.keys(item).filter(k => verbos.has(k)).length, 0);
-    assert.equal(operaciones, registro ? 36 : 35);
+    assert.equal(operaciones, registro ? 40 : 39);
     const { paths, components } = doc;
     const esIncrementoA = (ruta: string) =>
       ruta.endsWith("/politica-comercial-gras") ||
       ruta.endsWith("/configuracion-comercial-gras") ||
       ruta.endsWith("/condiciones-gras") ||
       ruta.startsWith("/api/v1/operaciones-gras");
-    assert.equal(Object.keys(paths).filter(esIncrementoA).length, 5);
+    const esIncrementoB = (ruta: string) =>
+      ruta.startsWith("/api/v1/reservas-gras") ||
+      ruta.endsWith("/reservas-gras");
+    assert.equal(Object.keys(paths).filter(esIncrementoA).length, 6);
     const anteriores = { ...doc,
       paths: Object.fromEntries(Object.entries(paths).filter(([ruta]) =>
-        !ruta.includes("/configuracion-espacial") && !ruta.includes("/ocupaciones") && !esIncrementoA(ruta))),
+        !ruta.includes("/configuracion-espacial") && !ruta.includes("/ocupaciones") && !esIncrementoA(ruta) && !esIncrementoB(ruta))),
       components: {
         securitySchemes: components.securitySchemes,
         schemas: Object.fromEntries(Object.entries(components.schemas).filter(([nombre]) =>
-          !nombre.startsWith("CF01") && !nombre.startsWith("IncrementoAGras"))),
+          !nombre.startsWith("CF01") && !nombre.startsWith("IncrementoAGras") && !nombre.startsWith("IncrementoBGras"))),
       },
     };
     assert.equal(createHash("sha256").update(JSON.stringify(anteriores)).digest("hex"), registro

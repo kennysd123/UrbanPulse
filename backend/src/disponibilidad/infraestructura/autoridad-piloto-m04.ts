@@ -14,8 +14,13 @@ const escritoresIncrementoA = [
   "m05-inicio-gras",
   "m08-obligacion-inicio",
 ] as const;
+const escritoresIncrementoB = [
+  ...escritoresIncrementoA,
+  "m08-continuidad-gras",
+  "m05-confirmacion-reserva-gras",
+] as const;
 const alcanceTemporal = "todo-el-ambito-afectado";
-type Fuente = { id: string; estado: "excluida" | "conciliada_sin_compromisos"; evidencia: string };
+type Fuente = { id: string; estado: "excluida" | "conciliada_sin_compromisos" | "cubierta"; evidencia: string };
 type Operador = PoliticaPiloto["operadores"][number];
 
 function entero(n: unknown): n is number { return typeof n === "number" && Number.isSafeInteger(n) && n >= 0; }
@@ -32,7 +37,7 @@ function manifiesto(valor: unknown) {
   const fuentes: Fuente[] = [];
   for (const f of valor.fuentesExternas) {
     if (!formaCerrada(f, ["id", "estado", "evidencia"]) || !textoOperativo(f.id) || !textoOperativo(f.evidencia)
-      || (f.estado !== "excluida" && f.estado !== "conciliada_sin_compromisos") || fuentes.some(x => x.id === f.id)) return;
+      || (f.estado !== "excluida" && f.estado !== "conciliada_sin_compromisos" && f.estado !== "cubierta") || fuentes.some(x => x.id === f.id)) return;
     fuentes.push({ id: f.id, estado: f.estado, evidencia: f.evidencia });
   }
   return {
@@ -59,12 +64,12 @@ export class AutoridadPilotoM04 {
     const version = this.db.prepare("PRAGMA user_version").get()?.user_version;
     const familia = this.db.prepare("PRAGMA application_id").get()?.application_id;
     if (familia !== APLICACION_HTTPS || !fila || !idValido(fila.instancia)
-      || (version !== 4 && version !== 5 && version !== 6) || fila.huella_esquema !== huellaEsquema(this.db)) {
+      || (version !== 4 && version !== 5 && version !== 6 && version !== 7) || fila.huella_esquema !== huellaEsquema(this.db)) {
       throw new Error("Base de piloto incompatible");
     }
     return { instancia: fila.instancia, entornoVinculado: fila.entorno, version, esquema: String(fila.huella_esquema),
       perfil: "piloto-https", composicion: this.composicion,
-      escritores: version === 6 ? escritoresIncrementoA : version === 5 ? escritoresCf01 : escritores,
+      escritores: version === 7 ? escritoresIncrementoB : version === 6 ? escritoresIncrementoA : version === 5 ? escritoresCf01 : escritores,
       importadorHabilitado: false } as const;
   }
 
@@ -151,9 +156,9 @@ export class AutoridadPilotoM04 {
     return this.evaluar(establecimientoId, ahora).estado === "vigente";
   }
 
-  /** Evaluación OBS01 real para Incremento A: exige vigencia completa y exclusión acreditada de confirmadas. */
+  /** Evaluación OBS01 real para Incremento A/B: en v7 exige `cubierta` (rechaza `excluida`). */
   evaluarComercialGras(establecimientoId: string, ahora: number):
-    | Readonly<{ estado: "acreditado"; id: string; huella: string; emitidaEn: number; venceEn: number }>
+    | Readonly<{ estado: "acreditado"; id: string; huella: string; modo: "cubierto" | "excluido"; emitidaEn: number; venceEn: number }>
     | Readonly<{ estado: "no_acreditado" | "revocado" | "vencido" }> {
     const ev = this.evaluar(establecimientoId, ahora);
     if (ev.estado === "ausente") return { estado: "no_acreditado" };
@@ -164,16 +169,21 @@ export class AutoridadPilotoM04 {
       .get(ev.id) as { registro?: string; huella?: string } | undefined;
     if (!fila?.registro || !fila?.huella) return { estado: "no_acreditado" };
     const registro = JSON.parse(fila.registro) as Registro;
+    const version = Number(this.db.prepare("PRAGMA user_version").get()?.user_version ?? 0);
     const confirmadas = registro.manifiesto.fuentesExternas.find(
       (f) => f.id === "reservas-confirmadas-comerciales",
     );
-    if (!confirmadas || confirmadas.estado !== "excluida") {
+    if (!confirmadas) return { estado: "no_acreditado" };
+    if (version >= 7) {
+      if (confirmadas.estado !== "cubierta") return { estado: "no_acreditado" };
+    } else if (confirmadas.estado !== "excluida") {
       return { estado: "no_acreditado" };
     }
     return {
       estado: "acreditado",
       id: ev.id,
       huella: fila.huella,
+      modo: confirmadas.estado === "cubierta" ? "cubierto" : "excluido",
       emitidaEn: registro.emitidaEn,
       venceEn: registro.manifiesto.venceEn,
     };

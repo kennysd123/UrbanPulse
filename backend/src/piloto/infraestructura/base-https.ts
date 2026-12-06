@@ -13,6 +13,8 @@ import { MIGRACION_CONFIGURACION_COMERCIAL_GRAS } from "../../recursos/infraestr
 import { MIGRACION_PADRES_INICIO_GRAS } from "../../reservas/infraestructura/migracion-padres-inicio-gras.js";
 import { DDL_M08_INICIO_GRAS } from "../../pagos/infraestructura/migracion-obligacion-inicio.js";
 import { MIGRACION_RESULTADO_INICIO_GRAS } from "../../reservas/infraestructura/migracion-resultado-inicio-gras.js";
+import { DDL_M08_CONTINUIDAD_GRAS } from "../../pagos/infraestructura/migracion-continuidad-gras.js";
+import { MIGRACION_RESERVAS_GRAS } from "../../reservas/infraestructura/migracion-reservas-gras.js";
 
 export const APLICACION_HTTPS = 0x55504d31;
 export const MIGRACIONES_HTTPS_V4 = [MIGRACION_USUARIOS, MIGRACION_ESTABLECIMIENTOS,
@@ -30,6 +32,16 @@ export const MIGRACIONES_HTTPS_V6 = [
   ...MIGRACIONES_HTTPS_V4,
   MIGRACION_CF01,
   MIGRACION_INCREMENTO_A,
+] as const;
+
+export const MIGRACION_INCREMENTO_B = [
+  DDL_M08_CONTINUIDAD_GRAS,
+  MIGRACION_RESERVAS_GRAS,
+].join("\n");
+
+export const MIGRACIONES_HTTPS_V7 = [
+  ...MIGRACIONES_HTTPS_V6,
+  MIGRACION_INCREMENTO_B,
 ] as const;
 
 export function enEscritura<T>(db: DatabaseSync, operacion: () => T): T {
@@ -80,9 +92,19 @@ export function abrirBaseHttps(ruta: string,
           const identidad = db.prepare("SELECT huella_esquema FROM disponibilidad_instancia WHERE unica=1").get();
           if (i !== 5 || identidad?.huella_esquema !== huellaEsquema(db)) throw new Error("Esquema v5 no acreditado");
         }
+        if (migraciones[i] === MIGRACION_INCREMENTO_B) {
+          const identidad = db.prepare("SELECT huella_esquema FROM disponibilidad_instancia WHERE unica=1").get();
+          if (i !== 6 || identidad?.huella_esquema !== huellaEsquema(db)) throw new Error("Esquema v6 no acreditado");
+          if (db.prepare("PRAGMA foreign_key_check").all().length > 0) {
+            throw new Error("Integridad referencial previa inválida");
+          }
+        }
         db.exec(migraciones[i]);
         if (migraciones[i] === MIGRACION_DISPONIBILIDAD) identificarMigracionDisponibilidad(db);
-        if (migraciones[i] === MIGRACION_CF01 || migraciones[i] === MIGRACION_INCREMENTO_A) {
+        if (migraciones[i] === MIGRACION_INCREMENTO_B && db.prepare("PRAGMA foreign_key_check").all().length > 0) {
+          throw new Error("Integridad referencial posterior inválida");
+        }
+        if (migraciones[i] === MIGRACION_CF01 || migraciones[i] === MIGRACION_INCREMENTO_A || migraciones[i] === MIGRACION_INCREMENTO_B) {
           db.prepare("UPDATE disponibilidad_instancia SET huella_esquema=? WHERE unica=1").run(huellaEsquema(db));
         }
         db.exec(`PRAGMA user_version = ${i + 1}`);
