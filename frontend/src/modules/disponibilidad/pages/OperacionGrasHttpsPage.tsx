@@ -5,8 +5,9 @@ import {
   formatCentimosSoles,
   formatLimaReadable,
   formatModalidadPagoLabel,
+  useIdentityIsolation,
 } from "../../establecimientos";
-import { loginRoute, useUserSession } from "../../usuarios";
+import { loginRoute } from "../../usuarios";
 import {
   getOperacionGrasHttps,
   parseClaveBloque,
@@ -29,48 +30,63 @@ export function OperacionGrasHttpsPage({
   procesoId: string;
   onNavigate: (to: string) => void;
 }) {
-  const { status: authStatus } = useUserSession();
+  const {
+    status: authStatus,
+    identityKey,
+    isAuthorized,
+    operationsSuspended,
+    beginRequest,
+    handleAuthError,
+  } = useIdentityIsolation("cliente");
   const [loading, setLoading] = useState(true);
   const [notFound, setNotFound] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [op, setOp] = useState<OperacionGrasRespuesta | null>(null);
   const [nowMs, setNowMs] = useState(() => Date.now());
-  const genRef = useRef(0);
   const reconciledZeroRef = useRef(false);
 
+  useEffect(() => {
+    setOp(null);
+    setNotFound(false);
+    setErrorMsg(null);
+  }, [identityKey, procesoId]);
+
   const cargar = useCallback(() => {
-    if (authStatus !== "authenticated") {
+    if (authStatus !== "authenticated" || !isAuthorized || operationsSuspended) {
       setLoading(false);
       return;
     }
-    const gen = ++genRef.current;
-    const ctrl = new AbortController();
+    const req = beginRequest();
     setLoading(true);
     setNotFound(false);
     setErrorMsg(null);
 
-    getOperacionGrasHttps(procesoId, ctrl.signal)
+    getOperacionGrasHttps(procesoId, req.signal)
       .then((res) => {
-        if (gen !== genRef.current) return;
+        if (!req.isCurrent()) return;
         setOp(res);
         setNowMs(Date.now());
         setLoading(false);
       })
       .catch((err) => {
-        if (gen !== genRef.current) return;
+        if (!req.isCurrent()) return;
         setLoading(false);
+        if (handleAuthError(err, req.isCurrent)) {
+          setErrorMsg("Tu sesión no es válida o expiró. Inicia sesión nuevamente.");
+          return;
+        }
         if (err instanceof ApiError && err.status === 404) {
           setNotFound(true);
           setOp(null);
-        } else if (err instanceof ApiError && err.status === 401) {
-          setErrorMsg("Tu sesión no es válida o expiró. Inicia sesión nuevamente.");
+        } else if (err instanceof ApiError && err.status === 403) {
+          setErrorMsg("Tu cuenta no tiene permiso para consultar esta operación.");
         } else {
           setErrorMsg("No se pudo consultar el estado de la operación comercial.");
         }
       });
 
-    return () => ctrl.abort();
-  }, [procesoId, authStatus]);
+    return () => req.finish();
+  }, [procesoId, authStatus, isAuthorized, operationsSuspended, beginRequest, handleAuthError]);
 
   useEffect(() => {
     if (authStatus === "loading") return;
@@ -102,7 +118,7 @@ export function OperacionGrasHttpsPage({
   if (authStatus === "loading" || loading) {
     return (
       <div className="site-width" style={{ paddingBlock: 28 }}>
-        <Loading text="Consultando retención temporal..." />
+        <Loading text="Consultando operación comercial..." />
       </div>
     );
   }
@@ -131,6 +147,23 @@ export function OperacionGrasHttpsPage({
     );
   }
 
+  if (!isAuthorized) {
+    return (
+      <div className="site-width" style={{ paddingBlock: 28 }}>
+        <div className="m02-glass-card">
+          <EmptyState title="Acceso restringido">
+            <p style={{ margin: "0 0 12px" }}>
+              Esta sección requiere rol de cliente para consultar operaciones comerciales de gras.
+            </p>
+            <button type="button" className="m02-btn m02-btn-secondary" onClick={() => onNavigate("/establecimientos")}>
+              Volver al catálogo
+            </button>
+          </EmptyState>
+        </div>
+      </div>
+    );
+  }
+
   if (notFound) {
     return (
       <div className="site-width" style={{ paddingBlock: 28 }}>
@@ -152,59 +185,125 @@ export function OperacionGrasHttpsPage({
     return (
       <div className="site-width" style={{ paddingBlock: 28 }}>
         <div className="m02-alert m02-alert-danger" role="alert">
-          {errorMsg ?? "No se pudo cargar la operación."}
+          <p style={{ margin: "0 0 10px" }}>{errorMsg ?? "No se pudo cargar la operación."}</p>
+          <button type="button" className="m02-btn m02-btn-secondary" onClick={cargar}>
+            Reintentar
+          </button>
         </div>
       </div>
     );
   }
 
-  const estadoTexto = op.estado === "retenida" ? "Retención activa" : op.estado === "expirada" ? "Expirada" : op.estado;
+  const isRetenida = op.estado === "retenida";
+  const isExpirada = op.estado === "expirada";
+  const isConfirmada = op.estado === "confirmada";
+  const hasReservaAutorizada = isConfirmada && typeof op.reservaId === "string" && op.reservaId.trim().length > 0;
+  const isInconsistente = isConfirmada && !hasReservaAutorizada;
+  const estadoTexto = isRetenida
+    ? "Retención activa"
+    : isExpirada
+      ? "Expirada"
+      : isConfirmada
+        ? "Confirmada"
+        : "Estado no reconocido";
+
+  const badgeClass = hasReservaAutorizada || isRetenida ? "is-ok" : "is-warn";
+
+  const firstParsed = op.desglose[0] ? parseClaveBloque(op.desglose[0].claveDeBloque) : null;
+  const lastParsed = op.desglose[op.desglose.length - 1]
+    ? parseClaveBloque(op.desglose[op.desglose.length - 1].claveDeBloque)
+    : null;
+  const horarioResumen =
+    firstParsed && lastParsed
+      ? `${firstParsed.fecha} · ${String(firstParsed.hora).padStart(2, "0")}:00–${String((lastParsed.hora + 1) % 24).padStart(2, "0")}:00 · Hora de Lima`
+      : null;
 
   return (
     <div className="site-width" style={{ paddingBlock: 28, display: "grid", gap: 18, minWidth: 0 }} data-testid="operacion-gras-detail">
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 12, flexWrap: "wrap" }}>
         <div style={{ minWidth: 0 }}>
           <span className="m02-badge is-neutral">Seguimiento de operación comercial</span>
-          <h1 style={{ margin: "8px 0 4px", fontSize: "1.55rem" }}>Retención temporal de cancha</h1>
+          <h1 style={{ margin: "8px 0 4px", fontSize: "1.55rem" }}>
+            {isConfirmada ? "Reserva confirmada" : "Retención temporal de cancha"}
+          </h1>
           <p className="m02-hint" style={{ margin: 0 }}>
-            Resumen confirmado por UrbanPulse.
+            {isConfirmada
+              ? "Tu operación comercial ya cuenta con una reserva confirmada."
+              : "Resumen informado por UrbanPulse."}
           </p>
         </div>
         <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
-          <span className={`m02-badge ${op.estado === "retenida" ? "is-ok" : "is-warn"}`}>
-            Estado: {estadoTexto}
+          <span className={`m02-badge ${badgeClass}`} data-testid="operacion-estado-badge">
+            {estadoTexto}
           </span>
-          <span className="m02-badge is-warn">Obligación: {op.estadoObligacion}</span>
+          {!isConfirmada && (
+            <span className="m02-badge is-neutral">Obligación inicial: {op.estadoObligacion}</span>
+          )}
+          {hasReservaAutorizada && op.reservaId && (
+            <a
+              href={`/reservas-gras/${encodeURIComponent(op.reservaId)}`}
+              className="m02-btn m02-btn-primary"
+              data-testid="operacion-ver-reserva"
+              onClick={(e) => {
+                e.preventDefault();
+                onNavigate(`/reservas-gras/${encodeURIComponent(op.reservaId!)}`);
+              }}
+            >
+              Ver mi reserva
+            </a>
+          )}
           <button type="button" className="m02-btn m02-btn-secondary" onClick={cargar}>
             Actualizar estado
           </button>
         </div>
       </div>
 
-      <div className="m02-alert m02-alert-warn" role="note" style={{ margin: 0 }}>
-        <strong>Aviso importante:</strong> Esta operación no confirma una reserva ni realiza ningún cobro. Mantiene únicamente una retención temporal sujeta a la obligación pendiente.
-      </div>
+      {isRetenida && (
+        <div className="m02-alert m02-alert-warn" role="note" style={{ margin: 0 }}>
+          <strong>Aviso importante:</strong> Esta operación no confirma una reserva ni realiza ningún cobro. Mantiene únicamente una retención temporal sujeta a la obligación inicial.
+        </div>
+      )}
+      {isExpirada && (
+        <div className="m02-alert m02-alert-warn" role="note" style={{ margin: 0 }}>
+          <strong>Retención expirada:</strong> El plazo de retención temporal venció sin confirmarse una reserva.
+        </div>
+      )}
+      {(isInconsistente || (!isRetenida && !isExpirada && !isConfirmada)) && (
+        <div className="m02-alert m02-alert-warn" role="alert" style={{ margin: 0 }}>
+          <strong>Estado pendiente de verificación:</strong> El estado recibido no permite habilitar acciones sobre la reserva. Actualiza nuevamente para verificar.
+        </div>
+      )}
 
       <div
         className="m02-glass-card"
         style={{ display: "grid", gap: 14, gridTemplateColumns: "repeat(auto-fit, minmax(min(210px, 100%), 1fr))" }}
       >
+        {horarioResumen && (
+          <div>
+            <div className="m02-hint">Fecha y horario</div>
+            <strong>{horarioResumen}</strong>
+          </div>
+        )}
         <div>
           <div className="m02-hint">Importe requerido ({op.opcion === "adelanto" ? "adelanto" : "pago total"})</div>
-          <strong style={{ fontSize: "1.25rem" }}>{formatCentimosSoles(op.requeridoCentimos)}</strong>
+          <strong style={{ fontSize: "1.25rem", whiteSpace: "nowrap" }}>{formatCentimosSoles(op.requeridoCentimos)}</strong>
         </div>
         <div>
           <div className="m02-hint">Total acordado</div>
-          <strong>{formatCentimosSoles(op.totalCentimos)}</strong>
+          <strong style={{ whiteSpace: "nowrap" }}>{formatCentimosSoles(op.totalCentimos)}</strong>
           <div className="m02-hint">Modalidad: {formatModalidadPagoLabel(op.modalidadPago)}</div>
         </div>
-        <div>
-          <div className="m02-hint">Vigencia de la retención</div>
-          <strong>{formatLimaReadable(op.venceEn)}</strong>
-          {op.estado === "retenida" && (
-            <div className="m02-hint">Tiempo restante: <strong>{formatRemaining(op.venceEn, nowMs)}</strong></div>
-          )}
-        </div>
+        {!isConfirmada && (
+          <div>
+            <div className="m02-hint">Vigencia de la retención</div>
+            <strong>{formatLimaReadable(op.venceEn)}</strong>
+            {isRetenida && (
+              <div className="m02-hint" data-testid="operacion-countdown">
+                Tiempo restante: <strong>{formatRemaining(op.venceEn, nowMs)}</strong>
+              </div>
+            )}
+          </div>
+        )}
         <div>
           <div className="m02-hint">Registrada el</div>
           <strong>{formatLimaReadable(op.adquiridaEn)}</strong>
@@ -234,7 +333,13 @@ export function OperacionGrasHttpsPage({
           <div style={{ display: "grid", gap: 6, fontSize: ".85rem", marginTop: 10, overflowWrap: "anywhere" }}>
             <div><strong>Proceso:</strong> <code>{op.procesoId}</code></div>
             <div><strong>Retención:</strong> <code>{op.retencionId}</code></div>
-            <div><strong>Obligación pendiente:</strong> <code>{op.obligacionId}</code></div>
+            {hasReservaAutorizada && op.reservaId && (
+              <div><strong>Reserva:</strong> <code>{op.reservaId}</code></div>
+            )}
+            {isConfirmada && (
+              <div><strong>Vigencia original de retención:</strong> {formatLimaReadable(op.venceEn)}</div>
+            )}
+            <div><strong>Obligación inicial (histórica):</strong> <code>{op.obligacionId}</code></div>
             <div><strong>Operación financiera:</strong> <code>{op.operacionId}</code></div>
             <div><strong>Versión de condiciones:</strong> <code>{op.condicionesVersion}</code></div>
           </div>

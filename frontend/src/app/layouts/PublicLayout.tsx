@@ -24,6 +24,7 @@ export function PublicLayout({
   const { status, principal } = useUserSession();
   const isHttpsProfile = appProfile === "https";
   const isAuthenticated = status === "authenticated" && Boolean(principal);
+  const isClient = Boolean(isAuthenticated && principal?.roles.includes("cliente"));
   const isOwner = Boolean(isAuthenticated && principal?.roles.includes("propietario"));
   const isAdmin = Boolean(isAuthenticated && principal?.roles.includes("administrador"));
 
@@ -52,9 +53,12 @@ export function PublicLayout({
             )}
             {isHttpsProfile && isAuthenticated && (
               <>
+                {isClient && (
+                  <a aria-current={path === "/reservas-gras" || path.startsWith("/reservas-gras/") ? "page" : undefined} href="/reservas-gras">Mis reservas</a>
+                )}
                 <a aria-current={path === accountRoute ? "page" : undefined} href={accountRoute}>Mi cuenta</a>
                 {isOwner && (
-                  <a aria-current={path.startsWith("/cuenta/establecimientos") ? "page" : undefined} href="/cuenta/establecimientos">Área del propietario</a>
+                  <a aria-current={path.startsWith("/cuenta/establecimientos") || path === "/cuenta/reservas-gras" ? "page" : undefined} href="/cuenta/establecimientos">Área del propietario</a>
                 )}
                 {isAdmin && (
                   <a aria-current={path.startsWith("/admin") ? "page" : undefined} href="/admin">Panel administrativo</a>

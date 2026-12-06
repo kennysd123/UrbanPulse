@@ -36,7 +36,8 @@ export type OperacionGrasRespuesta = {
   retencionId: string;
   obligacionId: string;
   operacionId: string;
-  estado: "retenida" | "expirada" | string;
+  estado: "retenida" | "expirada" | "confirmada" | string;
+  reservaId?: string | null;
   estadoObligacion: "pendiente" | string;
   adquiridaEn: string;
   venceEn: string;

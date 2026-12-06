@@ -17,6 +17,7 @@ export const ALLOWED_MODULE_DEPS = {
   establecimientos: ["usuarios"],
   recursos: ["establecimientos", "usuarios"],
   disponibilidad: ["establecimientos", "recursos", "usuarios"],
+  reservas: ["establecimientos", "recursos", "usuarios"],
   solicitudes: ["usuarios"],
 };
 

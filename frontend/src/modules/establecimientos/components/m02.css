@@ -299,6 +299,46 @@
   border-color: rgba(124, 58, 237, 0.22);
 }
 
+.m02-badge.is-ok {
+  background: #dcfce7;
+  color: #166534;
+  border-color: #bbf7d0;
+}
+
+.m02-badge.is-warn {
+  background: #fef3c7;
+  color: #92400e;
+  border-color: #fde68a;
+}
+
+.up-reserva-card {
+  display: grid;
+  gap: 14px;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  min-width: 0;
+}
+
+.up-reserva-card-actions {
+  display: flex;
+  justify-content: flex-end;
+}
+
+@media (max-width: 640px) {
+  .up-reserva-card {
+    grid-template-columns: 1fr;
+    align-items: stretch;
+  }
+
+  .up-reserva-card-actions {
+    justify-content: stretch;
+  }
+
+  .up-reserva-card-actions .m02-btn {
+    width: 100%;
+  }
+}
+
 /* Buttons */
 .m02-btn {
   display: inline-flex;

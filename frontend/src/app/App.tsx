@@ -44,6 +44,15 @@ import {
   spatialEntryHttpsRoute,
 } from "../modules/recursos";
 import {
+  DetalleReservaGrasHttpsPage,
+  MisReservasGrasHttpsPage,
+  misReservasGrasRoute,
+  OwnerReservasGrasEntryPage,
+  ownerReservasGrasEntryRoute,
+  OwnerReservasGrasHttpsPage,
+  ownerReservasGrasRoute,
+} from "../modules/reservas";
+import {
   AccountPage,
   accountRoute,
   LoginPage,
@@ -110,28 +119,52 @@ export function App() {
     const renderRoleActions = (roles: UserRole[]) => (
       <>
         {roles.includes("cliente") && (
-          <a
-            href="/establecimientos"
-            className="m02-btn m02-btn-secondary"
-            onClick={(e) => {
-              e.preventDefault();
-              navigate("/establecimientos");
-            }}
-          >
-            Explorar establecimientos
-          </a>
+          <>
+            <a
+              href="/establecimientos"
+              className="m02-btn m02-btn-secondary"
+              onClick={(e) => {
+                e.preventDefault();
+                navigate("/establecimientos");
+              }}
+            >
+              Explorar establecimientos
+            </a>
+            <a
+              href={misReservasGrasRoute}
+              className="m02-btn m02-btn-secondary"
+              onClick={(e) => {
+                e.preventDefault();
+                navigate(misReservasGrasRoute);
+              }}
+            >
+              Mis reservas
+            </a>
+          </>
         )}
         {roles.includes("propietario") && (
-          <a
-            href="/cuenta/establecimientos"
-            className="m02-btn m02-btn-secondary"
-            onClick={(e) => {
-              e.preventDefault();
-              navigate("/cuenta/establecimientos");
-            }}
-          >
-            Mis establecimientos
-          </a>
+          <>
+            <a
+              href="/cuenta/establecimientos"
+              className="m02-btn m02-btn-secondary"
+              onClick={(e) => {
+                e.preventDefault();
+                navigate("/cuenta/establecimientos");
+              }}
+            >
+              Mis establecimientos
+            </a>
+            <a
+              href={ownerReservasGrasEntryRoute}
+              className="m02-btn m02-btn-secondary"
+              onClick={(e) => {
+                e.preventDefault();
+                navigate(ownerReservasGrasEntryRoute);
+              }}
+            >
+              Reservas de gras
+            </a>
+          </>
         )}
         {roles.includes("administrador") && (
           <a
@@ -158,6 +191,7 @@ export function App() {
   const allowCf01Https = appProfile === "https";
   if (
     (allowCf01Https && (path === spatialEntryHttpsRoute || path === occupationsEntryHttpsRoute)) ||
+    (allowCf01Https && path === ownerReservasGrasEntryRoute) ||
     path === ownerResourcesEntryHttpsRoute ||
     path === availabilityEntryHttpsRoute ||
     path === "/cuenta/establecimientos" ||
@@ -165,14 +199,19 @@ export function App() {
   ) {
     const isSpatialEntry = allowCf01Https && path === spatialEntryHttpsRoute;
     const isOccupationsEntry = allowCf01Https && path === occupationsEntryHttpsRoute;
+    const isOwnerReservasEntry = allowCf01Https && path === ownerReservasGrasEntryRoute;
     const spatialDetailMatch = allowCf01Https
       ? path.match(/^\/cuenta\/establecimientos\/([^/]+)\/espacio$/)
       : null;
     const occupationsDetailMatch = allowCf01Https
       ? path.match(/^\/cuenta\/establecimientos\/([^/]+)\/ocupaciones$/)
       : null;
+    const ownerReservasDetailMatch = allowCf01Https
+      ? path.match(/^\/cuenta\/establecimientos\/([^/]+)\/reservas-gras$/)
+      : null;
     const isSpatialRoute = Boolean(isSpatialEntry || spatialDetailMatch);
     const isOccupationsRoute = Boolean(isOccupationsEntry || occupationsDetailMatch);
+    const isOwnerReservasRoute = Boolean(isOwnerReservasEntry || ownerReservasDetailMatch);
 
     const isResourcesEntry = path === ownerResourcesEntryHttpsRoute;
     const isAvailabilityEntry = path === availabilityEntryHttpsRoute;
@@ -194,7 +233,7 @@ export function App() {
     );
 
     const ownerEditMatch =
-      !isResourcesRoute && !isAvailabilityRoute && !isSpatialRoute && !isOccupationsRoute
+      !isResourcesRoute && !isAvailabilityRoute && !isSpatialRoute && !isOccupationsRoute && !isOwnerReservasRoute
         ? path.match(/^\/cuenta\/establecimientos\/([^/]+)\/editar$/)
         : null;
     const ownerDetailMatch =
@@ -202,6 +241,7 @@ export function App() {
       !isAvailabilityRoute &&
       !isSpatialRoute &&
       !isOccupationsRoute &&
+      !isOwnerReservasRoute &&
       path !== "/cuenta/establecimientos/nuevo" &&
       !ownerEditMatch
         ? path.match(/^\/cuenta\/establecimientos\/([^/]+)$/)
@@ -210,6 +250,7 @@ export function App() {
     const activeEstId =
       spatialDetailMatch?.[1] ??
       occupationsDetailMatch?.[1] ??
+      ownerReservasDetailMatch?.[1] ??
       dispBlocksMatch?.[1] ??
       dispSchedMatch?.[1] ??
       resListMatch?.[1] ??
@@ -270,6 +311,14 @@ export function App() {
               active: isOccupationsRoute,
               icon: <M02Icon kind="dashboard" size={18} />,
             },
+            {
+              id: "owner-reservas",
+              label: "Reservas de gras",
+              mobileLabel: "Reservas",
+              href: activeEstId ? ownerReservasGrasRoute(segment(activeEstId)) : ownerReservasGrasEntryRoute,
+              active: isOwnerReservasRoute,
+              icon: <M02Icon kind="dashboard" size={18} />,
+            },
           ]
         : []),
       {
@@ -284,7 +333,18 @@ export function App() {
 
     let ownerPage = <OwnerHttpsListPage onNavigate={navigate} />;
     let breadcrumb = "Propietario / Mis establecimientos";
-    if (isSpatialEntry) {
+    if (isOwnerReservasEntry) {
+      ownerPage = <OwnerReservasGrasEntryPage onNavigate={navigate} />;
+      breadcrumb = "Propietario / Reservas de gras";
+    } else if (ownerReservasDetailMatch) {
+      ownerPage = (
+        <OwnerReservasGrasHttpsPage
+          establecimientoId={segment(ownerReservasDetailMatch[1])}
+          onNavigate={navigate}
+        />
+      );
+      breadcrumb = "Propietario / Reservas de gras / Listado";
+    } else if (isSpatialEntry) {
       ownerPage = <OwnerSpatialEntryPage onNavigate={navigate} />;
       breadcrumb = "Propietario / Configuración espacial";
     } else if (spatialDetailMatch) {
@@ -471,6 +531,7 @@ export function App() {
   const eventActive = path.startsWith("/solicitudes/");
   const courtAgenda = path.match(/^\/establecimientos\/([^/]+)\/recursos\/([^/]+)$/);
   const operacionGras = path.match(/^\/operaciones-gras\/([^/]+)$/);
+  const reservaGrasDetail = path.match(/^\/reservas-gras\/([^/]+)$/);
   const detail = path.match(/^\/establecimientos\/([^/]+)$/);
   const request = path.match(/^\/solicitudes\/([^/]+)$/);
   const catalogQuery = new URLSearchParams(location.search).get("catalogo");
@@ -482,7 +543,11 @@ export function App() {
   else if (path === "/establecimientos") {
     page = useHttpsPublic || !CatalogPage ? <PublicCatalogPage onNavigate={navigate} /> : <CatalogPage />;
   } else if (path === "/solicitudes/nueva" && EventRequestPage) page = <EventRequestPage />;
-  else if (operacionGras && useHttpsPublic) {
+  else if (path === misReservasGrasRoute && useHttpsPublic) {
+    page = <MisReservasGrasHttpsPage onNavigate={navigate} />;
+  } else if (reservaGrasDetail && useHttpsPublic) {
+    page = <DetalleReservaGrasHttpsPage reservaId={segment(reservaGrasDetail[1])} onNavigate={navigate} />;
+  } else if (operacionGras && useHttpsPublic) {
     page = <OperacionGrasHttpsPage procesoId={segment(operacionGras[1])} onNavigate={navigate} />;
   } else if (courtAgenda) {
     page = useHttpsPublic || !CourtAgendaPage ? (
