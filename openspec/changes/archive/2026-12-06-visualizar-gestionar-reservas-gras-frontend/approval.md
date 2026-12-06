@@ -1,6 +1,6 @@
 # Revisión del change
 
-- Estado metodológico: Lista para revisión Git / Verify limpio acreditado
+- Estado metodológico: Archivada (Sync y Archive autorizados por `FRONTEND-SYNC-ARCHIVE-01`)
 - Verify limpio: **Aprobado** (`typecheck`, `check:boundaries` 113 archivos/0 violaciones/0 ciclos, `build` demo y perfil HTTPS, `run-incremento-b-tests.mjs` 4/4 salida natural exit code 0, `run-a52-tests.mjs` 2/2, `run-cf01-tests.mjs` 6/6, `e2e-incremento-b-https.mjs` `E2E_INC_B_FINAL_OK` acreditando `FE-B01`–`FE-B05` + 13 capturas actualizadas en `D:\UrbanPulse-Worktrees\_runtime\Incremento-B-Frontend\evidencias`)
 - Revisión de artefactos (huellas históricas aprobadas 6/6 coincidentes):
   - `proposal.md`: `07EF817A4D8DD6C1359725FC516E9E65531DFA72407918BB0E33B4151AD90E89`
@@ -19,8 +19,8 @@
 - Evidencia del responsable: `URBANPULSE — SPRINT03 — INCREMENTO B — FRONTEND-APPLY-VERIFY-01` (2026-12-06; ratificación de D1–D5 con ajustes autorizados D3 y D5)
 - Selección/staging y commit: **Autorizado** (`FRONTEND-FINALIZATION-INTEGRATION-01`)
 - Push/PR: sin autorización separada
-- Sync: pendiente de revisión de destinos
-- Cierre/Archive: pendiente del responsable
+- Sync: **Aprobado y ejecutado** (`openspec/specs/inicio-comercial-reservas-gras-web/spec.md`, `openspec/specs/consulta-reservas-gras-web/spec.md`)
+- Cierre/Archive: **Cerrado por el responsable** (`URBANPULSE — SPRINT03 — INCREMENTO B — FRONTEND-SYNC-ARCHIVE-01`, 2026-12-06)
 
 ## Ajustes autorizados (FRONTEND-B-APPLY-VERIFY-AUTHORIZATION-01)
 
