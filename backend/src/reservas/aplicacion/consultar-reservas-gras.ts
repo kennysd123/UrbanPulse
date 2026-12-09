@@ -17,6 +17,9 @@ import type {
 } from "./puertos-inicio-gras.js";
 import type { ResumenFinancieroPuertoM08, RevalidacionSesionM01 } from "./puertos-confirmacion-gras.js";
 import type { RepositorioReservasGras, ReservaPersistida } from "./repositorio-reservas-gras.js";
+import { rangoCivilReservas, type FiltrosReservasPropietario } from "../dominio/rango-civil-reservas.js";
+
+export type { FiltrosReservasPropietario };
 
 export type ErrorConsultaReservas =
   | "ENTRADA_INVALIDA"
@@ -91,6 +94,7 @@ export interface ConsultasReservasGras {
     establecimientoId: Id,
     limite?: number,
     cursor?: string,
+    filtros?: FiltrosReservasPropietario,
   ): ResultadoConsulta<PaginaReservas<ReservaPropietarioDto>>;
 }
 
@@ -281,20 +285,34 @@ export function crearConsultasReservasGras(deps: DependenciasConsultaReservasGra
       });
     },
 
-    listarDeEstablecimiento(actor, establecimientoId, limite, cursor) {
+    listarDeEstablecimiento(actor, establecimientoId, limite, cursor, filtros = {}) {
       if (!esIdPublicoValido(establecimientoId)) {
         if (!actor || !esIdPublicoValido(actor.id)) return { ok: false, error: "SESION_REQUERIDA" };
         return { ok: false, error: "ENTRADA_INVALIDA" };
       }
       const lim = limiteValido(limite);
       if (lim === null) return { ok: false, error: "ENTRADA_INVALIDA" };
+      // DH-UX02-04: rango civil de Lima (≤ 31 fechas) y recurso, validados antes de leer.
+      const rango = rangoCivilReservas(filtros.desde, filtros.hasta);
+      if (rango === undefined) return { ok: false, error: "ENTRADA_INVALIDA" };
+      if (filtros.recursoId !== undefined && !esIdPublicoValido(filtros.recursoId)) {
+        return { ok: false, error: "ENTRADA_INVALIDA" };
+      }
+      const filtrado = rango !== null || filtros.recursoId !== undefined;
       return enLecturaAutorizada(actor, "propietario", (corte) => {
         const titular = m02.titular(corte, establecimientoId);
         if (!titular || titular.propietarioId !== actor.id) return { ok: false, error: "NO_ENCONTRADO" };
-        const ambitoCursor = `establecimiento:${establecimientoId}:${actor.id}:${titular.revisionTitular}`;
+        // El cursor se liga al conjunto exacto de filtros: uno emitido con otros filtros no se decodifica.
+        const ambitoCursor = `establecimiento:${establecimientoId}:${actor.id}:${titular.revisionTitular}`
+          + (filtrado ? `:f=${rango?.desde ?? ""}|${rango?.hasta ?? ""}|${filtros.recursoId ?? ""}` : "");
         const despuesDe = cursor === undefined ? null : decodificarCursor(ambitoCursor, cursor);
         if (cursor !== undefined && despuesDe === null) return { ok: false, error: "ENTRADA_INVALIDA" };
-        const filas = repoReservas.paginaPorEstablecimiento(corte, establecimientoId, { despuesDe, limite: lim + 1 });
+        const filas = repoReservas.paginaPorEstablecimiento(corte, establecimientoId, {
+          despuesDe,
+          limite: lim + 1,
+          ...(rango ? { uso: { inicioMs: rango.inicioMs, finMs: rango.finMs } } : {}),
+          ...(filtros.recursoId !== undefined ? { recursoId: filtros.recursoId } : {}),
+        });
         return {
           ok: true,
           valor: paginar(filas, lim, ambitoCursor, (r) => ({

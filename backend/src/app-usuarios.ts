@@ -18,6 +18,10 @@ import { GestionOcupacionCf01 } from "./disponibilidad/aplicacion/gestion-ocupac
 import { RepositorioOcupacionCf01 } from "./disponibilidad/infraestructura/repositorio-ocupacion-cf01.js";
 import { RepositorioEspacioCf01 } from "./recursos/infraestructura/repositorio-espacio-cf01.js";
 import { crearHttpCf01 } from "./disponibilidad/presentacion/http-cf01.js";
+import { ConfiguracionCanchasCf01 } from "./disponibilidad/aplicacion/configuracion-canchas.js";
+import { PreparacionCanchasSql } from "./disponibilidad/infraestructura/preparacion-canchas-sql.js";
+import { crearHttpConfiguracionCanchas } from "./disponibilidad/presentacion/http-configuracion-canchas.js";
+import { openapiUx02 } from "./disponibilidad/presentacion/openapi-ux02.js";
 import { openapiCf01 } from "./disponibilidad/presentacion/openapi-cf01.js";
 import { GestionEstablecimientos } from "./establecimientos/aplicacion/gestion-https.js";
 import { RepositorioEstablecimientosHttps } from "./establecimientos/infraestructura/repositorio-establecimientos-https.js";
@@ -129,6 +133,7 @@ async function iniciar(): Promise<void> {
           openapiPoliticaComercialGras(),
           openapiConfiguracionComercialGras(),
           openapiCondicionesGras(),
+          openapiUx02(),
           {
             basePath: "/api/v1",
             paths: rutasOperacionesGrasSoloPost,
@@ -166,9 +171,15 @@ async function iniciar(): Promise<void> {
     const espacio = new RepositorioEspacioCf01(db);
     const ocupaciones = new RepositorioOcupacionCf01(db);
     const compromisosComerciales = crearGuardasCompromisosComerciales(db);
-    const atenderCf01 = crearHttpCf01(new GestionOcupacionCf01(acceso, repoEstablecimientos, espacio,
+    const gestionCf01 = new GestionOcupacionCf01(acceso, repoEstablecimientos, espacio,
       ocupaciones, (id, alcance, ahora) => autoridadCf01.autoriza(id, alcance, ahora), randomUUID,
-      Date.now, () => true, compromisosComerciales), origen);
+      Date.now, () => true, compromisosComerciales);
+    const atenderCf01 = crearHttpCf01(gestionCf01, origen);
+    // DH-UX02-01/02: canchas independientes y divisibles con declaración del propietario, sobre CF01.
+    const preparacionCanchas = new PreparacionCanchasSql(db, repoRecursos,
+      (id, ahora) => autoridadM04.evaluarComercialGras(id, ahora).estado === "acreditado");
+    const atenderConfiguracionCanchas = crearHttpConfiguracionCanchas(gestionCf01, new ConfiguracionCanchasCf01(
+      gestionCf01, espacio, autoridadCf01, preparacionCanchas, preparacionCanchas, randomUUID), origen);
     const atenderDisponibilidad = crearHttpDisponibilidad(new GestionHorarioM04(acceso, repoEstablecimientos,
       repoRecursos, horarios, (id, ahora) => !ocupaciones.compromete(id, ahora)
         && !compromisosComerciales.compromete(id, ahora, ahora) && autoridadM04.autorizarEfecto(id, ahora),
@@ -196,11 +207,13 @@ async function iniciar(): Promise<void> {
       cert: readFileSync(requerido("URBANPULSE_USUARIOS_TLS_CERT")),
       minVersion: "TLSv1.2", headersTimeout: 10_000, requestTimeout: 15_000, connectionsCheckingInterval: 1000,
     }, async (req, res) => {
-      if (!atenderAgendaGras(req, res) && !await atenderCf01(req, res) && !await atenderDisponibilidad(req, res)
+      if (!atenderAgendaGras(req, res) && !await atenderCf01(req, res) && !await atenderConfiguracionCanchas(req, res)
+        && !await atenderDisponibilidad(req, res)
         && !await atenderRecursos(req, res) && !await atenderEstablecimientos(req, res)
         && !await inicioComercialGras.atenderPoliticaComercial(req, res)
         && !await inicioComercialGras.atenderConfiguracionComercial(req, res)
         && !inicioComercialGras.atenderCondicionesGras(req, res)
+        && !inicioComercialGras.atenderHorariosTarifas(req, res)
         && !await pagos.atender(req, res)
         && !await inicioComercialGras.atenderOperacionGrasB(req, res)
         && !await inicioComercialGras.atenderOperacionesGras(req, res)

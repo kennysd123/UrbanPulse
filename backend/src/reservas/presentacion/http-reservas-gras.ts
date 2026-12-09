@@ -79,15 +79,32 @@ function tieneCuerpo(req: IncomingMessage): boolean {
   return longitud !== undefined && longitud !== "0";
 }
 
-type Paginacion = Readonly<{ limite?: number; cursor?: string }> | null;
+type Paginacion = Readonly<{
+  limite?: number;
+  cursor?: string;
+  desde?: string;
+  hasta?: string;
+  recursoId?: string;
+}> | null;
 
-/** E3/E5: únicamente `limite` (1–50) y `cursor`, cada uno a lo sumo una vez. */
-function leerPaginacion(consulta: string): Paginacion {
+const PARAMETROS_PAGINACION = ["limite", "cursor"] as const;
+/** DH-UX02-04: el listado del propietario admite además `desde`, `hasta` y `recursoId`. */
+const PARAMETROS_PROPIETARIO = [...PARAMETROS_PAGINACION, "desde", "hasta", "recursoId"] as const;
+
+/** E3: únicamente `limite` (1–50) y `cursor`; E5 admite además los filtros DH-UX02-04. Cada uno a lo sumo una vez. */
+function leerPaginacion(consulta: string, permitidos: readonly string[] = PARAMETROS_PAGINACION): Paginacion {
   if (consulta.length === 0) return {};
   const params = new URLSearchParams(consulta);
   const claves = [...params.keys()];
-  if (claves.some((k) => k !== "limite" && k !== "cursor")) return null;
-  if (params.getAll("limite").length > 1 || params.getAll("cursor").length > 1) return null;
+  if (claves.some((k) => !permitidos.includes(k))) return null;
+  if (permitidos.some((k) => params.getAll(k).length > 1)) return null;
+  const filtros: { desde?: string; hasta?: string; recursoId?: string } = {};
+  for (const clave of ["desde", "hasta", "recursoId"] as const) {
+    const valor = params.get(clave);
+    if (valor === null) continue;
+    if (valor.length === 0 || (clave !== "recursoId" && !/^\d{4}-\d{2}-\d{2}$/.test(valor))) return null;
+    filtros[clave] = valor;
+  }
   const limiteTxt = params.get("limite");
   if (limiteTxt !== null && !/^[1-9][0-9]{0,2}$/.test(limiteTxt)) return null;
   const cursor = params.get("cursor");
@@ -95,6 +112,7 @@ function leerPaginacion(consulta: string): Paginacion {
   return {
     ...(limiteTxt !== null ? { limite: Number(limiteTxt) } : {}),
     ...(cursor !== null ? { cursor } : {}),
+    ...filtros,
   };
 }
 
@@ -164,7 +182,7 @@ export function crearHttpReservasGras(
       return true;
     }
 
-    const paginacion = leerPaginacion(consulta);
+    const paginacion = leerPaginacion(consulta, mEstablecimiento ? PARAMETROS_PROPIETARIO : PARAMETROS_PAGINACION);
     if (paginacion === null) return responderError(res, "ENTRADA_INVALIDA"), true;
     if (metodo !== "GET") return metodoNoPermitido(res, "GET"), true;
 
@@ -181,7 +199,11 @@ export function crearHttpReservasGras(
     if (establecimientoId === null) return responderError(res, "ENTRADA_INVALIDA"), true;
     responderConsulta(
       res,
-      servicios.consultas.listarDeEstablecimiento(actor, establecimientoId, paginacion.limite, paginacion.cursor),
+      servicios.consultas.listarDeEstablecimiento(actor, establecimientoId, paginacion.limite, paginacion.cursor, {
+        ...(paginacion.desde !== undefined ? { desde: paginacion.desde } : {}),
+        ...(paginacion.hasta !== undefined ? { hasta: paginacion.hasta } : {}),
+        ...(paginacion.recursoId !== undefined ? { recursoId: paginacion.recursoId } : {}),
+      }),
     );
     return true;
   };

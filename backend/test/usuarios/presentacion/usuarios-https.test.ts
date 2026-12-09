@@ -112,7 +112,9 @@ test("HTTPS: alta única concurrente, autenticación uniforme, cookie y cierre r
   const login = await escribir(RUTA_SESION, datos);
   assert.equal(login.estado, 200);
   const principal = JSON.parse(login.cuerpo);
-  assert.deepEqual(Object.keys(principal).sort(), ["roles", "usuarioId"]);
+  // DH-UX02-05: el principal añade el correo de la propia cuenta, sin secretos ni datos ajenos.
+  assert.deepEqual(Object.keys(principal).sort(), ["correo", "roles", "usuarioId"]);
+  assert.equal(principal.correo, db.prepare("SELECT correo FROM usuarios_cuenta WHERE id=?").get(principal.usuarioId)?.correo);
   assert.deepEqual(principal.roles, ["cliente"]);
   const cookie = login.headers["set-cookie"]?.[0];
   assert.ok(cookie);
@@ -158,6 +160,9 @@ test("HTTPS: contrato OpenAPI corresponde a rutas, errores y Swagger optativos",
   assert.deepEqual(Object.keys(spec.paths).sort(), [RUTA_REGISTRO, RUTA_SESION]);
   assert.equal(spec.components.securitySchemes.sesion.name, COOKIE_SESION);
   assert.equal(spec.components.schemas.Credenciales.additionalProperties, false);
+  // DH-UX02-05: el principal documenta el correo de la propia cuenta como campo obligatorio.
+  assert.deepEqual(spec.components.schemas.Principal.required, ["usuarioId", "correo", "roles"]);
+  assert.equal(spec.components.schemas.Principal.properties.correo.type, "string");
 
   const metodo = await enviar("PATCH", RUTA_SESION);
   assert.equal(metodo.estado, 405);

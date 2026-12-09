@@ -161,6 +161,9 @@
     "test/reservas/inicio-operacion-gras.test.ts",
     "test/reservas/recuperacion-operacion-gras.test.ts",
     "test/integracion/inicio-comercial-gras-integrado.test.ts",
-    "test/integracion/incremento-b-m05-m08.test.ts"
+    "test/integracion/incremento-b-m05-m08.test.ts",
+    "test/ux02/canchas-ux02.test.ts",
+    "test/ux02/horarios-reservas-ux02.test.ts",
+    "test/ux02/rango-civil-reservas.test.ts"
   ]
 }

@@ -69,6 +69,12 @@ export class RepositorioOcupacionCf01 implements PuertoOcupacionCf01 {
       AND o.estado='vigente' AND o.fin>? AND ${actual} LIMIT 1`).get(id, desde) !== undefined;
   }
 
+  abarcaHasta(id: string, instante: number): number | undefined {
+    const fin = this.db.prepare(`SELECT MAX(o.fin) AS fin FROM cf01_ocupaciones o WHERE o.establecimiento_id=?
+      AND o.estado='vigente' AND o.inicio<? AND o.fin>? AND ${actual}`).get(id, instante, instante)?.fin;
+    return fin === null || fin === undefined ? undefined : Number(fin);
+  }
+
   guardar(id: string, ocupacion: OcupacionCf01, unidades: readonly string[], actor: string): void {
     if (!this.db.isTransaction) throw new Error("Se requiere una transacción");
     this.db.prepare("INSERT INTO cf01_ocupaciones VALUES (?,?,?,?,?,?,?,?,?,?,?)").run(

@@ -30,5 +30,7 @@ export interface PuertoOcupacionCf01 {
   actual(id: string, ocupacionId: string): OcupacionCf01 | undefined;
   interfiere(id: string, unidades: readonly string[], inicio: number, fin: number, excepto?: string): boolean;
   compromete(id: string, desde: number): boolean;
+  /** Fin máximo de las ocupaciones vigentes (revisión actual) que abarcan el instante (inicio < instante < fin). */
+  abarcaHasta(id: string, instante: number): number | undefined;
   guardar(id: string, ocupacion: OcupacionCf01, unidades: readonly string[], actor: string): void;
 }

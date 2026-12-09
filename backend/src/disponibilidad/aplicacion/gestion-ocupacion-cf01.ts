@@ -1,14 +1,18 @@
 import { autorizarPropietario } from "../../establecimientos/aplicacion/autorizacion-propietario.js";
 import { canonizarPropuestaEspacial, prepararRevisionEspacial, type PropuestaEspacialCf01 } from "../../recursos/aplicacion/configuracion-cf01.js";
 import type { PuertoEspacioCf01 } from "../../recursos/aplicacion/puerto-espacio-cf01.js";
-import { resolverComposicion } from "../../recursos/dominio/configuracion-espacial.js";
+import { resolverComposicion, type AsignacionFisica, type RevisionFisica } from "../../recursos/dominio/configuracion-espacial.js";
 import type { PuertoIdentidad } from "../../usuarios/aplicacion/puerto-identidad.js";
 import { instanteCivilCf01, type PeriodoOperativo } from "../dominio/periodo-operativo-cf01.js";
 import type { AlcanceCf01, ClaseOcupacion, ClaveCf01, FiltrosOcupacionCf01, OcupacionCf01, PuertoOcupacionCf01, ResultadoCf01 } from "./puerto-ocupacion-cf01.js";
 import type { AutoridadEstablecimientoM04 } from "./gestion-horario-m04.js";
 
-export const conflictosCf01 = ["establecimiento_retirado", "modalidad_incompatible", "revision_desactualizada",
+/** Conflictos de las rutas CF01 de bajo nivel (contrato documentado sin cambios). */
+export const conflictosCf01Base = ["establecimiento_retirado", "modalidad_incompatible", "revision_desactualizada",
   "vigencia_invalida", "compromisos_no_acreditados", "ocupacion_incompatible", "clave_idempotencia_reutilizada"] as const;
+/** DH-UX02-01/02: conflictos adicionales de la operación compuesta de canchas y de las declaraciones. */
+export const conflictosCf01 = [...conflictosCf01Base,
+  "nombre_duplicado", "division_invalida", "declaracion_incompleta", "declaracion_inactiva"] as const;
 type Conflicto = typeof conflictosCf01[number];
 export class ErrorCf01 extends Error {
   constructor(readonly estado: 400 | 401 | 403 | 404 | 409 | 413 | 415 | 503, readonly codigo?: Conflicto) {
@@ -16,11 +20,26 @@ export class ErrorCf01 extends Error {
   }
 }
 
-type Alta = { tipo: ClaseOcupacion; categoria?: string; canal?: string; periodo: PeriodoOperativo;
+export type AltaCf01 = { tipo: ClaseOcupacion; categoria?: string; canal?: string; periodo: PeriodoOperativo;
   recursoId: string; revisionEspacialEsperada: number; motivo?: string };
+type Alta = AltaCf01;
 type Revision = Omit<Alta, "tipo"> & { revisionEsperada: number };
 type Revocacion = { revisionEsperada: number; motivo: string };
-type Permiso = "espacio:leer" | "espacio:escribir" | "ocupacion:leer" | "ocupacion:escribir";
+export type PermisoCf01 = "espacio:leer" | "espacio:escribir" | "ocupacion:leer" | "ocupacion:escribir";
+type Permiso = PermisoCf01;
+const SIN_FIN = Number.MAX_SAFE_INTEGER;
+
+/** Unidades anteriores de los recursos cuya composición cambia entre dos revisiones (DH-UX02-02). */
+export function unidadesAfectadasCf01(anterior: RevisionFisica | undefined, nuevas: readonly AsignacionFisica[]): string[] {
+  if (!anterior) return [];
+  const clave = (unidades: readonly string[]) => [...unidades].sort().join("\u0000");
+  const afectadas = new Set<string>();
+  for (const previa of anterior.asignaciones) {
+    const nueva = nuevas.find(a => a.recursoId === previa.recursoId);
+    if (!nueva || clave(nueva.unidades) !== clave(previa.unidades)) previa.unidades.forEach(u => afectadas.add(u));
+  }
+  return [...afectadas].sort();
+}
 
 export class GestionOcupacionCf01 {
   constructor(private readonly identidad: PuertoIdentidad, private readonly establecimientos: AutoridadEstablecimientoM04,
@@ -31,6 +50,8 @@ export class GestionOcupacionCf01 {
     private readonly compromisosComerciales?: Readonly<{
       compromete(id: string, desde: number, ahora: number): boolean;
       interfiere(id: string, unidades: readonly string[], inicio: number, fin: number, ahora: number): boolean;
+      /** Fin máximo de las Reservas o retenciones activas cuyo uso abarca el instante (inicio < instante < fin). */
+      abarcaHasta?(id: string, instante: number, ahora: number): number | undefined;
     }>) {}
 
   comprobar(token: string | undefined, id: string, permiso: Permiso, origen = true) {
@@ -73,7 +94,7 @@ export class GestionOcupacionCf01 {
       if (!preparada) throw new ErrorCf01(400);
       this.exigirCobertura(id, { inicio: desde, fin: desde + 1, revision: preparada.revision.revision,
         huellaPropuesta: canonica }, ahora);
-      if (this.ocupaciones.compromete(id, desde) || this.compromisosComerciales?.compromete(id, desde, ahora)) {
+      if (this.bloqueaRevision(id, desde, ultima, preparada.revision.asignaciones, ahora)) {
         throw new ErrorCf01(409, "ocupacion_incompatible");
       }
       this.espacio.guardar(id, preparada.revision, preparada.altas, actor, ahora, canonica);
@@ -125,6 +146,59 @@ export class GestionOcupacionCf01 {
     });
   }
 
+  /**
+   * Revisión espacial protegida (DH-UX02-02): la bloquean los compromisos vigentes que abarcan `desde` y los
+   * compromisos posteriores sobre las unidades anteriores de los recursos cuya composición cambia. Los recursos no
+   * afectados conservan sus unidades, por lo que sus compromisos siguen resolviéndose igual.
+   */
+  bloqueaRevision(id: string, desde: number, anterior: RevisionFisica | undefined,
+    nuevas: readonly AsignacionFisica[], ahora: number): boolean {
+    const afectadas = unidadesAfectadasCf01(anterior, nuevas);
+    if (this.ocupaciones.abarcaHasta(id, desde) !== undefined
+      || (afectadas.length > 0 && this.ocupaciones.interfiere(id, afectadas, desde, SIN_FIN))) return true;
+    const comerciales = this.compromisosComerciales;
+    if (!comerciales) return false;
+    if (!comerciales.abarcaHasta) return comerciales.compromete(id, desde, ahora);
+    return comerciales.abarcaHasta(id, desde, ahora) !== undefined
+      || (afectadas.length > 0 && comerciales.interfiere(id, afectadas, desde, SIN_FIN, ahora));
+  }
+
+  /** Fin máximo de los compromisos (CF01, Reservas o retenciones) que abarcan el instante; `undefined` si ninguno. */
+  finCompromisoQueAbarca(id: string, instante: number, ahora: number): number | undefined {
+    const fines = [this.ocupaciones.abarcaHasta(id, instante), this.compromisosComerciales?.abarcaHasta?.(id, instante, ahora)]
+      .filter((fin): fin is number => fin !== undefined);
+    return fines.length ? Math.max(...fines) : undefined;
+  }
+
+  /** Frontera de escritura del propietario con la idempotencia CF01 (operación compuesta y declaraciones). */
+  mutarPropietario(token: string | undefined, id: string, clave: string, comando: string, peticion: string,
+    permiso: Permiso, operacion: (actor: string, ahora: number) => ResultadoCf01): ResultadoCf01 {
+    return this.mutar(token, id, clave, comando, peticion, operacion, permiso, true);
+  }
+
+  /** Lectura autorizada del propietario dentro de un corte CF01. */
+  leerPropietario<T>(token: string | undefined, id: string, permiso: Permiso, operacion: (actor: string, ahora: number) => T): T {
+    return this.ocupaciones.leer(() => {
+      const { actor } = this.comprobar(token, id, permiso);
+      return operacion(actor, this.reloj());
+    });
+  }
+
+  /** Alta de un compromiso CF01 dentro de una escritura en curso, con todas las guardas del alta ordinaria. */
+  registrarEnCurso(id: string, alta: Alta, actor: string, ahora: number): ResultadoCf01 {
+    return this.guardarActiva(id, this.nuevoId(), alta, 1, actor, ahora);
+  }
+
+  cubre(id: string, alcance: AlcanceCf01, ahora: number): boolean {
+    return this.cobertura(id, alcance, ahora);
+  }
+
+  /** Compromisos externos CF01 vigentes (revisión actual) que intersectan el periodo. */
+  compromisosExternos(id: string, inicio: number, fin: number): number {
+    return this.ocupaciones.listar(id, inicio, fin, { tipo: "compromiso_externo", cursor: 0, limite: 1000 })
+      .filter(({ ocupacion, actual }) => actual && ocupacion.estado === "vigente").length;
+  }
+
   private exigirActual(id: string, ocupacionId: string, esperada: number, ahora: number) {
     const actual = this.ocupaciones.actual(id, ocupacionId);
     if (!actual) throw new ErrorCf01(404);
@@ -169,14 +243,16 @@ export class GestionOcupacionCf01 {
   }
 
   private mutar(token: string | undefined, id: string, clave: string, comando: string, peticion: string,
-    operacion: (actor: string, ahora: number) => ResultadoCf01): ResultadoCf01 {
+    operacion: (actor: string, ahora: number) => ResultadoCf01, permiso?: Permiso, repeticion200 = false): ResultadoCf01 {
     return this.ocupaciones.escribir(() => {
-      const { ficha, actor } = this.comprobar(token, id, comando === "configuracion" ? "espacio:escribir" : "ocupacion:escribir");
+      const { ficha, actor } = this.comprobar(token, id,
+        permiso ?? (comando === "configuracion" ? "espacio:escribir" : "ocupacion:escribir"));
       const key: ClaveCf01 = { actor, establecimientoId: id, comando, clave };
       const anterior = this.ocupaciones.anterior(key);
       if (anterior) {
         if (anterior.peticion !== peticion) throw new ErrorCf01(409, "clave_idempotencia_reutilizada");
-        return anterior.respuesta;
+        // UX02: una repetición equivalente de un comando del propietario responde 200 con el resultado registrado.
+        return repeticion200 ? { ...anterior.respuesta, estado: 200 } : anterior.respuesta;
       }
       if (ficha.estadoPublicacion === "retirado") throw new ErrorCf01(409, "establecimiento_retirado");
       const resultado = operacion(actor, this.reloj());

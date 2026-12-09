@@ -14,6 +14,7 @@ import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { abrirBaseHttps } from "../../src/piloto/infraestructura/base-https.js";
 import { RUTAS_OPENAPI_PREFERENCIAS_MP, RUTAS_OPENAPI_PREFERENCIAS_MP_RAIZ } from "../../src/pagos/presentacion/openapi-preferencias.js";
+import { OPERACIONES_OPENAPI_UX02, RUTAS_OPENAPI_UX02 } from "../../src/disponibilidad/presentacion/openapi-ux02.js";
 import { MIGRACION_USUARIOS } from "../../src/usuarios/infraestructura/migracion-usuarios.js";
 import { MIGRACION_ESTABLECIMIENTOS } from "../../src/establecimientos/infraestructura/migracion-establecimientos.js";
 import { MIGRACION_RECURSOS } from "../../src/recursos/infraestructura/migracion-recursos.js";
@@ -274,7 +275,11 @@ test("HTTPS real: proyección, validación, privacidad, degradación, calendario
     const rutasM08 = new Set([...Object.keys(RUTAS_OPENAPI_PREFERENCIAS_MP).map(ruta => "/api/v1" + ruta),
       ...Object.keys(RUTAS_OPENAPI_PREFERENCIAS_MP_RAIZ)]);
     assert.deepEqual(Object.keys(api.paths).filter(ruta => rutasM08.has(ruta)).sort(), [...rutasM08].sort());
-    assert.equal(Object.entries(api.paths as Record<string, object>).filter(([ruta]) => !rutasM08.has(ruta)).reduce(
+    // UX02: rutas nuevas documentadas exactamente y excluidas del conteo histórico.
+    const rutasUx02 = new Set<string>(RUTAS_OPENAPI_UX02);
+    assert.deepEqual(Object.keys(api.paths).filter(ruta => rutasUx02.has(ruta)).sort(), [...rutasUx02].sort());
+    assert.ok(OPERACIONES_OPENAPI_UX02 > 0);
+    assert.equal(Object.entries(api.paths as Record<string, object>).filter(([ruta]) => !rutasM08.has(ruta) && !rutasUx02.has(ruta)).reduce(
       (total, [, rutas]) => total + Object.keys(rutas).filter(k => ["post", "get", "put", "patch", "delete", "head", "options"].includes(k)).length, 0),
     registro ? 40 : 39);
     const baseDir = process.env.URBANPULSE_M04_R2_BASE;

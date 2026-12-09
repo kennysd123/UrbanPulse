@@ -14,6 +14,7 @@ import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { desplazar, hoyLima } from "../../src/disponibilidad/dominio/horarios-https.js";
 import { principalOperativo } from "../../src/disponibilidad/infraestructura/politica-operativa-piloto.js";
+import { OPERACIONES_OPENAPI_UX02, RUTAS_OPENAPI_UX02 } from "../../src/disponibilidad/presentacion/openapi-ux02.js";
 import {
   ESQUEMAS_OPENAPI_PREFERENCIAS_MP, RUTAS_OPENAPI_PREFERENCIAS_MP, RUTAS_OPENAPI_PREFERENCIAS_MP_RAIZ,
 } from "../../src/pagos/presentacion/openapi-preferencias.js";
@@ -112,8 +113,13 @@ test("Piloto HTTPS real y CLI OBS01: emisión, 16/17 bloques, concurrencia, revo
     assert.deepEqual(Object.keys(documentadas).filter(ruta => rutasM08.has(ruta)).sort(), [...rutasM08].sort());
     assert.equal(contar(Object.fromEntries(Object.entries(documentadas).filter(([ruta]) => rutasM08.has(ruta)))),
       contar({ ...RUTAS_OPENAPI_PREFERENCIAS_MP, ...RUTAS_OPENAPI_PREFERENCIAS_MP_RAIZ } as Record<string, object>));
-    assert.equal(contar(Object.fromEntries(Object.entries(documentadas).filter(([ruta]) => !rutasM08.has(ruta)))),
-      registro ? 40 : 39);
+    // UX02: inventario exacto de las rutas nuevas, fuera del conteo histórico.
+    const rutasUx02 = new Set<string>(RUTAS_OPENAPI_UX02);
+    assert.deepEqual(Object.keys(documentadas).filter(ruta => rutasUx02.has(ruta)).sort(), [...rutasUx02].sort());
+    assert.equal(contar(Object.fromEntries(Object.entries(documentadas).filter(([ruta]) => rutasUx02.has(ruta)))),
+      OPERACIONES_OPENAPI_UX02);
+    assert.equal(contar(Object.fromEntries(Object.entries(documentadas)
+      .filter(([ruta]) => !rutasM08.has(ruta) && !rutasUx02.has(ruta)))), registro ? 40 : 39);
     const { paths, components } = doc;
     const esIncrementoA = (ruta: string) => !rutasM08.has(ruta) && (
       ruta.endsWith("/politica-comercial-gras") ||
@@ -124,15 +130,23 @@ test("Piloto HTTPS real y CLI OBS01: emisión, 16/17 bloques, concurrencia, revo
       ruta.startsWith("/api/v1/reservas-gras") ||
       ruta.endsWith("/reservas-gras");
     assert.equal(Object.keys(paths).filter(esIncrementoA).length, 6);
+    // UX02 (DH-UX02-05): el único cambio aprobado sobre el contrato histórico es `correo` en Principal.
+    // Se verifica exactamente ese delta y se reconstruye la forma histórica para conservar la huella previa.
+    const principal = components.schemas.Principal;
+    assert.deepEqual(principal.required, ["usuarioId", "correo", "roles"]);
+    assert.deepEqual(Object.keys(principal.properties), ["usuarioId", "correo", "roles"]);
+    const { correo: _correoUx02, ...propiedadesHistoricas } = principal.properties;
+    const principalHistorico = { ...principal, required: ["usuarioId", "roles"], properties: propiedadesHistoricas };
     const anteriores = { ...doc,
       paths: Object.fromEntries(Object.entries(paths).filter(([ruta]) =>
         !ruta.includes("/configuracion-espacial") && !ruta.includes("/ocupaciones") && !esIncrementoA(ruta) && !esIncrementoB(ruta)
-        && !rutasM08.has(ruta))),
+        && !rutasM08.has(ruta) && !rutasUx02.has(ruta))),
       components: {
         securitySchemes: components.securitySchemes,
         schemas: Object.fromEntries(Object.entries(components.schemas).filter(([nombre]) =>
           !nombre.startsWith("CF01") && !nombre.startsWith("IncrementoAGras") && !nombre.startsWith("IncrementoBGras")
-          && !Object.hasOwn(ESQUEMAS_OPENAPI_PREFERENCIAS_MP, nombre))),
+          && !nombre.startsWith("UX02") && !Object.hasOwn(ESQUEMAS_OPENAPI_PREFERENCIAS_MP, nombre))
+          .map(([nombre, forma]) => [nombre, nombre === "Principal" ? principalHistorico : forma])),
       },
     };
     assert.equal(createHash("sha256").update(JSON.stringify(anteriores)).digest("hex"), registro

@@ -11,6 +11,11 @@ export function instanteCivilCf01(valor: unknown): number | undefined {
   return instante;
 }
 
+/** Hora civil de Lima (`YYYY-MM-DDTHH:mm:ss`) de un instante; inversa de `instanteCivilCf01` al segundo. */
+export function civilCf01(instante: number): string {
+  return formatoCivil.format(instante).replace(" ", "T");
+}
+
 export type PeriodoOperativo = Readonly<{
   inicio: number;
   fin: number;

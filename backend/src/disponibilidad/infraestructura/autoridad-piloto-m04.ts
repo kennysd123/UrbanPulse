@@ -77,6 +77,18 @@ export class AutoridadPilotoM04 {
 
   contexto(establecimientoId: string, politica: PoliticaPiloto) {
     const base = this.identidad();
+    const negocio = this.procedenciaNegocio(establecimientoId);
+    if (!negocio) return;
+    return { base, revisionOperativa: politica.revisionOperativa, politica: huellaJson(politica), procedencia: negocio.procedencia,
+      recursos: negocio.recursos };
+  }
+
+  /**
+   * DH-UX02-01: procedencia de negocio de la ficha (titular, ubicación y versión de alcance) y recursos con
+   * procedencia M04, sin la política operativa ni la huella de composición. La reutiliza la declaración del
+   * propietario; OBS01 la compone con la identidad técnica en `contexto`.
+   */
+  procedenciaNegocio(establecimientoId: string): Readonly<{ procedencia: string; recursos: string[] }> | undefined {
     const procedencia = this.db.prepare(
       "SELECT t.titular_id,t.referencia,t.origen,t.actor,t.fecha,e.categoria,e.distrito,e.direccion,e.latitud,e.longitud,COALESCE(v.version,0) AS version FROM establecimientos e "
       + "JOIN establecimientos_titularidad t ON t.establecimiento_id=e.id LEFT JOIN disponibilidad_alcance_version v ON v.establecimiento_id=e.id WHERE e.id=? AND e.estado!='retirado'",
@@ -88,8 +100,7 @@ export class AutoridadPilotoM04 {
       + "ON p.recurso_id=r.id AND p.establecimiento_id=r.establecimiento_id WHERE r.establecimiento_id=? ORDER BY r.id",
     ).all(establecimientoId);
     if (filas.some(f => !idValido(f.id) || f.modalidad !== "gras_sintetico" || f.recurso_id !== f.id)) return;
-    return { base, revisionOperativa: politica.revisionOperativa, politica: huellaJson(politica), procedencia: huellaJson(procedencia),
-      recursos: filas.map(f => String(f.id)) };
+    return { procedencia: huellaJson(procedencia), recursos: filas.map(f => String(f.id)) };
   }
 
   privada(principal: string): PoliticaPiloto {

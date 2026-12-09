@@ -1,4 +1,4 @@
-import { conflictosCf01 } from "../aplicacion/gestion-ocupacion-cf01.js";
+import { conflictosCf01Base } from "../aplicacion/gestion-ocupacion-cf01.js";
 import { canalesCf01, categoriasCf01 } from "./dto-cf01.js";
 import { rutasCf01 } from "./http-cf01.js";
 
@@ -90,6 +90,6 @@ export function openapiCf01() {
     CF01Ventana: objeto({ establecimientoId: id, periodo: ref("Periodo"), cobertura,
       ocupaciones: arreglo(ref("OcupacionHistorica")), cursorSiguiente: nulo({ type: "string" }) }),
     CF01Error: objeto({ error: mensaje, mensaje }),
-    CF01Conflicto: objeto({ error: { enum: conflictosCf01 }, mensaje }),
+    CF01Conflicto: objeto({ error: { enum: conflictosCf01Base }, mensaje }),
   } };
 }

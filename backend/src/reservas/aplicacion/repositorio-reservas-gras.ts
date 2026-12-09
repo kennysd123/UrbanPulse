@@ -26,6 +26,10 @@ export type OcupacionReservaM05 = Readonly<{
 export type FiltroPaginaReservas = Readonly<{
   despuesDe: Readonly<{ inicioMs: MsUtc; reservaId: Id }> | null;
   limite: number;
+  /** DH-UX02-04: intersección del uso [inicio, fin) con el rango civil; se aplica antes de paginar. */
+  uso?: Readonly<{ inicioMs: MsUtc; finMs: MsUtc }>;
+  /** DH-UX02-04: restringe al recurso de la operación; un recurso ajeno produce una página vacía. */
+  recursoId?: Id;
 }>;
 
 export interface RepositorioReservasGras {

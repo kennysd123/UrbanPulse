@@ -2,8 +2,10 @@ import { randomUUID } from "node:crypto";
 import type { DatabaseSync } from "node:sqlite";
 import { enEscritura } from "../../piloto/infraestructura/base-https.js";
 import type { AlcanceCf01 } from "../aplicacion/puerto-ocupacion-cf01.js";
+import type { DeclaracionCf01, EstadoDeclaracion, PuertoDeclaracionesCf01, RevocacionDeclaracion, TipoDeclaracion,
+  VentanaDeclaracion } from "../aplicacion/puerto-declaraciones-cf01.js";
 import { textRef, idCf01, objetoCf01, revisionCf01 } from "../dominio/validacion-cf01.js";
-import { periodoOperativo } from "../dominio/periodo-operativo-cf01.js";
+import { civilCf01, periodoOperativo } from "../dominio/periodo-operativo-cf01.js";
 import type { AutoridadPilotoM04 } from "./autoridad-piloto-m04.js";
 import { huellaJson } from "./identidad-base-disponibilidad.js";
 import type { PoliticaPiloto } from "./politica-operativa-piloto.js";
@@ -36,7 +38,15 @@ function interpretar(valor: unknown) {
 type Manifiesto = NonNullable<ReturnType<typeof interpretar>>;
 type Registro = { manifiesto: Manifiesto; contexto: string; principal: string; referencia: string; emitidaEn: number };
 
-export class AutoridadCf01 {
+const ORIGEN_DECLARACION = "declaracion-propietario";
+/** DH-UX02-01: registro íntegro de la declaración del titular, sin huella de composición del código. */
+type RegistroDeclaracion = {
+  origen: typeof ORIGEN_DECLARACION; establecimientoId: string; tipo: TipoDeclaracion; revisionEspacial: number;
+  huellaPropuesta: string; ventana: VentanaDeclaracion; contexto: string; declarante: string; emitidaEn: number;
+};
+type FilaDeclaracion = { id: string; registro: string; huella: string; revocada_en: number | null; motivo_revocacion: string | null };
+
+export class AutoridadCf01 implements PuertoDeclaracionesCf01 {
   constructor(private readonly db: DatabaseSync, private readonly base: AutoridadPilotoM04,
     private readonly politica: () => PoliticaPiloto, private readonly reloj = Date.now) {}
 
@@ -65,27 +75,41 @@ export class AutoridadCf01 {
     });
   }
 
-  revocar(principal: string, id: string, motivo: string): void {
-    if (!textRef(motivo)) throw new Error("Revocación inválida");
-    enEscritura(this.db, () => {
-      this.base.privada(principal);
-      if (this.base.identidad().version < 5 || this.db.prepare(
-        "UPDATE cf01_acreditaciones SET revocada_en=?,revocada_por=?,motivo_revocacion=? WHERE id=? AND revocada_en IS NULL",
-      ).run(this.reloj(), principal, motivo, id).changes !== 1) throw new Error("Revocación no aplicada");
-    });
-  }
-
   autoriza(id: string, alcance: AlcanceCf01, ahora: number): boolean {
     try {
       if (!this.db.isTransaction) return false;
-      const politica = this.politica();
-      const contexto = this.contexto(id, politica);
-      if (!contexto) return false;
       const aplicada = alcance.huellaPropuesta === undefined
         ? this.db.prepare("SELECT huella_propuesta FROM cf01_espacio WHERE establecimiento_id=? AND revision=?")
           .get(id, alcance.revision)?.huella_propuesta
         : huellaJson(alcance.huellaPropuesta);
-      for (const fila of this.db.prepare("SELECT registro,huella FROM cf01_acreditaciones WHERE establecimiento_id=? AND revocada_en IS NULL").all(id)) {
+      const filas = this.db.prepare("SELECT registro,huella FROM cf01_acreditaciones WHERE establecimiento_id=? AND revocada_en IS NULL").all(id);
+      const operador = filas.filter(fila => !this.esDeclaracion(fila.registro));
+      const propietario = filas.filter(fila => this.esDeclaracion(fila.registro));
+      if (operador.length && this.autorizaOperador(id, alcance, ahora, aplicada, operador)) return true;
+      // DH-UX02-01: la declaración del titular cubre (A) y (B) en su revisión, ventana y contexto de negocio.
+      if (!propietario.length) return false;
+      const contexto = this.contextoDeclaracion(id);
+      if (!contexto) return false;
+      return propietario.some(fila => {
+        const r = JSON.parse(String(fila.registro)) as RegistroDeclaracion;
+        return huellaJson(r) === fila.huella && r.establecimientoId === id && r.contexto === contexto
+          && (r.tipo === "sin_compromisos_pendientes" || r.tipo === "compromisos_registrados")
+          && r.revisionEspacial === alcance.revision && r.huellaPropuesta === aplicada
+          && r.ventana.inicio <= alcance.inicio && r.ventana.fin >= alcance.fin
+          && r.emitidaEn <= ahora && r.ventana.fin > Math.max(ahora, this.reloj());
+      });
+    } catch {
+      return false;
+    }
+  }
+
+  private autorizaOperador(id: string, alcance: AlcanceCf01, ahora: number, aplicada: unknown,
+    filas: readonly Record<string, unknown>[]): boolean {
+    try {
+      const politica = this.politica();
+      const contexto = this.contexto(id, politica);
+      if (!contexto) return false;
+      for (const fila of filas) {
         const registro = JSON.parse(String(fila.registro)) as Registro;
         const m = registro.manifiesto;
         if (huellaJson(registro) !== fila.huella || contexto !== registro.contexto
@@ -99,6 +123,110 @@ export class AutoridadCf01 {
       return false;
     }
     return false;
+  }
+
+  registrarDeclaracion(establecimientoId: string, declarante: string, tipo: TipoDeclaracion, revisionEspacial: number,
+    ventana: VentanaDeclaracion, ahora: number): DeclaracionCf01 | undefined {
+    if (!this.db.isTransaction) throw new Error("Se requiere una transacción");
+    const huellaPropuesta = this.db.prepare("SELECT huella_propuesta FROM cf01_espacio WHERE establecimiento_id=? AND revision=?")
+      .get(establecimientoId, revisionEspacial)?.huella_propuesta;
+    const contexto = this.contextoDeclaracion(establecimientoId);
+    if (typeof huellaPropuesta !== "string" || !contexto || !(ventana.inicio < ventana.fin)) return;
+    // Una declaración nueva sustituye la activa de la misma revisión; las de otras revisiones conservan su periodo.
+    for (const fila of this.filasDeclaracion(establecimientoId)) {
+      const r = JSON.parse(fila.registro) as RegistroDeclaracion;
+      if (fila.revocada_en === null && r.revisionEspacial === revisionEspacial) {
+        this.db.prepare("UPDATE cf01_acreditaciones SET revocada_en=?,revocada_por=?,motivo_revocacion=? WHERE id=? AND revocada_en IS NULL")
+          .run(ahora, declarante, "Sustituida por una declaración nueva", fila.id);
+      }
+    }
+    const registro: RegistroDeclaracion = { origen: ORIGEN_DECLARACION, establecimientoId, tipo, revisionEspacial,
+      huellaPropuesta, ventana: { inicio: ventana.inicio, fin: ventana.fin }, contexto, declarante, emitidaEn: ahora };
+    const id = randomUUID();
+    this.db.prepare("INSERT INTO cf01_acreditaciones(id,establecimiento_id,registro,huella) VALUES (?,?,?,?)")
+      .run(id, establecimientoId, JSON.stringify(registro), huellaJson(registro));
+    return this.declaracion({ id, registro: JSON.stringify(registro), huella: huellaJson(registro), revocada_en: null,
+      motivo_revocacion: null }, ahora, contexto);
+  }
+
+  revocarDeclaracion(establecimientoId: string, declaracionId: string, actor: string, motivo: string,
+    ahora: number): RevocacionDeclaracion {
+    if (!this.db.isTransaction) throw new Error("Se requiere una transacción");
+    const fila = this.filasDeclaracion(establecimientoId).find(f => f.id === declaracionId);
+    if (!fila) return "inexistente";
+    if (fila.revocada_en !== null) return "inactiva";
+    this.db.prepare("UPDATE cf01_acreditaciones SET revocada_en=?,revocada_por=?,motivo_revocacion=? WHERE id=? AND revocada_en IS NULL")
+      .run(ahora, actor, motivo, declaracionId);
+    return this.declaracion({ ...fila, revocada_en: ahora, motivo_revocacion: motivo }, ahora,
+      this.contextoDeclaracion(establecimientoId));
+  }
+
+  listarDeclaraciones(establecimientoId: string, ahora: number, limite: number): DeclaracionCf01[] {
+    const contexto = this.contextoDeclaracion(establecimientoId);
+    return this.filasDeclaracion(establecimientoId).slice(0, limite).map(fila => this.declaracion(fila, ahora, contexto));
+  }
+
+  revocar(principal: string, id: string, motivo: string): void {
+    if (!textRef(motivo)) throw new Error("Revocación inválida");
+    enEscritura(this.db, () => {
+      this.base.privada(principal);
+      if (this.base.identidad().version < 5 || this.db.prepare(
+        "UPDATE cf01_acreditaciones SET revocada_en=?,revocada_por=?,motivo_revocacion=? WHERE id=? AND revocada_en IS NULL",
+      ).run(this.reloj(), principal, motivo, id).changes !== 1) throw new Error("Revocación no aplicada");
+    });
+  }
+
+  private esDeclaracion(registro: unknown): boolean {
+    try {
+      return (JSON.parse(String(registro)) as { origen?: unknown }).origen === ORIGEN_DECLARACION;
+    } catch {
+      return false;
+    }
+  }
+
+  private filasDeclaracion(establecimientoId: string): FilaDeclaracion[] {
+    return this.db.prepare(`SELECT id,registro,huella,revocada_en,motivo_revocacion FROM cf01_acreditaciones
+      WHERE establecimiento_id=? AND json_extract(registro,'$.origen')=?
+      ORDER BY json_extract(registro,'$.emitidaEn') DESC, rowid DESC`).all(establecimientoId, ORIGEN_DECLARACION)
+      .map(f => ({ id: String(f.id), registro: String(f.registro), huella: String(f.huella),
+        revocada_en: f.revocada_en === null ? null : Number(f.revocada_en),
+        motivo_revocacion: f.motivo_revocacion === null ? null : String(f.motivo_revocacion) }));
+  }
+
+  private declaracion(fila: FilaDeclaracion, ahora: number, contexto: string | undefined): DeclaracionCf01 {
+    const r = JSON.parse(fila.registro) as RegistroDeclaracion;
+    const aplicada = this.db.prepare("SELECT huella_propuesta FROM cf01_espacio WHERE establecimiento_id=? AND revision=?")
+      .get(r.establecimientoId, r.revisionEspacial)?.huella_propuesta;
+    const estado: EstadoDeclaracion = fila.revocada_en !== null ? "revocada"
+      : huellaJson(r) !== fila.huella || r.contexto !== contexto || r.huellaPropuesta !== aplicada ? "invalidada"
+        : r.ventana.fin <= ahora ? "vencida"
+          : r.tipo === "requiere_revision" ? "requiere_revision" : "vigente";
+    return {
+      declaracionId: fila.id, origen: ORIGEN_DECLARACION, tipo: r.tipo, revisionEspacial: r.revisionEspacial,
+      ventana: { inicio: civilCf01(r.ventana.inicio), fin: civilCf01(r.ventana.fin), zona: "America/Lima" },
+      emitidaEn: new Date(r.emitidaEn).toISOString(), estado,
+      ...(fila.revocada_en !== null ? { revocadaEn: new Date(fila.revocada_en).toISOString() } : {}),
+      ...(fila.motivo_revocacion !== null ? { motivoRevocacion: fila.motivo_revocacion } : {}),
+    };
+  }
+
+  /**
+   * Contexto de negocio de la declaración: instancia, procedencia (titular y ubicación) y revisión de horario.
+   * Excluye la huella de composición del código y la lista de recursos: un despliegue o un recurso sin asignar
+   * no invalidan una declaración, mientras que la revisión espacial y su propuesta se vinculan aparte.
+   */
+  private contextoDeclaracion(id: string): string | undefined {
+    try {
+      const identidad = this.base.identidad();
+      if (identidad.version < 5) return;
+      const negocio = this.base.procedenciaNegocio(id);
+      if (!negocio) return;
+      const horario = this.db.prepare("SELECT revision FROM disponibilidad_selector WHERE establecimiento_id=?").get(id);
+      return huellaJson({ origen: ORIGEN_DECLARACION, instancia: identidad.instancia, procedencia: negocio.procedencia,
+        horario: horario?.revision ?? null });
+    } catch {
+      return;
+    }
   }
 
   private contexto(id: string, politica: PoliticaPiloto): string | undefined {

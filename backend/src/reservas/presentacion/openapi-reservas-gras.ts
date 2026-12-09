@@ -32,6 +32,34 @@ const PARAM_CURSOR = {
   schema: { type: "string", pattern: "^[A-Za-z0-9_-]{1,512}$" },
 } as const;
 
+const FECHA_CIVIL = { type: "string", pattern: "^\\d{4}-\\d{2}-\\d{2}$", format: "date" } as const;
+
+/** DH-UX02-04: filtros del propietario aplicados antes de paginar. */
+const PARAM_DESDE = {
+  name: "desde",
+  in: "query",
+  required: false,
+  description:
+    "Fecha civil de inicio (America/Lima). Sin `hasta` equivale a 31 fechas civiles. Incluye las reservas cuyo uso intersecta el rango, por lo que una reserva que cruza medianoche figura en ambas fechas.",
+  schema: { ...FECHA_CIVIL, example: "2026-12-10" },
+} as const;
+
+const PARAM_HASTA = {
+  name: "hasta",
+  in: "query",
+  required: false,
+  description: "Fecha civil final inclusiva (America/Lima). Requiere `desde`; el rango admite como máximo 31 fechas civiles.",
+  schema: { ...FECHA_CIVIL, example: "2026-12-10" },
+} as const;
+
+const PARAM_RECURSO = {
+  name: "recursoId",
+  in: "query",
+  required: false,
+  description: "Restringe a las reservas de una cancha del establecimiento; un recurso ajeno produce una página vacía.",
+  schema: ID,
+} as const;
+
 const EJEMPLO_CONFIRMADA = {
   reservaId: "res-ejemplo-01",
   procesoId: "proc-ejemplo-01",
@@ -161,7 +189,16 @@ export const RUTAS_OPENAPI_RESERVAS_GRAS = {
       operationId: "listarReservasGrasEstablecimiento",
       security: [{ sesion: [] }],
       "x-urbanpulse-actor": "propietario",
-      parameters: [{ name: "establecimientoId", in: "path", required: true, schema: ID }, PARAM_LIMITE, PARAM_CURSOR],
+      description:
+        "Orden por inicio de uso y `reservaId`. Los filtros `desde`, `hasta` y `recursoId` (DH-UX02-04) se aplican antes de paginar y el cursor queda ligado al conjunto exacto de filtros: un cursor emitido con otros filtros responde 400.",
+      parameters: [
+        { name: "establecimientoId", in: "path", required: true, schema: ID },
+        PARAM_LIMITE,
+        PARAM_CURSOR,
+        PARAM_DESDE,
+        PARAM_HASTA,
+        PARAM_RECURSO,
+      ],
       responses: {
         "200": {
           description: "Página de reservas del establecimiento con referencia opaca del cliente",

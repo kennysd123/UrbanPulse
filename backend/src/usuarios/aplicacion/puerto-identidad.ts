@@ -2,6 +2,8 @@ export type RolUsuario = "cliente" | "propietario" | "administrador";
 
 export interface PrincipalAutenticado {
   readonly usuarioId: string;
+  /** DH-UX02-05: correo de la cuenta autenticada (presente en el piloto HTTPS). */
+  readonly correo?: string;
   readonly roles: readonly RolUsuario[];
 }
 

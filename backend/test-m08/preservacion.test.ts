@@ -25,6 +25,22 @@ function solicitar(documentar: Documentacion, url: string) {
   return { atendida: documentar(peticion, respuesta), codigo, texto };
 }
 
+/**
+ * UX02 (DH-UX02-05): el único delta aprobado sobre los contratos históricos es `correo` en Principal. Se comprueba
+ * exactamente y se retira para reconstruir el texto histórico, de modo que las huellas previas no cambian.
+ */
+function sinCorreoUx02(texto: string): string {
+  const spec = JSON.parse(texto);
+  const principal = spec.components.schemas.Principal;
+  assert.deepEqual(principal.required, ["usuarioId", "correo", "roles"]);
+  assert.deepEqual(Object.keys(principal.properties), ["usuarioId", "correo", "roles"]);
+  delete principal.properties.correo;
+  principal.required = ["usuarioId", "roles"];
+  const historico = JSON.stringify(spec);
+  assert.equal(JSON.stringify(JSON.parse(texto)).length, texto.length, "serialización compacta reproducible");
+  return historico;
+}
+
 test("R1-18 frontera HTTP: Swagger HTTPS conserva 22/23 y las huellas de la base; demo sin rutas M08", () => {
   const extensiones = [openapiEstablecimientosHttps(), openapiRecursosHttps(),
     openapiDisponibilidadHttps(), openapiAgendaGrasHttps()];
@@ -40,7 +56,7 @@ test("R1-18 frontera HTTP: Swagger HTTPS conserva 22/23 y las huellas de la base
     const total = Object.values(spec.paths).flatMap(p => Object.keys(p as object))
       .filter(clave => metodos.has(clave)).length;
     assert.equal(total, operaciones);
-    assert.equal(createHash("sha256").update(respuesta.texto).digest("hex"), sha);
+    assert.equal(createHash("sha256").update(sinCorreoUx02(respuesta.texto)).digest("hex"), sha);
     assert.match(solicitar(docs, "/docs").texto, /swagger-ui-bundle/);
   }
 
@@ -55,7 +71,7 @@ test("R1-18 frontera HTTP: Swagger HTTPS conserva 22/23 y las huellas de la base
     const rutas = Object.keys(docs.paths);
     assert.equal(Object.values(docs.paths).flatMap(p => Object.keys(p as object)).filter(k => verbos.has(k)).length, total);
     assert.ok(rutas.every(ruta => !/pago|resumen-financiero/i.test(ruta)));
-    assert.equal(createHash("sha256").update(respuesta.texto).digest("hex"), sha);
+    assert.equal(createHash("sha256").update(sinCorreoUx02(respuesta.texto)).digest("hex"), sha);
   }
 
   for (const privado of [false, true]) {

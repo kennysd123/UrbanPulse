@@ -37,10 +37,13 @@ export type Oferta = Readonly<{
   unidades: readonly Id[]; moneda: "PEN"; modalidad: Modo; adelanto: Adelanto | null;
   totalCentimos: Centimos; adelantoCentimos: Centimos | null;
 }>;
+/** DH-UX02-03: atribución interna del impedimento conocido; no forma parte de la vista `condiciones-gras` ni del canon. */
+export type ImpedimentoConocido = "reserva" | "ocupacion" | "retencion";
 export type Condiciones =
   | Readonly<{ cobertura: "Libre"; oferta: Oferta; condicionesVersion: Sha256;
       opcionEfectiva: Opcion | null; requeridoCentimos: Centimos | null }>
-  | Readonly<{ cobertura: "No disponible" | "Por verificar"; recursoId: Id }>;
+  | Readonly<{ cobertura: "No disponible"; recursoId: Id; impedimentos?: readonly ImpedimentoConocido[] }>
+  | Readonly<{ cobertura: "Por verificar"; recursoId: Id }>;
 export type ErrorInicio =
   | "ENTRADA_INVALIDA" | "SESION_REQUERIDA" | "ROL_NO_PERMITIDO" | "NO_ENCONTRADO"
   | "SELECCION_INCOMPATIBLE" | "REVISION_COMERCIAL_DESACTUALIZADA" | "COBERTURA_INSUFICIENTE"
@@ -191,9 +194,22 @@ export class CondicionesGrasCF02 implements FuenteCondicionesCF02 {
     const ocupaciones = this.d.malla.ocupaciones(corte, { establecimientoId, ...periodo, ahoraMs });
     const inventario = this.d.retenciones.leer(corte, { establecimientoId, ...periodo, ahoraMs });
     const confirmadas = this.d.reservasConfirmadas?.leer(corte, { establecimientoId, ...periodo, ahoraMs });
-    const retenido = inventario.retenciones.some(r => retencionActiva(r.venceMs, ahoraMs) && incompatible(r, periodo));
     const reservado = confirmadas?.reservas.some(r => incompatible(r, periodo)) ?? false;
-    if (ocupaciones.impedimento || retenido || reservado) return sin("No disponible", recursoId);
+    // DH-UX02-03 (atribución interna): la retención que originó una Reserva confirmada comparte intervalo y unidades
+    // con ella y no se atribuye como retención aparte. No cambia la cobertura: la Reserva ya impide.
+    const huellaUso = (r: Readonly<{ unidades: readonly Id[]; inicioMs: MsUtc; finMs: MsUtc }>) =>
+      `${r.inicioMs}|${r.finMs}|${[...r.unidades].sort().join(",")}`;
+    const deReservas = new Set((confirmadas?.reservas ?? []).map(huellaUso));
+    const retenido = inventario.retenciones.some(r => retencionActiva(r.venceMs, ahoraMs) && incompatible(r, periodo)
+      && !(reservado && deReservas.has(huellaUso(r))));
+    if (ocupaciones.impedimento || retenido || reservado) {
+      const impedimentos: ImpedimentoConocido[] = [
+        ...(reservado ? ["reserva" as const] : []),
+        ...(ocupaciones.impedimento ? ["ocupacion" as const] : []),
+        ...(retenido ? ["retencion" as const] : []),
+      ];
+      return { ok: true, valor: { cobertura: "No disponible", recursoId, impedimentos } };
+    }
 
     // Cobertura íntegra: OBS01 vigente y todos los productores requeridos con evidencia propia.
     const ambito = this.d.obs01.evaluar(corte, { establecimientoId, desdeMs: inicioMs, hastaMs: finMs, ahoraMs });

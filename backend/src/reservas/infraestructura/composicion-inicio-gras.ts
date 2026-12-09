@@ -20,6 +20,8 @@ import {
   type LecturaMallaCF01,
 } from "../../disponibilidad/aplicacion/condiciones-gras-cf02.js";
 import { crearHttpCondicionesGras } from "../../disponibilidad/presentacion/http-condiciones-gras.js";
+import { ConsultarHorariosTarifasGras } from "../../disponibilidad/aplicacion/consultar-horarios-tarifas-gras.js";
+import { crearHttpHorariosTarifasGras } from "../../disponibilidad/presentacion/http-horarios-tarifas-gras.js";
 import { generarBloques } from "../../disponibilidad/dominio/horarios-https.js";
 import { huellaJson } from "../../disponibilidad/infraestructura/identidad-base-disponibilidad.js";
 import { AutoridadPilotoM04 } from "../../disponibilidad/infraestructura/autoridad-piloto-m04.js";
@@ -412,6 +414,31 @@ export function componerInicioComercialGras(deps: DependenciasComposicionInicioG
       : ["cf01", "m04", "m05", "obs01"],
   });
 
+  // DH-UX02-03: jornada M04 y resolución CF02 por bloque en un único corte de lectura del coordinador.
+  const horariosTarifas = new ConsultarHorariosTarifasGras(coordinador, cf02, {
+    recursoPublico(corte, recursoId) {
+      const recurso = repoM03.recurso(corte, recursoId);
+      if (!recurso || !recurso.activo || recurso.modalidad !== "gras_sintetico") return null;
+      const ficha = repoM02.establecimiento(corte, recurso.establecimientoId);
+      if (!ficha || ficha.categoria !== "cancha" || ficha.estadoPublicacion !== "publicado") return null;
+      return { establecimientoId: recurso.establecimientoId };
+    },
+    jornada(corte, establecimientoId, recursoId, fecha) {
+      const horarios = new RepositorioHorariosM04(resolverDb(corte as unknown as object, false));
+      if (!horarios.procedenciaRecurso(establecimientoId, recursoId)) {
+        return { estadoConfiguracion: "indeterminada", motivo: "procedencia_no_acreditada", bloques: [] };
+      }
+      const jornada = generarBloques(horarios.historia(establecimientoId), fecha, recursoId);
+      if (jornada.estadoConfiguracion === "indeterminada") {
+        return { estadoConfiguracion: "indeterminada", motivo: jornada.motivo ?? "horario_ausente", bloques: [] };
+      }
+      return {
+        estadoConfiguracion: jornada.estadoConfiguracion === "generada" ? "generada" : "cerrada",
+        bloques: jornada.bloques,
+      };
+    },
+  }, reloj);
+
   const lecturaTitularM02: LecturaTitularM02 = {
     titular(corte, establecimientoId) {
       return repoM02.titular(corte as unknown as Parameters<typeof repoM02.titular>[0], establecimientoId);
@@ -602,6 +629,8 @@ export function componerInicioComercialGras(deps: DependenciasComposicionInicioG
     atenderCondicionesGras: crearHttpCondicionesGras(
       new ConsultaPublicaCondicionesGras(cf02, coordinador),
     ),
+    horariosTarifas,
+    atenderHorariosTarifas: crearHttpHorariosTarifasGras(horariosTarifas),
     atenderOperacionGrasB: crearHttpOperacionGrasB(consultasReservas, autenticarSesionCliente),
     atenderOperacionesGras: crearHttpOperacionesGras(operacionesM05, autenticarSesionCliente),
     atenderReservasGras: crearHttpReservasGras(
@@ -676,6 +705,36 @@ export function crearGuardasCompromisosComerciales(db: DatabaseSync) {
         if (ret !== undefined) return true;
       }
       return false;
+    },
+    /**
+     * DH-UX02-02: fin máximo de las Reservas confirmadas o retenciones activas cuyo uso abarca el instante
+     * (inicio < instante < fin); `undefined` si ninguna lo abarca.
+     */
+    abarcaHasta(establecimientoId: string, instanteMs: number, ahoraMs: number): number | undefined {
+      const fines: number[] = [];
+      if (tieneTablasB()) {
+        const fin = db
+          .prepare(
+            `SELECT MAX(ret.fin_uso_ms) AS fin FROM m05_b_reservas_gras rv
+             JOIN m05_a_retenciones_gras ret ON ret.proceso_id = rv.proceso_id AND ret.retencion_id = rv.retencion_id
+             WHERE rv.establecimiento_id = ? AND ret.inicio_uso_ms < ? AND ret.fin_uso_ms > ?`,
+          )
+          .get(establecimientoId, instanteMs, instanteMs)?.fin;
+        if (fin !== null && fin !== undefined) fines.push(Number(fin));
+      }
+      if (tieneTablasA()) {
+        const fin = db
+          .prepare(
+            `SELECT MAX(ret.fin_uso_ms) AS fin FROM m05_a_retenciones_gras ret
+             JOIN m05_a_inicios_gras ini ON ini.proceso_id = ret.proceso_id
+             JOIN m05_a_resultados_inicio r ON r.proceso_id = ret.proceso_id
+             WHERE ini.establecimiento_id = ? AND ret.vence_en_ms > ?
+               AND ret.inicio_uso_ms < ? AND ret.fin_uso_ms > ?`,
+          )
+          .get(establecimientoId, ahoraMs, instanteMs, instanteMs)?.fin;
+        if (fin !== null && fin !== undefined) fines.push(Number(fin));
+      }
+      return fines.length ? Math.max(...fines) : undefined;
     },
   };
 }

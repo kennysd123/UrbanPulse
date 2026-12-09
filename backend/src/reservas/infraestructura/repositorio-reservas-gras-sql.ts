@@ -65,6 +65,14 @@ function pagina(
 ): readonly ReservaPersistida[] {
   const params: Array<string | number> = [valor];
   let condicion = `${campo} = ?`;
+  if (filtro.uso) {
+    condicion += " AND ret.inicio_uso_ms < ? AND ret.fin_uso_ms > ?";
+    params.push(filtro.uso.finMs, filtro.uso.inicioMs);
+  }
+  if (filtro.recursoId !== undefined) {
+    condicion += " AND EXISTS (SELECT 1 FROM m05_a_inicios_gras ini WHERE ini.proceso_id = rv.proceso_id AND ini.recurso_id = ?)";
+    params.push(filtro.recursoId);
+  }
   if (filtro.despuesDe) {
     condicion += " AND (ret.inicio_uso_ms > ? OR (ret.inicio_uso_ms = ? AND rv.reserva_id > ?))";
     params.push(filtro.despuesDe.inicioMs, filtro.despuesDe.inicioMs, filtro.despuesDe.reservaId);

@@ -66,8 +66,10 @@ export function crearOpenApiUsuarios(registroHabilitado: boolean) {
             format: "password", writeOnly: true,
             description: `Entre ${LONGITUD_MINIMA_CONTRASENA} y ${LONGITUD_MAXIMA_CONTRASENA} puntos de código Unicode.` },
         } },
-        Principal: { type: "object", additionalProperties: false, required: ["usuarioId", "roles"], properties: {
+        Principal: { type: "object", additionalProperties: false, required: ["usuarioId", "correo", "roles"], properties: {
           usuarioId: { type: "string", format: "uuid" },
+          correo: { type: "string", maxLength: 254, example: "cliente@example.test",
+            description: "Correo de la cuenta autenticada por la sesión vigente (DH-UX02-05)." },
           roles: { type: "array", uniqueItems: true,
             items: { type: "string", enum: ["cliente", "propietario", "administrador"] } },
         } },
