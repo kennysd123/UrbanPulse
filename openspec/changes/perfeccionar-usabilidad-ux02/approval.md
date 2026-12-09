@@ -62,6 +62,26 @@ Decisiones tomadas durante el Apply, también dentro del mandato y para su revis
 8. **Script DH-UX02-07.** Usa EC P-256 en lugar de RSA (diseño B5 actualizado) y un `openssl.cnf` mínimo propio, porque la instalación local de openssl carece del suyo.
 9. **Unicidad de retención por cliente (M05) en las pruebas.** Las pruebas UX02 usan un cliente distinto para cada retención simultánea. La regla `RETENCION_ACTIVA_EXISTENTE` no se modifica.
 
+## Observaciones de aceptación (`BACKEND-ACCEPTANCE-JOINT-INTEGRATION-01`)
+
+10. **OBS-UX02-BE-01, configuración vigente y programada.** Se amplía de forma aditiva el DTO de `GET configuracion-canchas` con:
+    - `estadoRevision`;
+    - `revisionVigente`;
+    - `canchas[].papelVigente`;
+    - el pendiente `vigencia_programada`.
+
+    Hasta ahora la respuesta solo describía la última revisión, y durante una revisión programada no informaba de la configuración en vigor. La disponibilidad ya se resolvía por bloque con la revisión en vigor; ahora lo acredita una prueba. Se actualizan el spec delta `gestion-operativa-recursos` (requisito y escenario «Revisión programada»), el diseño D3 y OpenAPI.
+11. **OBS-UX02-BE-02, autonomía del titular.**
+    - **Recorrido acreditado:** la prueba `OBS-UX02-BE-02` lleva un establecimiento vacío hasta la disponibilidad comercial (dos retenciones simultáneas), sin acreditaciones nuevas del operador.
+    - **Única dependencia del operador:** la OBS01 del establecimiento, emitida al equiparlo y con inclusión de recursos nuevos (decisión 3). Sin esa inclusión, cada cancha nueva invalida OBS01 y la consulta degrada a `por_verificar`, sin falsificar nada.
+    - **Lanzador:** `scripts/demo-ux02.ps1` aplica la decisión 3 por defecto en la demo UX02. `demo-pagos.ps1` conserva su comportamiento histórico.
+    - **Reglas vigentes documentadas para la interfaz:** CF01 no admite compromisos sobre canchas inactivas (`modalidad_incompatible`), y un cambio de horario invalida la declaración.
+12. **OBS-UX02-BE-03, recuento.** La línea base `1864/0/4` del commit `6981153` cuenta las pruebas **aprobadas**: la base tiene 1868 pruebas, de las cuales 4 se omiten. La diferencia de 4 corresponde a la diferencia entre totales y aprobadas, no a subpruebas ni a descubrimiento de archivos. No se modificó ninguna prueba histórica por este motivo.
+13. **DH-UX02-07, instalación autorizada.**
+    - **Autorización:** el responsable la confirmó de forma interactiva, el 2026-12-09, para la huella SHA-256 `56:29:24:02:A0:86:C7:E7:5E:12:3B:1B:B3:25:53:37:83:9B:67:07:60:74:84:3E:3E:EC:6C:A6:80:06:3E:FF`.
+    - **Ejecución:** `-Instalar` solo actuó sobre `Cert:\CurrentUser\Root` (de 53 a 54 certificados; LocalMachine sin cambios, 50).
+    - **Sonda de arranque:** la demo usa Node con el ancla exacta, porque Schannel exige revocación. No se relaja ninguna verificación TLS.
+
 ## Historial
 
 - **2026-12-09 (America/Lima), Propose.** Claude preparó la propuesta DH-UX02-01 a 07 con el diagnóstico reproducido. No hubo Apply.
@@ -70,3 +90,9 @@ Decisiones tomadas durante el Apply, también dentro del mandato y para su revis
   - **Bloques implementados:** B1–B4 en el backend, el script de B5 y `.gitattributes`. No hay migración: SQLite v8 basta.
   - **Coordinación con el frontend:** contratos entregados en `_runtime/UX02/FRONTEND-COHESIVE-BLOCKS-01.md` (sección 9), conservando el original.
   - **Límites respetados:** no hay instalación de certificados, push, merge, Sync ni Archive.
+- **2026-12-09 (America/Lima), aceptación técnica del backend.**
+  - **Mandato:** `BACKEND-ACCEPTANCE-JOINT-INTEGRATION-01` aceptó el HEAD `e196eb3`.
+  - **Observaciones:** OBS-UX02-BE-01 a 03 resueltas (decisiones 10 a 12).
+  - **CA UX02:** generada e instalada con confirmación interactiva (decisión 13).
+  - **Integración:** worktree `Sprint03-UX02-Integration` preparado en `integration/sprint03-ux02` sobre la base, sin merge.
+  - **Abiertos:** RF13, PC-05, ADR-012, M08 2.21/2.26, DH-UX02-06 y B6.

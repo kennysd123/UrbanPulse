@@ -98,9 +98,17 @@ Por cada cancha SHALL informar:
 - el nombre, la actividad y el tipo (`independiente`, `divisible` o `division`), con su principal o sus divisiones;
 - el origen de la configuración comercial: heredada, específica o ausente;
 - si es publicable;
-- los pendientes, entre: asignación espacial, horario, política comercial, activación, declaración del propietario y validación técnica del entorno.
+- los pendientes, entre: asignación espacial, horario, política comercial, activación, declaración del propietario, validación técnica del entorno y vigencia programada;
+- su papel en la revisión en vigor, que es nulo si la cancha solo figura en una revisión programada.
 
 Del establecimiento SHALL informar el estado del horario, la política comercial, la declaración del propietario y la validación técnica OBS01, distinguidos entre sí.
+
+El sistema SHALL distinguir de forma explícita la configuración en vigor de la programada, sin que el cliente compare instantes. SHALL informar:
+
+- el estado (`vigente` o `programada`) de la última revisión registrada y su fecha de entrada en vigor;
+- la revisión en vigor en el instante de la consulta.
+
+La disponibilidad actual SHALL resolverse con la revisión en vigor en cada bloque y SHALL NOT anticipar una revisión programada. Fuente: OBS-UX02-BE-01.
 
 La consulta SHALL NOT exponer datos de clientes ni afirmar disponibilidad.
 
@@ -108,6 +116,15 @@ La consulta SHALL NOT exponer datos de clientes ni afirmar disponibilidad.
 
 - **WHEN** una cancha nueva está asignada pero el establecimiento carece de política comercial
 - **THEN** la cancha figura inactiva y no publicable, con el pendiente `politica_comercial`, y el siguiente paso orienta a registrar la política.
+
+#### Scenario: Revisión programada
+
+- **WHEN** el titular añade una cancha con una vigencia desplazada tras un compromiso que abarca el instante actual
+- **THEN**:
+  - la consulta informa `estadoRevision: "programada"`, la fecha de entrada en vigor y la revisión en vigor;
+  - la cancha nueva figura con papel en vigor nulo, el pendiente `vigencia_programada` y no publicable;
+  - sus bloques anteriores a la entrada en vigor no figuran libres;
+  - al llegar la fecha, la revisión pasa a `vigente`.
 
 #### Scenario: Acceso ajeno
 

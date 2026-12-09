@@ -75,6 +75,15 @@ La operación se ejecuta en un único `BEGIN IMMEDIATE`, la frontera `escribir` 
 
 `GET configuracion-canchas` deriva el papel de cada recurso de la **última revisión registrada**, ya sea la vigente o una programada con `desde` futuro. Así, una configuración recién aplicada cuyo `desde` se desplazó tras un compromiso (D2, paso 6) se muestra de inmediato. `vigenteDesde` informa del instante de efecto. La cobertura de la declaración se evalúa sobre esa misma revisión.
 
+**Vigente y programada (OBS-UX02-BE-01).** La respuesta distingue de forma explícita:
+
+- `estadoRevision`: `vigente` o `programada` (`null` sin revisiones). Indica el estado de la revisión administrada, que es la última.
+- `revisionVigente`: `{ revisionEspacial, vigenteDesde }` de la revisión en vigor en `consultadaEn` (`null` si no hay ninguna).
+- `canchas[].papelVigente`: el papel en la revisión en vigor (`null` si la cancha solo figura en una revisión programada).
+- El pendiente `vigencia_programada`, junto con `publicable: false`, en esas canchas.
+
+La disponibilidad (CF02, `horarios-tarifas` y retenciones) se resuelve bloque a bloque con la revisión en vigor en el inicio del bloque y nunca anticipa una revisión programada. `siguientePaso` solo refleja las acciones pendientes del titular.
+
 El papel de cada recurso es:
 
 - `divisible`: su conjunto de unidades contiene estrictamente el de otro recurso;
@@ -150,6 +159,8 @@ Todas las rutas privadas usan la cookie de sesión M01. Las mutaciones exigen `O
   "consultadaEn": "2026-12-09T20:00:00.000Z",
   "revisionEspacial": 2,
   "vigenteDesde": "2026-12-09T15:00:00",
+  "estadoRevision": "vigente",
+  "revisionVigente": { "revisionEspacial": 2, "vigenteDesde": "2026-12-09T15:00:00" },
   "horario": "registrado",
   "politicaComercial": "registrada",
   "validacionTecnica": "vigente",
@@ -191,7 +202,8 @@ Todas las rutas privadas usan la cookie de sesión M01. Las mutaciones exigen `O
 Valores admitidos:
 
 - `declaracion.estado`: `vigente`, `ausente`, `vencida`, `revocada`, `invalidada` o `requiere_revision`. Con `ausente`, el objeto se reduce a `{ "estado": "ausente" }`.
-- `pendientes`: `asignacion_espacial`, `horario`, `politica_comercial`, `activacion`, `declaracion_propietario` y `validacion_tecnica`.
+- `pendientes`: `asignacion_espacial`, `horario`, `politica_comercial`, `activacion`, `declaracion_propietario`, `validacion_tecnica` y `vigencia_programada`.
+- `papelVigente`: `independiente`, `divisible`, `division` o `null`. Cada cancha lo incluye en el DTO, aunque el ejemplo lo omita.
 - `validacionTecnica` (OBS01): `vigente` o `pendiente`.
 
 ### `POST /api/v1/propietario/establecimientos/{id}/configuracion-canchas` → 201 (200 en una repetición equivalente)
@@ -342,16 +354,24 @@ Se verificó que la v8 basta y que no hace falta migración:
 
 ## B5 · DH-UX02-07: CA local de desarrollo
 
-El script `scripts/certificados-desarrollo.ps1` ofrece las acciones `-Generar`, `-Renovar`, `-Huella` y `-Eliminar`:
+El script `scripts/certificados-desarrollo.ps1` ofrece las acciones `-Generar`, `-Renovar`, `-Verificar`, `-Instalar`, `-Desinstalar` y `-Eliminar`:
 
 - **Ubicación:** genera la CA y la hoja fuera del repositorio, por defecto en `D:/UrbanPulse-Worktrees/_runtime/UX02/tls-desarrollo`. Rechaza una ruta dentro del repositorio o una carpeta del laboratorio de Mercado Pago.
 - **CA:** EC P-256, `basicConstraints critical, CA:TRUE, pathlen:0`, `keyUsage critical, keyCertSign, cRLSign`, vigencia de 90 días como máximo y CN «UrbanPulse UX02 CA local de desarrollo».
 - **Hoja:** EC P-256, `CA:FALSE`, SAN `DNS:localhost, IP:127.0.0.1`, EKU `serverAuth`, `keyUsage digitalSignature, keyEncipherment` y vigencia de 30 días como máximo. Se comprueba con `openssl verify -purpose sslserver`.
 - **Configuración:** usa un `openssl.cnf` mínimo propio durante la ejecución y restaura `OPENSSL_CONF`. No modifica el archivo del sistema.
-- **Huella:** imprime la huella SHA-256, el sujeto y el vencimiento de la CA y de la hoja.
-- **Instalación:** no ejecuta `Import-Certificate` ni modifica ningún almacén de Windows. Imprime el comando de instalación en `Cert:\CurrentUser\Root`, que requiere una autorización humana específica, y el de su retirada.
-- **Integración con la demo:** `demo-pagos.ps1` acepta `-CertificadoHoja`, `-ClaveHoja` y `-CaDesarrollo`. La CA es el ancla de confianza de curl y del proxy Vite (`URBANPULSE_API_TLS_CA`). También acepta `-PuertoApi`, `-PuertoWeb` y `-Runtime` para separar entornos, e `-IncluirNuevosRecursos` para la decisión explícita del operador en el manifiesto OBS01 de la demo. Sin parámetros, el comportamiento histórico no cambia.
+- **Verificación (`-Verificar`):** muestra, para la CA y la hoja, el sujeto, el emisor, el algoritmo, la firma, la vigencia, Basic Constraints, Key Usage, EKU, SAN y la huella SHA-256. Muestra además la cadena (`verify -purpose sslserver`), la ACL de las claves y el estado en `Cert:\CurrentUser\Root`.
+- **Claves privadas:** sin herencia de ACL y con control total solo para el SID del usuario actual (`icacls /inheritance:r`).
+- **Instalación (`-Instalar -HuellaSha256 <h>`):** solo tras la confirmación expresa del responsable para esa huella. Exige que coincida la huella SHA-256 del DER y que el sujeto y el emisor sean los de la CA UX02. Actúa únicamente sobre `Cert:\CurrentUser\Root`, nunca sobre LocalMachine, y Windows pide además su propia confirmación interactiva.
+- **Retirada (`-Desinstalar -HuellaSha256 <h>`):** retira exclusivamente el certificado cuya huella SHA-256 coincide. `-Eliminar` se niega a borrar los archivos mientras la CA siga instalada.
+- **Integración con la demo:** `demo-pagos.ps1` acepta `-CertificadoHoja`, `-ClaveHoja` y `-CaDesarrollo`. La CA es el ancla de confianza de la sonda de arranque y del proxy Vite (`URBANPULSE_API_TLS_CA`). La sonda usa Node con el ancla exacta: verifica la cadena, el nombre y la vigencia. `curl.exe` (Schannel) exige además la revocación, imposible con una CA local sin CRL, y no se usa `--ssl-no-revoke`. También acepta `-PuertoApi`, `-PuertoWeb` y `-Runtime` para separar entornos, e `-IncluirNuevosRecursos` para la decisión explícita del operador en el manifiesto OBS01 de la demo. Sin parámetros, el comportamiento histórico no cambia.
 - **Independencia:** no reutiliza la CA del laboratorio Mercado Pago.
+- **Lanzador UX02:** `scripts/demo-ux02.ps1` compone `demo-pagos.ps1` con:
+  - puertos 5543/5288 por defecto y rechazo de 5443/5188 (joint-r2);
+  - base y registros en `_runtime/UX02/demo-<worktree>`, fuera del repositorio;
+  - la CA de `_runtime/UX02/tls-desarrollo`;
+  - Node 24.22.3 si está disponible;
+  - `-IncluirNuevosRecursos`: decisión 3 de `approval.md`, para que el titular cree canchas sin una reacreditación manual del operador (OBS-UX02-BE-02).
 
 ## Reproducibilidad de `test-m05b`
 

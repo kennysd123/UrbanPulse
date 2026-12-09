@@ -73,6 +73,15 @@ Las tareas se marcan solo con evidencia. La sección «Evidencia» al final resu
 - [x] 6.5 [C] Commit local cohesivo del backend tras Verify, inventario y revisión de secretos, con staging explícito. Commits: `a2c122a` (`.gitattributes`), `1132645` (backend B1–B4), `87259ef` (scripts B5) y el de este expediente. Sin push.
 - [ ] 6.6 [C+A] Composición y pruebas E2E conjuntas en `integration/sprint03-ux02`, cuando ambos candidatos estén disponibles.
 
+## 6b. Aceptación técnica del backend (`BACKEND-ACCEPTANCE-JOINT-INTEGRATION-01`)
+
+- [x] 6b.1 [C] OBS-UX02-BE-01: `estadoRevision`, `revisionVigente`, `papelVigente` y `vigencia_programada`; prueba de que la disponibilidad no anticipa la revisión programada.
+- [x] 6b.2 [C] OBS-UX02-BE-02: recorrido autónomo del titular (`canchas-ux02.test.ts`) y lanzador `scripts/demo-ux02.ps1`.
+- [x] 6b.3 [C] OBS-UX02-BE-03: recuento conciliado (1864 aprobadas de 1868 en la base).
+- [x] 6b.4 [C] CA UX02: generada, verificada (algoritmo, vigencia, restricciones, usos, SAN, EKU y cadena), con ACL restrictiva y huella mostrada. Instalada con confirmación interactiva en `CurrentUser\Root`, con retirada por huella. Verificados la cadena Windows, el frontend, el backend, Swagger y Chrome headless, sin errores de certificado.
+- [x] 6b.5 [C] Contratos autocontenidos para Antigravity en `_runtime/UX02/contratos/`: Markdown, extracto OpenAPI y OpenAPI completo.
+- [x] 6b.6 [C] Worktree `Sprint03-UX02-Integration` (`integration/sprint03-ux02`) en la base `6981153`, sin merge, con el plan de integración y Verify conjunto preparado.
+
 ## 7. Fuera de alcance y abierto
 
 - [ ] 7.1 Perfil editable (DH-UX02-06): diferido.
