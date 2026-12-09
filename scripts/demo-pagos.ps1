@@ -1,16 +1,32 @@
 [CmdletBinding()]
-param([switch]$Detener)
+param(
+    [switch]$Detener,
+    # UX02: puertos y carpeta de ejecución independientes de la demo joint-r2 (valores por defecto sin cambios).
+    [ValidateRange(1024, 65535)][int]$PuertoApi = 5443,
+    [ValidateRange(1024, 65535)][int]$PuertoWeb = 5188,
+    [string]$Runtime,
+    # DH-UX02-07: certificado hoja emitido por la CA local de desarrollo (scripts/certificados-desarrollo.ps1).
+    [string]$CertificadoHoja,
+    [string]$ClaveHoja,
+    [string]$CaDesarrollo,
+    # OBS01 de la demostración con inclusión explícita de recursos nuevos (decisión del operador).
+    [switch]$IncluirNuevosRecursos
+)
 $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $false
 $raiz = Split-Path -Parent $PSScriptRoot
-$runtime = Join-Path $raiz '.ai-context/pagos-demostracion'
+$runtime = if ($Runtime) { $Runtime } else { Join-Path $raiz '.ai-context/pagos-demostracion' }
 $backend = Join-Path $raiz 'backend'
 $frontend = Join-Path $raiz 'frontend'
 $node = (Get-Command node.exe -ErrorAction Stop).Source
-$cert = Join-Path $runtime 'localhost.cert.pem'
-$clave = Join-Path $runtime 'localhost.key.pem'
-$puertoApi = 5443
-$puertoWeb = 5188
+$usarHoja = [bool]$CertificadoHoja
+if ($usarHoja -and (!$ClaveHoja -or !$CaDesarrollo)) { throw 'CertificadoHoja exige ClaveHoja y CaDesarrollo.' }
+$cert = if ($usarHoja) { $CertificadoHoja } else { Join-Path $runtime 'localhost.cert.pem' }
+$clave = if ($usarHoja) { $ClaveHoja } else { Join-Path $runtime 'localhost.key.pem' }
+# Ancla de confianza para curl y el proxy de Vite: la CA local o, sin ella, el propio certificado autofirmado.
+$ancla = if ($usarHoja) { $CaDesarrollo } else { $cert }
+$puertoApi = $PuertoApi
+$puertoWeb = $PuertoWeb
 $api = "https://127.0.0.1:$puertoApi"
 $web = "https://127.0.0.1:${puertoWeb}"
 New-Item -Path $runtime -ItemType Directory -Force | Out-Null
@@ -28,13 +44,17 @@ function EjecutarNode {
 function EsperarServidor($url, $procesos) {
     for ($i = 0; $i -lt 80; $i++) {
         if (@($procesos | Where-Object HasExited).Count) { throw "Un servidor se detuvo. Consulta los logs en $runtime." }
-        & curl.exe --silent --output NUL --fail --max-time 1 --cacert $cert $url
+        & curl.exe --silent --output NUL --fail --max-time 1 --cacert $ancla $url
         if ($LASTEXITCODE -eq 0) { return }
         Start-Sleep -Milliseconds 250
     }
     throw "El servidor no respondio en $url. Consulta los logs en $runtime."
 }
-if (!(Test-Path -LiteralPath $cert) -or !(Test-Path -LiteralPath $clave)) {
+if ($usarHoja) {
+    foreach ($archivo in @($cert, $clave, $ancla)) {
+        if (!(Test-Path -LiteralPath $archivo)) { throw "No existe $archivo. Genera la hoja con scripts/certificados-desarrollo.ps1." }
+    }
+} elseif (!(Test-Path -LiteralPath $cert) -or !(Test-Path -LiteralPath $clave)) {
     $configTls = Join-Path $runtime 'openssl.cnf'
     @(
         '[req]'
@@ -56,7 +76,7 @@ $variables = @{
     URBANPULSE_USUARIOS_TLS_CERT = $cert
     URBANPULSE_WEB_TLS_CLAVE = $clave
     URBANPULSE_WEB_TLS_CERT = $cert
-    URBANPULSE_API_TLS_CA = $cert
+    URBANPULSE_API_TLS_CA = $ancla
     URBANPULSE_PROPIETARIO_PERFIL = 'https'
     URBANPULSE_API_HTTPS_TARGET = $api
     VITE_URBANPULSE_M08_PAYMENTS_ENABLED = 'true'
@@ -69,7 +89,9 @@ try {
         [Environment]::SetEnvironmentVariable($nombre, $variables[$nombre], 'Process')
     }
     EjecutarNode (Join-Path $backend 'node_modules/typescript/bin/tsc') -p (Join-Path $backend 'tsconfig.json') --outDir (Join-Path $backend 'dist/pagos-demostracion')
-    EjecutarNode (Join-Path $backend 'scripts/sembrar-pagos-demostracion.mjs')
+    $argumentosSembrado = @((Join-Path $backend 'scripts/sembrar-pagos-demostracion.mjs'))
+    if ($IncluirNuevosRecursos) { $argumentosSembrado += '--incluir-nuevos-recursos' }
+    EjecutarNode @argumentosSembrado
 
     $procesos += Start-Process -FilePath $node -ArgumentList '"dist/pagos-demostracion/src/app-usuarios.js"' -WorkingDirectory $backend -PassThru -WindowStyle Hidden -RedirectStandardOutput (Join-Path $runtime 'api.log') -RedirectStandardError (Join-Path $runtime 'api.err.log')
     EsperarServidor "$api/openapi.json" $procesos

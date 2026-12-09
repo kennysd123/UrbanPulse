@@ -10,6 +10,8 @@ import { huellaJson } from "../dist/pagos-demostracion/src/disponibilidad/infrae
 import { revisionTitularDe } from "../dist/pagos-demostracion/src/establecimientos/infraestructura/repositorio-politica-comercial-gras-sql.js";
 
 const ruta = process.env.URBANPULSE_USUARIOS_SQLITE;
+// UX02: decisión explícita del operador de la demostración (manifiesto OBS01). Por defecto se conserva `false`.
+const incluirNuevosRecursos = process.argv.includes("--incluir-nuevos-recursos");
 const db = abrirBaseHttps(ruta, MIGRACIONES_HTTPS_V8);
 try {
   const { instancia, entorno } = db.prepare("SELECT instancia, entorno FROM disponibilidad_instancia WHERE unica=1").get();
@@ -66,7 +68,7 @@ try {
   }
   writeFileSync(ruta + ".operadores-m04.json", JSON.stringify(politica), { mode: 0o600 });
   const id = autoridad.emitir(principal, {
-    instancia, entorno: politica.entorno, establecimientoId: estId, incluirNuevosRecursos: false,
+    instancia, entorno: politica.entorno, establecimientoId: estId, incluirNuevosRecursos,
     venceEn: ahoraMs + 7 * 86_400_000, alcanceTemporal: "todo-el-ambito-afectado",
     alcanceEspacial: "todas-las-unidades", aislamiento: "archivo-sqlite-local",
     evidenciaImportaciones: "sin-importaciones", inventarioFuentes: "CF01, M04, M05, M08",
