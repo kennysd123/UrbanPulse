@@ -41,10 +41,14 @@ function EjecutarNode {
     & $node @args
     if ($LASTEXITCODE -ne 0) { throw "Node termino con salida $LASTEXITCODE." }
 }
+$sondaTls = "const [u,a]=process.argv.slice(1);require('https').get(u,{ca:require('fs').readFileSync(a),timeout:1000}," +
+    "r=>{r.resume();process.exit(r.statusCode<400?0:1)}).on('timeout',function(){this.destroy()}).on('error',()=>process.exit(1))"
 function EsperarServidor($url, $procesos) {
     for ($i = 0; $i -lt 80; $i++) {
         if (@($procesos | Where-Object HasExited).Count) { throw "Un servidor se detuvo. Consulta los logs en $runtime." }
-        & curl.exe --silent --output NUL --fail --max-time 1 --cacert $ancla $url
+        # Sonda con Node y el ancla exacta (cadena, nombre y vigencia verificados). curl.exe (Schannel) exige además
+        # comprobar la revocación, imposible con una CA local sin CRL, y no se relaja ninguna verificación TLS.
+        & $node -e $sondaTls $url $ancla
         if ($LASTEXITCODE -eq 0) { return }
         Start-Sleep -Milliseconds 250
     }
