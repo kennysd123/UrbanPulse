@@ -115,13 +115,17 @@ export function describeCf01Error(error: unknown): {
     }
     if (error.status === 409) {
       const map: Record<string, string> = {
-        revision_desactualizada: "La revisión cambió en el servidor antes de guardar. Vuelve a leer el estado actual antes de emitir una nueva solicitud.",
-        vigencia_invalida: "La fecha y hora de vigencia debe ser prospectiva (posterior al instante actual) y válida en America/Lima.",
-        compromisos_no_acreditados: "No es posible aplicar esta configuración: existen compromisos previos sin cobertura acreditada o falta acreditación operativa del operador.",
-        ocupacion_incompatible: "El periodo o recurso entra en conflicto con una ocupación o restricción existente.",
-        clave_idempotencia_reutilizada: "La clave de idempotencia ya fue utilizada con un payload distinto. Genera una nueva operación tras revisar el estado actual.",
-        establecimiento_retirado: "El establecimiento fue retirado y no admite nuevas mutaciones.",
-        modalidad_incompatible: "Esta operación solo aplica a establecimientos de cancha de gras compatibles con CF01.",
+        revision_desactualizada: "La información cambió antes de guardar. Recarga el estado actual e inténtalo de nuevo.",
+        vigencia_invalida: "La fecha y hora de entrada en vigor deben ser posteriores al momento actual.",
+        compromisos_no_acreditados: "No es posible aplicar esta configuración sin cobertura acreditada: registra o renueva tu declaración de compromisos externos antes de guardar.",
+        ocupacion_incompatible: "El periodo o cancha entra en conflicto con una ocupación o reserva existente.",
+        clave_idempotencia_reutilizada: "Esta solicitud ya fue procesada con datos distintos. Recarga la página antes de intentar nuevamente.",
+        establecimiento_retirado: "El establecimiento fue retirado y no admite nuevos cambios.",
+        modalidad_incompatible: "La cancha debe estar activa y ser de gras compatible con esta operación.",
+        nombre_duplicado: "Ya existe una cancha con ese nombre en este establecimiento.",
+        division_invalida: "No es posible deshacer o reorganizar una división existente; solo puedes dividir una cancha independiente en dos partes.",
+        declaracion_incompleta: "La declaración de compromisos externos requiere al menos un compromiso vigente en la ventana indicada.",
+        declaracion_inactiva: "La declaración seleccionada ya no está vigente o fue revocada.",
       };
       return {
         status: 409,
@@ -142,16 +146,16 @@ export function describeCf01Error(error: unknown): {
       return {
         status: error.status,
         code,
-        message: "Los datos enviados no cumplen el contrato CF01 (formato, tamaño UTF-8 o campos requeridos).",
+        message: "Revisa que todos los campos obligatorios tengan un formato válido.",
       };
     }
-    return { status: error.status, code, message: `Error HTTP ${error.status} al comunicarse con el backend.` };
+    return { status: error.status, code, message: `No se pudo completar la operación (código ${error.status}).` };
   }
   if (error instanceof Error && error.name === "AbortError") {
     return { uncertain: false, message: "Consulta cancelada por cambio de contexto." };
   }
   return {
     uncertain: true,
-    message: "Tiempo de espera agotado o fallo de red. El resultado es incierto; puedes reintentar la misma operación con su Idempotency-Key.",
+    message: "No sabemos si se completó por tiempo de espera o fallo de conexión. Puedes reintentar de forma segura: no se duplicará.",
   };
 }

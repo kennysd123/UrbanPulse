@@ -23,6 +23,8 @@ import {
   CatalogPage,
   HomePage,
   M02Icon,
+  OwnerEstablishmentProvider,
+  OwnerEstablishmentSelector,
   OwnerHttpsDetailPage,
   OwnerHttpsFormPage,
   OwnerHttpsListPage,
@@ -167,8 +169,20 @@ export function App() {
                 navigate(ownerReservasGrasEntryRoute);
               }}
             >
-              Reservas de gras
+              Reservas
             </a>
+            {appProfile === "https" && isM08PaymentsFeatureEnabled() && (
+              <a
+                href="/cuenta/pagos"
+                className="m02-btn m02-btn-secondary"
+                onClick={(e) => {
+                  e.preventDefault();
+                  navigate("/cuenta/pagos");
+                }}
+              >
+                Cobros electrónicos
+              </a>
+            )}
           </>
         )}
         {roles.includes("administrador") && (
@@ -308,8 +322,8 @@ export function App() {
         ? [
             {
               id: "owner-spatial",
-              label: "Configuración espacial",
-              mobileLabel: "Espacio",
+              label: "Configuración de canchas",
+              mobileLabel: "Canchas",
               href: activeEstId ? ownerSpatialHttpsRoute(segment(activeEstId)) : spatialEntryHttpsRoute,
               active: isSpatialRoute,
               icon: <M02Icon kind="places" size={18} />,
@@ -324,7 +338,7 @@ export function App() {
             },
             {
               id: "owner-reservas",
-              label: "Reservas de gras",
+              label: "Reservas",
               mobileLabel: "Reservas",
               href: activeEstId ? ownerReservasGrasRoute(segment(activeEstId)) : ownerReservasGrasEntryRoute,
               active: isOwnerReservasRoute,
@@ -468,11 +482,14 @@ export function App() {
     }
 
     return (
-      <PortalShellLayout roleBadge="Propietario" breadcrumb={breadcrumb} navItems={ownerNav} onNavigate={navigate}>
-        <ChunkErrorBoundary resetKey={url}>
-          {ownerPage}
-        </ChunkErrorBoundary>
-      </PortalShellLayout>
+      <OwnerEstablishmentProvider urlEstId={activeEstId ? segment(activeEstId) : null}>
+        <PortalShellLayout roleBadge="Propietario" breadcrumb={breadcrumb} navItems={ownerNav} onNavigate={navigate}>
+          <OwnerEstablishmentSelector currentPath={path} onNavigate={navigate} />
+          <ChunkErrorBoundary resetKey={url}>
+            {ownerPage}
+          </ChunkErrorBoundary>
+        </PortalShellLayout>
+      </OwnerEstablishmentProvider>
     );
   }
 

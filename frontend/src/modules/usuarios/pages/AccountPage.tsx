@@ -12,6 +12,26 @@ const roleLabels: Record<UserRole, string> = {
   administrador: "Administrador",
 };
 
+function accountInitials(principal: { correo?: string; roles: UserRole[] }): string {
+  const email = principal.correo?.trim();
+  if (email) {
+    const local = email.split("@")[0] ?? "";
+    const parts = local.split(/[._-]+/).filter(Boolean);
+    if (parts.length >= 2) {
+      return `${parts[0][0]}${parts[1][0]}`.toUpperCase();
+    }
+    if (local.length >= 2) {
+      return local.slice(0, 2).toUpperCase();
+    }
+    if (local.length === 1) {
+      return local.toUpperCase();
+    }
+  }
+  if (principal.roles.includes("propietario")) return "PR";
+  if (principal.roles.includes("cliente")) return "CL";
+  return "UP";
+}
+
 export function AccountPage({
   onNavigate,
   renderRoleActions,
@@ -61,7 +81,7 @@ export function AccountPage({
       <AuthLayout title="Mi cuenta" variant="account">
         <SessionStatusBanner />
         <p className="auth-subtitle" style={{ textAlign: "center", marginInline: "auto" }}>
-          Inicia sesión para consultar tu identificador y roles acreditados en UrbanPulse.
+          Inicia sesión para gestionar tus reservas, establecimientos y accesos en UrbanPulse.
         </p>
         <div className="auth-form" style={{ marginTop: 18 }}>
           <a
@@ -95,25 +115,33 @@ export function AccountPage({
   }
 
   return (
-    <AuthLayout title="Mi cuenta" subtitle="Principal verificado en la sesión actual." variant="account">
-      <dl className="auth-account-details">
-        <div>
-          <dt>Identificador de usuario</dt>
-          <dd><code>{principal.usuarioId}</code></dd>
+    <AuthLayout title="Mi cuenta" subtitle="Gestiona tu acceso y accesos directos en UrbanPulse." variant="account">
+      <div className="auth-account-profile" data-testid="account-profile-card">
+        <div className="auth-avatar" aria-hidden="true">
+          {accountInitials(principal)}
         </div>
-        <div>
-          <dt>Roles acreditados</dt>
-          <dd>
-            <ul className="auth-role-list">
-              {principal.roles.map((role) => (
-                <li key={role} className="auth-role-pill">
-                  {roleLabels[role] ?? role}
-                </li>
-              ))}
-            </ul>
-          </dd>
+        <div className="auth-account-meta">
+          <p className="auth-account-title">
+            {principal.correo ? principal.correo : "Cuenta activa en UrbanPulse"}
+          </p>
+          <ul className="auth-role-list" aria-label="Perfiles disponibles">
+            {principal.roles.map((role) => (
+              <li key={role} className="auth-role-pill">
+                {roleLabels[role] ?? role}
+              </li>
+            ))}
+          </ul>
         </div>
-      </dl>
+      </div>
+
+      {principal.correo && (
+        <dl className="auth-account-details">
+          <div>
+            <dt>Correo electrónico</dt>
+            <dd>{principal.correo}</dd>
+          </div>
+        </dl>
+      )}
 
       {renderRoleActions && (
         <div className="auth-role-actions" style={{ display: "grid", gap: 10, marginBottom: 16 }}>

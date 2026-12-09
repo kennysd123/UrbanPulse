@@ -5,6 +5,13 @@ declare const __URBANPULSE_PROFILE__: "https" | "demo";
 export { catalogPath, ownerPath, ownerRoute } from "./api/establecimientos.api";
 export type { DraftList, PlaceDetail, PlaceResource, PlaceResponse } from "./types/establecimiento";
 export { EstablishmentSelector } from "./components/EstablishmentSelector";
+export { OwnerEstablishmentSelector } from "./components/OwnerEstablishmentSelector";
+export {
+  OwnerEstablishmentProvider,
+  useOptionalOwnerEstablishmentContext,
+  useOwnerEstablishmentContext,
+  type OwnerEstablishmentContextValue,
+} from "./context/OwnerEstablishmentContext";
 export {
   ConfirmModal,
   M02Icon,

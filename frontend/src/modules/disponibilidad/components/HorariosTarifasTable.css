@@ -1,0 +1,129 @@
+.ht-layout {
+  display: grid;
+  gap: 18px;
+  grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr);
+  align-items: start;
+}
+
+.ht-table-wrap {
+  width: 100%;
+  overflow-x: auto;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--surface);
+}
+
+.ht-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.93rem;
+}
+
+.ht-table th,
+.ht-table td {
+  padding: 11px 14px;
+  text-align: left;
+  border-bottom: 1px solid var(--line);
+  vertical-align: middle;
+}
+
+.ht-table th {
+  font-size: 0.8rem;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+  background: #faf8ff;
+}
+
+.ht-table tr:last-child td {
+  border-bottom: 0;
+}
+
+.ht-row-selected {
+  background: #f5f0ff;
+}
+
+.ht-row-disabled {
+  background: #f8fafc;
+  color: #64748b;
+}
+
+.ht-cards {
+  display: none;
+  gap: 10px;
+}
+
+.ht-card {
+  display: grid;
+  gap: 8px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+}
+
+.ht-card.is-selected {
+  border-color: var(--brand);
+  background: #f5f0ff;
+}
+
+.ht-card.is-disabled {
+  background: #f8fafc;
+  color: #64748b;
+}
+
+.ht-card-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.ht-card-bottom {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.ht-select-btn {
+  min-height: 38px;
+  padding: 6px 14px;
+  border-radius: 999px;
+  border: 1.5px solid var(--brand);
+  background: var(--surface);
+  color: var(--brand-dark);
+  font-weight: 700;
+  font-size: 0.86rem;
+  cursor: pointer;
+}
+
+.ht-select-btn.is-selected {
+  background: var(--brand);
+  color: #ffffff;
+}
+
+.ht-select-btn:disabled {
+  border-color: #cbd5e1;
+  background: #f1f5f9;
+  color: #94a3b8;
+  cursor: not-allowed;
+}
+
+@media (max-width: 960px) {
+  .ht-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 639px) {
+  .ht-table-wrap {
+    display: none;
+  }
+
+  .ht-cards {
+    display: grid;
+  }
+}

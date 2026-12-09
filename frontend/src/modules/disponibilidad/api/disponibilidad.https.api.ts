@@ -102,15 +102,15 @@ export function describeM04ApiError(err: unknown): string {
       return "Ya existe una programación registrada para este establecimiento. Recarga el horario para obtener la revisión actual.";
     }
     if (err.code === "vigencia_invalida") {
-      return "La fecha de vigencia indicada no es válida según las reglas temporales de America/Lima.";
+      return "La fecha y hora de inicio de vigencia deben ser posteriores al momento actual.";
     }
     if (err.code === "solapamiento_entre_vigencias") {
       return "La fecha de vigencia entra en conflicto con otra programación registrada.";
     }
     if (err.code === "compromisos_no_acreditados") {
-      return "La operación no cuenta con acreditación operativa vigente. Contacta al responsable técnico para habilitar la acreditación del establecimiento.";
+      return "La configuración necesita validación de tus reservas y horarios ocupados antes de publicarse.";
     }
-    if (err.status === 400) return "Los datos enviados no cumplen con el contrato de horarios o consulta de bloques.";
+    if (err.status === 400) return "Revisa los datos de horarios ingresados antes de continuar.";
     if (err.status === 401) return "Tu sesión expiró o fue revocada. Inicia sesión nuevamente.";
     if (err.status === 403) return "No cuentas con permisos de propietario titular para operar la disponibilidad.";
     if (err.status === 404) return "No encontramos el establecimiento o recurso solicitado en tu titularidad.";

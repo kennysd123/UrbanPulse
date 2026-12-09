@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { ApiError } from "../../../shared/api/httpClient";
 import { EmptyState, Loading } from "../../../shared/components/States";
 import { getOwnerEstablishmentHttps, useIdentityIsolation } from "../../establecimientos";
@@ -11,6 +11,13 @@ import {
 } from "../api/reservasGras.https.api";
 import { ReservaResumenFinanciero } from "../components/ReservaResumenFinanciero";
 import type { ReservaGrasPropietario } from "../types/reservasGras.https";
+import {
+  agruparReservasPorFechaUso,
+  filtrarReservasPropietario,
+  resolverParametrosServidorReservas,
+  type FiltroEstadoFinanciero,
+  type FiltroFechaModo,
+} from "../utils/ownerReservasGrouping";
 
 const PAGE_LIMIT = 20;
 
@@ -39,9 +46,49 @@ export function OwnerReservasGrasHttpsPage({
   const [reloadTick, setReloadTick] = useState(0);
   const [estNombre, setEstNombre] = useState<string | null>(null);
   const [resourceNames, setResourceNames] = useState<Map<string, string>>(new Map());
+  const [modoFecha, setModoFecha] = useState<FiltroFechaModo>("todas");
+  const [fechaEspecifica, setFechaEspecifica] = useState("");
+  const [desde, setDesde] = useState("");
+  const [hasta, setHasta] = useState("");
+  const [filtroRecursoId, setFiltroRecursoId] = useState("");
+  const [filtroEstadoFinanciero, setFiltroEstadoFinanciero] = useState<FiltroEstadoFinanciero>("todos");
 
   const currentCursor = cursorHistory[cursorHistory.length - 1];
   const pageNumber = cursorHistory.length;
+  const hayFiltrosActivos =
+    modoFecha !== "todas" || Boolean(filtroRecursoId) || filtroEstadoFinanciero !== "todos";
+
+  const paramsServidor = useMemo(
+    () =>
+      resolverParametrosServidorReservas({
+        modoFecha,
+        fechaEspecifica,
+        desde,
+        hasta,
+        recursoId: filtroRecursoId,
+      }),
+    [modoFecha, fechaEspecifica, desde, hasta, filtroRecursoId],
+  );
+
+  // Reiniciar el cursor cuando cambian los filtros de servidor.
+  useEffect(() => {
+    setCursorHistory([undefined]);
+  }, [paramsServidor.desde, paramsServidor.hasta, paramsServidor.recursoId]);
+
+  const reservasFiltradas = useMemo(
+    () =>
+      filtrarReservasPropietario(reservas, {
+        modoFecha,
+        fechaEspecifica,
+        desde,
+        hasta,
+        recursoId: filtroRecursoId,
+        estadoFinanciero: filtroEstadoFinanciero,
+      }),
+    [reservas, modoFecha, fechaEspecifica, desde, hasta, filtroRecursoId, filtroEstadoFinanciero],
+  );
+
+  const gruposPorFecha = useMemo(() => agruparReservasPorFechaUso(reservasFiltradas), [reservasFiltradas]);
 
   useEffect(() => {
     setReservas([]);
@@ -86,12 +133,27 @@ export function OwnerReservasGrasHttpsPage({
       setLoading(false);
       return;
     }
+    if (!paramsServidor.rangoValido) {
+      setLoading(false);
+      setErrorMsg(paramsServidor.motivoError ?? "Revisa el rango de fechas seleccionado.");
+      return;
+    }
     const req = beginRequest();
     setLoading(true);
     setNotFound(false);
     setErrorMsg(null);
 
-    listEstablecimientoReservasGrasHttps(establecimientoId, { limite: PAGE_LIMIT, cursor: currentCursor }, req.signal)
+    listEstablecimientoReservasGrasHttps(
+      establecimientoId,
+      {
+        limite: PAGE_LIMIT,
+        cursor: currentCursor,
+        desde: paramsServidor.desde,
+        hasta: paramsServidor.hasta,
+        recursoId: paramsServidor.recursoId,
+      },
+      req.signal,
+    )
       .then((res) => {
         if (!req.isCurrent()) return;
         setReservas(res.reservas);
@@ -104,7 +166,9 @@ export function OwnerReservasGrasHttpsPage({
         if (handleAuthError(err, req.isCurrent)) {
           return;
         }
-        if (err instanceof ApiError && err.status === 404) {
+        if (err instanceof ApiError && err.status === 400) {
+          setErrorMsg("Los filtros seleccionados no son válidos (máximo 31 días y fecha inicial obligatoria).");
+        } else if (err instanceof ApiError && err.status === 404) {
           setNotFound(true);
           setReservas([]);
         } else if (err instanceof ApiError && err.status === 403) {
@@ -124,6 +188,7 @@ export function OwnerReservasGrasHttpsPage({
     operationsSuspended,
     establecimientoId,
     currentCursor,
+    paramsServidor,
     reloadTick,
     beginRequest,
     handleAuthError,
@@ -185,13 +250,23 @@ export function OwnerReservasGrasHttpsPage({
     <div className="m02-stack" style={{ minWidth: 0 }} data-testid="owner-reservas-page">
       <section className="m02-hero">
         <div className="m02-hero-copy" style={{ minWidth: 0 }}>
-          <div className="m02-eyebrow">Propietario · Reservas de gras · página {pageNumber}</div>
+          <div className="m02-eyebrow">Propietario · Reservas · página {pageNumber}</div>
           <h1 className="m02-page-title">{estNombre ?? "Reservas del establecimiento"}</h1>
           <p className="m02-page-subtitle">
-            Consulta de reservas confirmadas con referencia opaca del cliente. No se habilitan cancelaciones, edición ni liquidaciones.
+            Reservas confirmadas agrupadas por fecha de uso y ordenadas por horario de inicio.
           </p>
         </div>
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
+          <a
+            href={`/cuenta/establecimientos/${encodeURIComponent(establecimientoId)}/ocupaciones`}
+            className="m02-btn m02-btn-secondary"
+            onClick={(e) => {
+              e.preventDefault();
+              onNavigate(`/cuenta/establecimientos/${encodeURIComponent(establecimientoId)}/ocupaciones`);
+            }}
+          >
+            Agenda operativa
+          </a>
           <a
             href={ownerReservasGrasEntryRoute}
             className="m02-btn m02-btn-secondary"
@@ -213,6 +288,99 @@ export function OwnerReservasGrasHttpsPage({
         </div>
       </section>
 
+      {!loading && !errorMsg && reservas.length > 0 && (
+        <section className="m02-glass-card" style={{ display: "grid", gap: 12, minWidth: 0 }} aria-label="Filtros de reservas">
+          <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
+            {(
+              [
+                ["todas", "Todas"],
+                ["hoy", "Hoy"],
+                ["manana", "Mañana"],
+                ["fecha", "Fecha específica"],
+                ["rango", "Rango de fechas"],
+              ] as const
+            ).map(([modo, label]) => (
+              <button
+                key={modo}
+                type="button"
+                className={modoFecha === modo ? "m02-btn m02-btn-primary" : "m02-btn m02-btn-secondary"}
+                aria-pressed={modoFecha === modo}
+                onClick={() => setModoFecha(modo)}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+
+          <div style={{ display: "grid", gap: 12, gridTemplateColumns: "repeat(auto-fit, minmax(min(190px, 100%), 1fr))" }}>
+            {modoFecha === "fecha" && (
+              <label style={{ display: "grid", gap: 4 }}>
+                <span className="m02-hint">Fecha de uso</span>
+                <input type="date" value={fechaEspecifica} onChange={(e) => setFechaEspecifica(e.target.value)} />
+              </label>
+            )}
+            {modoFecha === "rango" && (
+              <>
+                <label style={{ display: "grid", gap: 4 }}>
+                  <span className="m02-hint">Desde</span>
+                  <input type="date" value={desde} onChange={(e) => setDesde(e.target.value)} />
+                </label>
+                <label style={{ display: "grid", gap: 4 }}>
+                  <span className="m02-hint">Hasta</span>
+                  <input type="date" value={hasta} onChange={(e) => setHasta(e.target.value)} />
+                </label>
+              </>
+            )}
+            <label style={{ display: "grid", gap: 4 }}>
+              <span className="m02-hint">Cancha</span>
+              <select value={filtroRecursoId} onChange={(e) => setFiltroRecursoId(e.target.value)}>
+                <option value="">Todas las canchas</option>
+                {Array.from(resourceNames.entries()).map(([id, nombre]) => (
+                  <option key={id} value={id}>
+                    {nombre}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label style={{ display: "grid", gap: 4 }}>
+              <span className="m02-hint">Estado financiero</span>
+              <select
+                value={filtroEstadoFinanciero}
+                onChange={(e) => setFiltroEstadoFinanciero(e.target.value as FiltroEstadoFinanciero)}
+              >
+                <option value="todos">Todos</option>
+                <option value="pagado_total">Pago completo acreditado</option>
+                <option value="con_saldo">Con saldo pendiente</option>
+                <option value="no_verificable">Por verificar</option>
+              </select>
+            </label>
+          </div>
+
+          {hayFiltrosActivos && (
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+              <span className="m02-hint">
+                Mostrando {reservasFiltradas.length} de {reservas.length} reservas de esta página.
+                {siguienteCursor ? " Existen más páginas sin cargar." : ""}
+              </span>
+              <button
+                type="button"
+                className="m02-btn m02-btn-secondary"
+                onClick={() => {
+                  setModoFecha("todas");
+                  setFechaEspecifica("");
+                  setDesde("");
+                  setHasta("");
+                  setFiltroRecursoId("");
+                  setFiltroEstadoFinanciero("todos");
+                }}
+              >
+                Limpiar filtros
+              </button>
+            </div>
+          )}
+        </section>
+      )}
+
       {loading && <Loading text="Cargando reservas del establecimiento…" />}
 
       {!loading && errorMsg && (
@@ -226,67 +394,93 @@ export function OwnerReservasGrasHttpsPage({
 
       {!loading && !errorMsg && reservas.length === 0 && (
         <section className="m02-glass-card" data-testid="owner-reservas-empty">
-          <EmptyState title="Sin reservas de gras registradas">
+          <EmptyState title="Sin reservas registradas">
             <p className="m02-muted" style={{ margin: 0 }}>
-              Este establecimiento aún no tiene reservas confirmadas de gras para mostrar.
+              Este establecimiento aún no tiene reservas confirmadas para mostrar.
             </p>
           </EmptyState>
         </section>
       )}
 
-      {!loading && !errorMsg && reservas.length > 0 && (
-        <section className="m02-glass-card" style={{ display: "grid", gap: 14, minWidth: 0 }} data-testid="owner-reservas-list">
-          {reservas.map((r) => {
-            const { fechaLabel, horarioLabel } = formatPeriodoReserva(r.inicioUso, r.finUso);
-            const recursoTitulo = resourceNames.get(r.recursoId) ?? "Reserva de cancha";
-            return (
-              <article
-                key={r.reservaId}
-                style={{
-                  display: "grid",
-                  gap: 12,
-                  gridTemplateColumns: "repeat(auto-fit, minmax(min(200px, 100%), 1fr))",
-                  paddingBottom: 14,
-                  borderBottom: "1px solid var(--line)",
-                  alignItems: "center",
-                  minWidth: 0,
-                }}
-                data-testid={`owner-reserva-row-${r.reservaId}`}
-              >
-                <div style={{ minWidth: 0, display: "grid", gap: 4 }}>
-                  <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
-                    <strong style={{ fontSize: "1.02rem" }}>{recursoTitulo}</strong>
-                    <span className="m02-badge is-ok">Confirmada</span>
-                  </div>
-                  <div className="m02-hint">
-                    <strong>{fechaLabel}</strong> · {horarioLabel}
-                  </div>
-                  <div className="m02-hint" style={{ overflowWrap: "anywhere" }}>
-                    Ref. reserva: {r.reservaId}
-                  </div>
-                </div>
-
-                <div style={{ minWidth: 0 }}>
-                  <div className="m02-hint">Cliente (referencia opaca)</div>
-                  <code style={{ fontSize: ".88rem", overflowWrap: "anywhere" }} data-testid={`cliente-ref-${r.reservaId}`}>
-                    {r.clienteRef}
-                  </code>
-                </div>
-
-                <div style={{ minWidth: 0 }}>
-                  <ReservaResumenFinanciero
-                    totalCentimos={r.totalCentimos}
-                    requeridoCentimos={r.requeridoCentimos}
-                    opcion={r.opcion}
-                    modalidadPago={r.modalidadPago}
-                    resumenFinanciero={r.resumenFinanciero}
-                    compact
-                  />
-                </div>
-              </article>
-            );
-          })}
+      {!loading && !errorMsg && reservas.length > 0 && gruposPorFecha.length === 0 && (
+        <section className="m02-glass-card" data-testid="owner-reservas-filter-empty">
+          <EmptyState title="Sin coincidencias en esta página">
+            <p className="m02-muted" style={{ margin: 0 }}>
+              Ninguna reserva cargada coincide con los filtros aplicados.
+              {siguienteCursor ? " Puedes cargar la siguiente página o limpiar los filtros." : ""}
+            </p>
+          </EmptyState>
         </section>
+      )}
+
+      {!loading && !errorMsg && gruposPorFecha.length > 0 && (
+        <div style={{ display: "grid", gap: 16, minWidth: 0 }} data-testid="owner-reservas-list">
+          {gruposPorFecha.map((grupo) => (
+            <section
+              key={grupo.fechaCivil}
+              className="m02-glass-card"
+              style={{ display: "grid", gap: 14, minWidth: 0 }}
+              data-testid={`owner-reservas-grupo-${grupo.fechaCivil}`}
+            >
+              <header style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, borderBottom: "1px solid var(--line)", paddingBottom: 8 }}>
+                <h2 style={{ margin: 0, fontSize: "1.08rem" }}>{grupo.titulo}</h2>
+                <span className="m02-hint">
+                  {grupo.reservas.length} {grupo.reservas.length === 1 ? "reserva" : "reservas"}
+                </span>
+              </header>
+              {grupo.reservas.map((r) => {
+                const { fechaLabel, horarioLabel } = formatPeriodoReserva(r.inicioUso, r.finUso);
+                const recursoTitulo = resourceNames.get(r.recursoId) ?? "Reserva de cancha";
+                return (
+                  <article
+                    key={r.reservaId}
+                    style={{
+                      display: "grid",
+                      gap: 12,
+                      gridTemplateColumns: "repeat(auto-fit, minmax(min(200px, 100%), 1fr))",
+                      paddingBottom: 14,
+                      borderBottom: "1px solid var(--line)",
+                      alignItems: "center",
+                      minWidth: 0,
+                    }}
+                    data-testid={`owner-reserva-row-${r.reservaId}`}
+                  >
+                    <div style={{ minWidth: 0, display: "grid", gap: 4 }}>
+                      <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+                        <strong style={{ fontSize: "1.02rem" }}>{recursoTitulo}</strong>
+                        <span className="m02-badge is-ok">Confirmada</span>
+                      </div>
+                      <div className="m02-hint">
+                        <strong>{horarioLabel}</strong> · {fechaLabel}
+                      </div>
+                      <div className="m02-hint" style={{ overflowWrap: "anywhere" }}>
+                        Ref. reserva: {r.reservaId}
+                      </div>
+                    </div>
+
+                    <div style={{ minWidth: 0 }}>
+                      <div className="m02-hint">Cliente (referencia)</div>
+                      <code style={{ fontSize: ".88rem", overflowWrap: "anywhere" }} data-testid={`cliente-ref-${r.reservaId}`}>
+                        {r.clienteRef}
+                      </code>
+                    </div>
+
+                    <div style={{ minWidth: 0 }}>
+                      <ReservaResumenFinanciero
+                        totalCentimos={r.totalCentimos}
+                        requeridoCentimos={r.requeridoCentimos}
+                        opcion={r.opcion}
+                        modalidadPago={r.modalidadPago}
+                        resumenFinanciero={r.resumenFinanciero}
+                        compact
+                      />
+                    </div>
+                  </article>
+                );
+              })}
+            </section>
+          ))}
+        </div>
       )}
 
       {!loading && !errorMsg && (pageNumber > 1 || siguienteCursor !== null) && (
