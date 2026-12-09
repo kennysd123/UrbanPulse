@@ -288,7 +288,8 @@ export function OwnerReservasGrasHttpsPage({
         </div>
       </section>
 
-      {!loading && !errorMsg && reservas.length > 0 && (
+      {/* Los filtros permanecen visibles aunque un filtro no devuelva resultados, para poder cambiarlo o limpiarlo. */}
+      {!errorMsg && (reservas.length > 0 || hayFiltrosActivos) && (
         <section className="m02-glass-card" style={{ display: "grid", gap: 12, minWidth: 0 }} aria-label="Filtros de reservas">
           <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
             {(
@@ -394,11 +395,19 @@ export function OwnerReservasGrasHttpsPage({
 
       {!loading && !errorMsg && reservas.length === 0 && (
         <section className="m02-glass-card" data-testid="owner-reservas-empty">
-          <EmptyState title="Sin reservas registradas">
-            <p className="m02-muted" style={{ margin: 0 }}>
-              Este establecimiento aún no tiene reservas confirmadas para mostrar.
-            </p>
-          </EmptyState>
+          {hayFiltrosActivos ? (
+            <EmptyState title="Sin reservas para estos filtros">
+              <p className="m02-muted" style={{ margin: 0 }}>
+                No hay reservas confirmadas que coincidan con la fecha, la cancha o el estado seleccionados.
+              </p>
+            </EmptyState>
+          ) : (
+            <EmptyState title="Sin reservas registradas">
+              <p className="m02-muted" style={{ margin: 0 }}>
+                Este establecimiento aún no tiene reservas confirmadas para mostrar.
+              </p>
+            </EmptyState>
+          )}
         </section>
       )}
 

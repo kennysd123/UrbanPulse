@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { ApiError } from "../../../shared/api/httpClient";
+import { formatearHora } from "../../../shared/format/fechaHora";
 import {
   centimosToSolesInput,
   formatAdelantoResumen,
@@ -357,7 +358,7 @@ export function PoliticaComercialGrasSection({
                 >
                   {HORAS_DIA.map((h) => (
                     <option key={h} value={h}>
-                      {h}
+                      {formatearHora(h)}
                     </option>
                   ))}
                 </select>
@@ -424,7 +425,7 @@ export function PoliticaComercialGrasSection({
                       disabled={saving || disabled}
                     >
                       {HORAS_DIA.map((h) => (
-                        <option key={h} value={h}>{h}</option>
+                        <option key={h} value={h}>{formatearHora(h)}</option>
                       ))}
                     </select>
                   </div>
@@ -439,7 +440,7 @@ export function PoliticaComercialGrasSection({
                       disabled={saving || disabled}
                     >
                       {HORAS_DIA.map((h) => (
-                        <option key={h} value={h}>{h}</option>
+                        <option key={h} value={h}>{formatearHora(h)}</option>
                       ))}
                     </select>
                   </div>

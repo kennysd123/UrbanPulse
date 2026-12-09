@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import arcoImg from "../../../assets/auth/arco-del-triunfo-transparente.webp";
 import { ApiError } from "../../../shared/api/httpClient";
+import { formatearFecha, formatearHora } from "../../../shared/format/fechaHora";
 import { EmptyState, Loading } from "../../../shared/components/States";
 import {
   ConfirmModal,
@@ -381,19 +382,16 @@ export function OwnerScheduleHttpsPage({
           <strong className="m02-kpi-value">60 min</strong>
         </div>
         <div className="m02-kpi-card">
-          <span className="m02-kpi-label">Revisión vigente hoy</span>
-          <strong style={{ fontSize: "1rem" }}>{serverSchedule.revisionVigente ?? "Sin revisión vigente"}</strong>
+          <span className="m02-kpi-label">Horario vigente hoy</span>
+          <strong style={{ fontSize: "1rem" }}>{serverSchedule.revisionVigente ? "Registrado" : "Sin horario vigente"}</strong>
         </div>
         <div className="m02-kpi-card">
           <span className="m02-kpi-label">Última programación registrada</span>
           <strong style={{ fontSize: "1rem" }}>
             {serverSchedule.estadoHorario === "ausente"
               ? "Horario ausente"
-              : `${serverSchedule.estadoVigenciaUltima === "vigente" ? "Vigente" : "Programación futura"} (${serverSchedule.vigenteDesde})`}
+              : `${serverSchedule.estadoVigenciaUltima === "vigente" ? "Vigente" : "Programación futura"} desde ${formatearFecha(serverSchedule.vigenteDesde)}`}
           </strong>
-          {serverSchedule.estadoHorario === "registrado" && (
-            <span className="m02-hint">Revisión {serverSchedule.revisionHorario}</span>
-          )}
         </div>
       </div>
 
@@ -439,7 +437,7 @@ export function OwnerScheduleHttpsPage({
       <div className="m02-glass-card" style={{ display: "grid", gap: 14 }}>
         <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "space-between", alignItems: "center", gap: 10 }}>
           <div>
-            <h2 style={{ margin: 0, fontSize: "1.08rem" }}>Horario semanal (America/Lima · horas exactas HH:00)</h2>
+            <h2 style={{ margin: 0, fontSize: "1.08rem" }}>Horario semanal (hora de Lima, en horas exactas)</h2>
             <span className="m02-hint">
               UrbanPulse genera automáticamente bloques de 60 minutos desde este horario. No garantiza disponibilidad ni
               reservas.
@@ -550,7 +548,7 @@ export function OwnerScheduleHttpsPage({
                           }
                         >
                           {EXACT_HOURS_HH00.map((h) => (
-                            <option key={h} value={h}>{h}</option>
+                            <option key={h} value={h}>{formatearHora(h)}</option>
                           ))}
                         </select>
                         <span>–</span>
@@ -570,7 +568,7 @@ export function OwnerScheduleHttpsPage({
                           }
                         >
                           {EXACT_HOURS_HH00.map((h) => (
-                            <option key={h} value={h}>{h}</option>
+                            <option key={h} value={h}>{formatearHora(h)}</option>
                           ))}
                         </select>
                         <label style={{ display: "flex", alignItems: "center", gap: 6, fontSize: "0.9rem" }}>

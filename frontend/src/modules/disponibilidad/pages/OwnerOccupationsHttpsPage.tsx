@@ -11,7 +11,7 @@ import {
 import { Cf01Icon, CivilDateTimePicker } from "../../../shared/components/Cf01Ui";
 import "../../../shared/components/cf01.css";
 import { Loading } from "../../../shared/components/States";
-import { formatearFechaHora } from "../../../shared/format/fechaHora";
+import { formatearFechaHora, formatearHora } from "../../../shared/format/fechaHora";
 import { formatLimaDateLabel } from "../../../shared/utils/civilDateTime";
 import {
   getOwnerEstablishmentHttps,
@@ -174,7 +174,7 @@ export function OwnerOccupationsHttpsPage({
     setCreateFin(`${endDay}T${endHh}:00:00`);
     setActionError(undefined);
     setActionNotice(
-      `Horario ${hh}:00:00 – ${endHh}:00:00 preseleccionado para ${resourceNames[recursoId] ?? "el recurso"}. Revisa los datos y confirma el registro.`,
+      `Horario ${formatearHora(`${hh}:00`)} – ${formatearHora(`${endHh}:00`)} preseleccionado para ${resourceNames[recursoId] ?? "el recurso"}. Revisa los datos y confirma el registro.`,
     );
     createFormRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" });
   }
@@ -567,7 +567,7 @@ export function OwnerOccupationsHttpsPage({
         <div className="cf01-alert is-warn" role="status">
           <Cf01Icon kind="info" size={18} />
           <div>
-            <strong>Cobertura indeterminada:</strong> el establecimiento no cuenta con acreditación operativa vigente para emitir nuevas escrituras ni afirmar incompatibilidades entre recursos.
+            <strong>Cobertura indeterminada en este periodo:</strong> no hay una declaración tuya sobre compromisos externos vigente para todo el periodo, o falta la validación técnica del operador. Registra o renueva tu declaración en Configuración de canchas. Mientras tanto, no se admiten registros fuera del periodo cubierto ni se afirman incompatibilidades entre canchas.
           </div>
         </div>
       )}
@@ -705,7 +705,7 @@ export function OwnerOccupationsHttpsPage({
                     <div className="cf01-timeline-axis" aria-hidden="true">
                       {timelineTicks.map((t) => (
                         <div key={t.label} className="cf01-timeline-tick" style={{ top: `${t.pct}%` }}>
-                          <span>{t.label}</span>
+                          <span>{/^\d{2}:\d{2}$/.test(t.label) ? formatearHora(t.label) : t.label}</span>
                         </div>
                       ))}
                     </div>
@@ -733,10 +733,10 @@ export function OwnerOccupationsHttpsPage({
                                       key={hour}
                                       type="button"
                                       className="cf01-hour-slot"
-                                      aria-label={`Seleccionar ${hh}:00 en ${res.nombre}`}
+                                      aria-label={`Seleccionar ${formatearHora(`${hh}:00`)} en ${res.nombre}`}
                                       onClick={() => handleSelectHourSlot(res.recursoId, hour)}
                                     >
-                                      + {hh}:00
+                                      + {formatearHora(`${hh}:00`)}
                                     </button>
                                   );
                                 })}

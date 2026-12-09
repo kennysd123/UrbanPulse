@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { ApiError } from "../../../shared/api/httpClient";
+import { formatearFecha, formatearRangoHoras } from "../../../shared/format/fechaHora";
 import { EmptyState, Loading } from "../../../shared/components/States";
 import {
   formatCentimosSoles,
@@ -243,10 +244,16 @@ export function OperacionGrasHttpsPage({
   const lastParsed = op.desglose[op.desglose.length - 1]
     ? parseClaveBloque(op.desglose[op.desglose.length - 1].claveDeBloque)
     : null;
-  const horarioResumen =
+  // Presentación es-PE en 12 horas (UX02 · A3); la referencia civil sigue siendo America/Lima.
+  const fechaLabel = firstParsed ? formatearFecha(firstParsed.fecha) : undefined;
+  const horarioLabel =
     firstParsed && lastParsed
-      ? `${firstParsed.fecha} · ${String(firstParsed.hora).padStart(2, "0")}:00–${String((lastParsed.hora + 1) % 24).padStart(2, "0")}:00 · Hora de Lima`
-      : null;
+      ? `${formatearRangoHoras(
+          `${String(firstParsed.hora).padStart(2, "0")}:00`,
+          `${String(lastParsed.hora + 1).padStart(2, "0")}:00`,
+        )} · hora de Lima`
+      : undefined;
+  const horarioResumen = fechaLabel && horarioLabel ? `${fechaLabel} · ${horarioLabel}` : null;
 
   if (renderCheckoutPanel && (isRetenida || isExpirada || hasReservaAutorizada)) {
     return (
@@ -254,8 +261,8 @@ export function OperacionGrasHttpsPage({
         <h1>{hasReservaAutorizada ? "Tu reserva" : "Completar reserva"}</h1>
         {renderCheckoutPanel(op, cargar, {
           ...ficha,
-          fechaLabel: firstParsed?.fecha,
-          horarioLabel: horarioResumen?.replace(/^\d{4}-\d{2}-\d{2} · /, ""),
+          fechaLabel,
+          horarioLabel,
           duracionLabel: op.clavesDeBloque.length ? `${op.clavesDeBloque.length} h` : undefined,
         })}
       </div>
@@ -392,8 +399,8 @@ export function OperacionGrasHttpsPage({
 
       {renderCheckoutPanel
         ? renderCheckoutPanel(op, cargar, {
-            fechaLabel: firstParsed?.fecha,
-            horarioLabel: horarioResumen?.replace(/^\d{4}-\d{2}-\d{2} · /, ""),
+            fechaLabel,
+            horarioLabel,
             duracionLabel: op.clavesDeBloque.length > 0 ? `${op.clavesDeBloque.length} h` : undefined,
           })
         : null}

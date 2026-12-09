@@ -40,7 +40,8 @@ const SCOPE_INICIO = "operaciones-gras:iniciar";
 const MOTIVO_NO_DISPONIBLE: Record<UX02BloqueMotivo, string> = {
   en_proceso: "En proceso de reserva",
   ocupado: "Ocupado",
-  fuera_de_ventana: "Fuera de horario",
+  // Contrato: el inicio ya pasó o está fuera del horizonte de reserva (no es el horario de atención).
+  fuera_de_ventana: "Fuera del plazo de reserva",
 };
 
 function estadoLabelBloque(
@@ -250,9 +251,10 @@ export function HorariosTarifasTable({
         clearPendingOperation(actorKey, resourceId, SCOPE_INICIO);
         setPendingOp(null);
         setCondiciones(null);
+        // M05 admite una sola retención activa por cliente: el código de contrato es RETENCION_ACTIVA_EXISTENTE.
         setSubmitError(
-          err.code === "retencion_activa"
-            ? "Uno de los horarios seleccionados acaba de ser reservado temporalmente. Elige otro horario."
+          err.code === "RETENCION_ACTIVA_EXISTENTE"
+            ? "Ya tienes una reserva temporal en curso. Complétala o espera a que expire (10 minutos) antes de iniciar otra."
             : "La disponibilidad o tarifa cambió antes de continuar. Actualizamos la consulta para que revises.",
         );
         void consultarCondiciones(selectedKeys);

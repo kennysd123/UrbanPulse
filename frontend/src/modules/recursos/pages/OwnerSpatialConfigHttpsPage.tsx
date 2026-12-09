@@ -58,6 +58,21 @@ import type { M03Recurso } from "../types/recurso.https";
 
 const PENDING_SCOPE = "p18-configuracion-espacial";
 
+/**
+ * Las acciones UX02 de esta página generan una Idempotency-Key nueva en cada intento y no la conservan:
+ * ante un resultado incierto no puede prometerse un reintento sin duplicados. Se orienta a recargar el
+ * estado autoritativo antes de repetir la acción.
+ */
+function mensajeAccionUx02(err: unknown): string {
+  const info = describeCf01Error(err);
+  return info.uncertain
+    ? "No sabemos si se completó por tiempo de espera o fallo de conexión. Recarga el estado de tus canchas y comprueba el resultado antes de volver a intentarlo."
+    : info.message;
+}
+
+const TEXTO_DECLARACION_A =
+  "Declaro que no tengo compromisos externos pendientes de registrar (reservas tomadas por teléfono, WhatsApp o en caja) para las canchas de este establecimiento.";
+
 function defaultProspectiveLimaIso(): string {
   const future = new Date(Date.now() + 2 * 60 * 60 * 1000);
   const parts = new Intl.DateTimeFormat("sv-SE", {
@@ -116,6 +131,8 @@ export function OwnerSpatialConfigHttpsPage({
   const [nuevaCanchaOpen, setNuevaCanchaOpen] = useState(false);
   const [nuevaCanchaNombre, setNuevaCanchaNombre] = useState("");
   const [nuevaCanchaActivar, setNuevaCanchaActivar] = useState(true);
+  // La operación compuesta exige una declaración del titular: solo se envía si el propietario la manifiesta.
+  const [declaracionAltaConfirmada, setDeclaracionAltaConfirmada] = useState(false);
   const [ux02ActionMsg, setUx02ActionMsg] = useState<string>();
   const [ux02ActionError, setUx02ActionError] = useState<string>();
   const [ux02Submitting, setUx02Submitting] = useState(false);
@@ -460,6 +477,10 @@ export function OwnerSpatialConfigHttpsPage({
       setUx02ActionError("Ingresa un nombre para la cancha.");
       return;
     }
+    if (!declaracionAltaConfirmada) {
+      setUx02ActionError("Confirma tu declaración sobre compromisos externos antes de guardar.");
+      return;
+    }
     setUx02Submitting(true);
     setUx02ActionError(undefined);
     setUx02ActionMsg(undefined);
@@ -473,18 +494,23 @@ export function OwnerSpatialConfigHttpsPage({
       setEstadoCanchas(res.estado);
       setNuevaCanchaNombre("");
       setNuevaCanchaOpen(false);
+      setDeclaracionAltaConfirmada(false);
       setUx02ActionMsg(
         `Cancha «${nombre}» creada (revisión ${res.resultado.revisionEspacial}).`,
       );
       setReloadTick((t) => t + 1);
     } catch (err) {
-      setUx02ActionError(describeCf01Error(err).message);
+      setUx02ActionError(mensajeAccionUx02(err));
     } finally {
       setUx02Submitting(false);
     }
   }
 
   async function handleConfirmarAsistenteDivisible() {
+    if (!declaracionAltaConfirmada) {
+      setUx02ActionError("Confirma tu declaración sobre compromisos externos antes de guardar.");
+      return;
+    }
     setUx02Submitting(true);
     setUx02ActionError(undefined);
     setUx02ActionMsg(undefined);
@@ -506,12 +532,13 @@ export function OwnerSpatialConfigHttpsPage({
       const res = await postConfiguracionCanchasHttps(establecimientoId, payload, createIdempotencyKey());
       setEstadoCanchas(res.estado);
       setAssistantOpen(false);
+      setDeclaracionAltaConfirmada(false);
       setUx02ActionMsg(
         `Configuración guardada (revisión ${res.resultado.revisionEspacial}).`,
       );
       setReloadTick((t) => t + 1);
     } catch (err) {
-      setUx02ActionError(describeCf01Error(err).message);
+      setUx02ActionError(mensajeAccionUx02(err));
     } finally {
       setUx02Submitting(false);
     }
@@ -531,7 +558,7 @@ export function OwnerSpatialConfigHttpsPage({
       setUx02ActionMsg("Canchas activadas correctamente.");
       setReloadTick((t) => t + 1);
     } catch (err) {
-      setUx02ActionError(describeCf01Error(err).message);
+      setUx02ActionError(mensajeAccionUx02(err));
     } finally {
       setUx02Submitting(false);
     }
@@ -555,7 +582,7 @@ export function OwnerSpatialConfigHttpsPage({
       setUx02ActionMsg("Manifestación del propietario registrada.");
       setReloadTick((t) => t + 1);
     } catch (err) {
-      setUx02ActionError(describeCf01Error(err).message);
+      setUx02ActionError(mensajeAccionUx02(err));
     } finally {
       setUx02Submitting(false);
     }
@@ -575,7 +602,7 @@ export function OwnerSpatialConfigHttpsPage({
       setUx02ActionMsg("Declaración revocada. Registra una nueva manifestación cuando estés listo.");
       setReloadTick((t) => t + 1);
     } catch (err) {
-      setUx02ActionError(describeCf01Error(err).message);
+      setUx02ActionError(mensajeAccionUx02(err));
     } finally {
       setUx02Submitting(false);
     }
@@ -799,6 +826,15 @@ export function OwnerSpatialConfigHttpsPage({
                   />
                   <span>Activar cancha al guardar</span>
                 </label>
+                <label className="up-check-label" data-testid="declaracion-alta-independiente">
+                  <input
+                    type="checkbox"
+                    checked={declaracionAltaConfirmada}
+                    onChange={(e) => setDeclaracionAltaConfirmada(e.target.checked)}
+                    disabled={ux02Submitting}
+                  />
+                  <span>{TEXTO_DECLARACION_A}</span>
+                </label>
                 <div style={{ display: "flex", gap: 8, flexWrap: "wrap", justifyContent: "flex-end" }}>
                   <button
                     type="button"
@@ -811,7 +847,7 @@ export function OwnerSpatialConfigHttpsPage({
                   <button
                     type="button"
                     className="m02-btn m02-btn-primary"
-                    disabled={ux02Submitting}
+                    disabled={ux02Submitting || !declaracionAltaConfirmada}
                     onClick={() => void handleCrearCanchaIndependiente()}
                   >
                     {ux02Submitting ? "Guardando…" : "Guardar cancha"}
@@ -1184,6 +1220,15 @@ export function OwnerSpatialConfigHttpsPage({
 
                 {assistantStep === 5 && (
                   <div style={{ display: "grid", gap: 10 }}>
+                    <label className="up-check-label" data-testid="declaracion-alta-divisible">
+                      <input
+                        type="checkbox"
+                        checked={declaracionAltaConfirmada}
+                        onChange={(e) => setDeclaracionAltaConfirmada(e.target.checked)}
+                        disabled={ux02Submitting}
+                      />
+                      <span>{TEXTO_DECLARACION_A}</span>
+                    </label>
                     <div>
                       <strong>Resumen de la configuración</strong>
                       <p className="m02-hint" style={{ margin: "4px 0 0" }}>
@@ -1199,7 +1244,7 @@ export function OwnerSpatialConfigHttpsPage({
                       <button
                         type="button"
                         className="m02-btn m02-btn-primary"
-                        disabled={ux02Submitting}
+                        disabled={ux02Submitting || !declaracionAltaConfirmada}
                         onClick={() => void handleConfirmarAsistenteDivisible()}
                       >
                         {ux02Submitting ? "Guardando…" : "Confirmar"}
