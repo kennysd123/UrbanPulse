@@ -1,4 +1,5 @@
 import { call } from "../../../shared/api/httpClient";
+import { formatearFecha, formatearRangoHoras } from "../../../shared/format/fechaHora";
 import type {
   PaginaReservasCliente,
   PaginaReservasPropietario,
@@ -49,12 +50,41 @@ export async function getDetalleReservaGrasHttps(
   });
 }
 
+export type FiltrosServidorReservasPropietario = {
+  limite?: number;
+  cursor?: string;
+  desde?: string;
+  hasta?: string;
+  recursoId?: string;
+};
+
+export function buildOwnerReservasQuery(params?: FiltrosServidorReservasPropietario): string {
+  const sp = new URLSearchParams();
+  if (params?.limite !== undefined) {
+    sp.set("limite", String(params.limite));
+  }
+  if (params?.cursor) {
+    sp.set("cursor", params.cursor);
+  }
+  if (params?.desde) {
+    sp.set("desde", params.desde);
+    if (params.hasta) {
+      sp.set("hasta", params.hasta);
+    }
+  }
+  if (params?.recursoId) {
+    sp.set("recursoId", params.recursoId);
+  }
+  const qs = sp.toString();
+  return qs ? `?${qs}` : "";
+}
+
 export async function listEstablecimientoReservasGrasHttps(
   establecimientoId: string,
-  params?: { limite?: number; cursor?: string },
+  params?: FiltrosServidorReservasPropietario,
   signal?: AbortSignal,
 ): Promise<PaginaReservasPropietario> {
-  const qs = buildPaginationQuery(params);
+  const qs = buildOwnerReservasQuery(params);
   return call<PaginaReservasPropietario>(
     `/v1/establecimientos/${encodeURIComponent(establecimientoId)}/reservas-gras${qs}`,
     200,
@@ -67,20 +97,6 @@ export async function listEstablecimientoReservasGrasHttps(
   );
 }
 
-const LIMA_DATE_FMT = new Intl.DateTimeFormat("es-PE", {
-  timeZone: "America/Lima",
-  day: "numeric",
-  month: "short",
-  year: "numeric",
-});
-
-const LIMA_TIME_FMT = new Intl.DateTimeFormat("es-PE", {
-  timeZone: "America/Lima",
-  hour: "2-digit",
-  minute: "2-digit",
-  hour12: false,
-});
-
 const CLAVE_BLOQUE_RE = /^g1\.([A-Za-z0-9_-]{1,64})\.(\d{4}-\d{2}-\d{2})\.([01]\d|2[0-3])$/;
 
 export function formatClaveBloqueLegible(clave: string): string {
@@ -90,9 +106,8 @@ export function formatClaveBloqueLegible(clave: string): string {
   const hora = Number.parseInt(m[3], 10);
   const horaIni = `${String(hora).padStart(2, "0")}:00`;
   const horaFin = `${String((hora + 1) % 24).padStart(2, "0")}:00`;
-  const dt = new Date(`${fecha}T12:00:00-05:00`);
-  const fechaLegible = Number.isNaN(dt.getTime()) ? fecha : LIMA_DATE_FMT.format(dt);
-  return `${fechaLegible} · ${horaIni} – ${horaFin}`;
+  const fechaLegible = formatearFecha(fecha);
+  return `${fechaLegible} · ${formatearRangoHoras(horaIni, horaFin)}`;
 }
 
 export function formatPeriodoReserva(inicioIso: string, finIso: string): {
@@ -104,13 +119,8 @@ export function formatPeriodoReserva(inicioIso: string, finIso: string): {
   if (Number.isNaN(ini.getTime()) || Number.isNaN(fin.getTime())) {
     return { fechaLabel: inicioIso, horarioLabel: finIso };
   }
-  const fechaIni = LIMA_DATE_FMT.format(ini);
-  const fechaFin = LIMA_DATE_FMT.format(fin);
-  const horaIni = LIMA_TIME_FMT.format(ini);
-  const horaFin = LIMA_TIME_FMT.format(fin);
-  const horarioLabel =
-    fechaIni === fechaFin
-      ? `${horaIni} – ${horaFin} · Hora de Lima`
-      : `${horaIni} – ${fechaFin} ${horaFin} · Hora de Lima`;
-  return { fechaLabel: fechaIni, horarioLabel };
+  return {
+    fechaLabel: formatearFecha(ini),
+    horarioLabel: formatearRangoHoras(ini, fin),
+  };
 }

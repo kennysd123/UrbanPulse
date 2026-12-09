@@ -1,25 +1,24 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ApiError } from "../../../shared/api/httpClient";
 import { EmptyState, Loading } from "../../../shared/components/States";
+import { formatearFechaLarga } from "../../../shared/format/fechaHora";
 import {
   getPublicEstablishmentHttps,
   isValidEstablishmentId,
   type M02Ficha,
 } from "../../establecimientos";
 import {
-  describeAgendaPublicaError,
-  getPublicCourtAgendaHttps,
-} from "../api/agendaPublica.https.api";
-import { PublicAgendaBlocksGrid } from "../components/PublicAgendaBlocksGrid";
-import { ComercialGrasSelectorPanel } from "../components/ComercialGrasSelectorPanel";
+  describeHorariosTarifasError,
+  getHorariosTarifasHttps,
+} from "../api/horariosTarifas.https.api";
+import { HorariosTarifasTable } from "../components/HorariosTarifasTable";
 import {
   addCivilDaysIso,
-  formatCivilDateLong,
   isValidGregorianDate,
   isValidResourceId,
   limaTodayIso,
-  type AgendaGrasRespuesta,
 } from "../types/agendaPublica.https";
+import type { UX02HorariosTarifas } from "../types/horariosTarifas.https";
 
 type DateQueryState =
   | { valid: true; fecha: string; canonicalize: boolean }
@@ -64,11 +63,11 @@ export function CourtAgendaHttpsPage({
 
   const [agendaLoading, setAgendaLoading] = useState(false);
   const [agendaError, setAgendaError] = useState<{
-    kind: "not_found" | "bad_request" | "service_error" | "invalid_dto";
+    kind: "not_found" | "bad_request" | "unavailable" | "error";
     title: string;
     detail: string;
   } | null>(null);
-  const [agenda, setAgenda] = useState<AgendaGrasRespuesta | null>(null);
+  const [agenda, setAgenda] = useState<UX02HorariosTarifas | null>(null);
   const [agendaReloadTick, setAgendaReloadTick] = useState(0);
 
   const fichaGenRef = useRef(0);
@@ -195,7 +194,7 @@ export function CourtAgendaHttpsPage({
     setAgenda(null);
     setAgendaError(null);
 
-    getPublicCourtAgendaHttps(resourceId, dateState.fecha, ctrl.signal, establishmentId)
+    getHorariosTarifasHttps(resourceId, dateState.fecha, ctrl.signal)
       .then((res) => {
         if (ctrl.signal.aborted || gen !== agendaGenRef.current) return;
         setAgenda(res);
@@ -205,7 +204,7 @@ export function CourtAgendaHttpsPage({
         if (ctrl.signal.aborted || gen !== agendaGenRef.current) return;
         setAgenda(null);
         setAgendaLoading(false);
-        setAgendaError(describeAgendaPublicaError(err));
+        setAgendaError(describeHorariosTarifasError(err));
       });
 
     return () => ctrl.abort();
@@ -367,7 +366,7 @@ export function CourtAgendaHttpsPage({
 
           <div>
             <label htmlFor="fecha-agenda-input" className="m02-label">
-              Fecha de consulta (America/Lima)
+              Fecha
             </label>
             <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
               <input
@@ -409,7 +408,7 @@ export function CourtAgendaHttpsPage({
 
         {dateState.valid && (
           <p className="m02-hint" style={{ margin: 0 }}>
-            Fecha seleccionada: <strong>{formatCivilDateLong(dateState.fecha)}</strong> ({dateState.fecha})
+            Fecha seleccionada: <strong>{formatearFechaLarga(dateState.fecha)}</strong>
           </p>
         )}
       </header>
@@ -471,39 +470,14 @@ export function CourtAgendaHttpsPage({
           </EmptyState>
         </div>
       ) : agenda ? (
-        <>
-          {agenda.estadoConfiguracion === "generada" && (
-            <div
-              className="m02-glass-card"
-              style={{
-                display: "flex",
-                justifyContent: "space-between",
-                alignItems: "center",
-                gap: 12,
-                flexWrap: "wrap",
-                background: "var(--lavender)",
-                borderColor: "var(--brand)",
-              }}
-            >
-              <div style={{ minWidth: 0 }}>
-                <strong style={{ color: "var(--brand-dark)" }}>Consulta precios y disponibilidad acreditada</strong>
-                <p className="m02-hint" style={{ margin: "4px 0 0" }}>
-                  Arriba ves el horario referencial publicado; abajo puedes elegir tus bloques para ver el precio exacto y retener tu horario.
-                </p>
-              </div>
-              <a href="#seleccion-comercial-gras" className="m02-btn m02-btn-primary">
-                Elegir bloques y ver precio ↓
-              </a>
-            </div>
-          )}
-          <PublicAgendaBlocksGrid agenda={agenda} />
-          <ComercialGrasSelectorPanel
-            establishmentId={establishmentId}
-            resourceId={resourceId}
-            agenda={agenda}
-            onNavigate={onNavigate}
-          />
-        </>
+        <HorariosTarifasTable
+          establishmentId={establishmentId}
+          establishmentName={ficha.nombrePublico}
+          resourceId={resourceId}
+          resourceName={grassResources.find((r) => r.recursoId === resourceId)?.nombre ?? "Cancha"}
+          agenda={agenda}
+          onNavigate={onNavigate}
+        />
       ) : null}
     </article>
   );

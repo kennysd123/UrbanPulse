@@ -16,6 +16,7 @@ export type UserRole = "cliente" | "propietario" | "administrador";
 export type UserPrincipal = {
   usuarioId: string;
   roles: UserRole[];
+  correo?: string;
 };
 
 export type AuthStatus =

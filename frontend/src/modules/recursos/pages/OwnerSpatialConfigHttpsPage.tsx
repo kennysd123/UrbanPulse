@@ -20,13 +20,33 @@ import {
 } from "../../establecimientos";
 import { loginRoute } from "../../usuarios";
 import {
+  getConfiguracionCanchasHttps,
+  postConfiguracionCanchasHttps,
+  postDeclaracionCompromisosHttps,
+  postRevocarDeclaracionHttps,
+} from "../api/canchasUx02.https.api";
+import {
   getSpatialConfigurationHttps,
   ownerSpatialHttpsRoute,
   putSpatialConfigurationHttps,
   spatialEntryHttpsRoute,
 } from "../api/espacio.https.api";
-import { listOwnerResourcesHttps } from "../api/recursos.https.api";
+import { activateOwnerResourceHttps, listOwnerResourcesHttps } from "../api/recursos.https.api";
 import { classifySpatialConfiguration, SpatialLayoutDiagram } from "../components/SpatialLayoutDiagram";
+import {
+  clasificarCanchasEstablecimiento,
+  construirPayloadCanchaDivisible,
+  construirPayloadCanchaIndependiente,
+  describirEstadoRevision,
+  describirPapelCancha,
+  describirPendienteCancha,
+  describirSiguientePaso,
+  generarVistaPreviaDivisible,
+} from "../utils/canchasConfigAssistant";
+import type {
+  UX02DeclaracionTipo,
+  UX02EstadoCanchas,
+} from "../types/canchasUx02.https";
 import {
   isValidCf01Id,
   isValidCivilSecondIso,
@@ -80,7 +100,7 @@ export function OwnerSpatialConfigHttpsPage({
   const [loadError, setLoadError] = useState<string>();
   const [reloadTick, setReloadTick] = useState(0);
 
-  // 3-step wizard state
+  // 3-step wizard state (avanzado)
   const [wizardStep, setWizardStep] = useState<1 | 2 | 3>(1);
   const [vigenciaDesde, setVigenciaDesde] = useState<string>(defaultProspectiveLimaIso);
   const [aliasInput, setAliasInput] = useState<string>("");
@@ -90,6 +110,23 @@ export function OwnerSpatialConfigHttpsPage({
   const [saveNotice, setSaveNotice] = useState<string>();
   const [submitting, setSubmitting] = useState(false);
   const submitLock = useRef(false);
+
+  // Asistente guiado de cancha divisible y alta independiente (F2)
+  const [estadoCanchas, setEstadoCanchas] = useState<UX02EstadoCanchas | null>(null);
+  const [nuevaCanchaOpen, setNuevaCanchaOpen] = useState(false);
+  const [nuevaCanchaNombre, setNuevaCanchaNombre] = useState("");
+  const [nuevaCanchaActivar, setNuevaCanchaActivar] = useState(true);
+  const [ux02ActionMsg, setUx02ActionMsg] = useState<string>();
+  const [ux02ActionError, setUx02ActionError] = useState<string>();
+  const [ux02Submitting, setUx02Submitting] = useState(false);
+  const [declaracionTipo, setDeclaracionTipo] = useState<UX02DeclaracionTipo>("sin_compromisos_pendientes");
+
+  const [assistantOpen, setAssistantOpen] = useState(false);
+  const [assistantStep, setAssistantStep] = useState<1 | 2 | 3 | 4 | 5>(1);
+  const [nombreCompleta, setNombreCompleta] = useState("Cancha Principal");
+  const [esDivisible, setEsDivisible] = useState(false);
+  const [nombreDivA, setNombreDivA] = useState("Cancha A");
+  const [nombreDivB, setNombreDivB] = useState("Cancha B");
 
   // Idempotent recovery state (503 / timeout / reload)
   const [pendingOp, setPendingOp] = useState<PendingIdempotentOp<CF01Propuesta> | null>(null);
@@ -138,13 +175,15 @@ export function OwnerSpatialConfigHttpsPage({
       getOwnerEstablishmentHttps(establecimientoId, req.signal),
       listOwnerResourcesHttps(establecimientoId, { limite: 50 }, req.signal),
       getSpatialConfigurationHttps(establecimientoId, consulta, req.signal),
+      getConfiguracionCanchasHttps(establecimientoId, req.signal).catch(() => null),
     ])
-      .then(([est, resList, esp]) => {
+      .then(([est, resList, esp, cfgCanchas]) => {
         if (!req.isCurrent()) return;
         setPlaceName(est.nombrePublico);
         setPlaceCategory(est.categoria);
         setResources(resList.recursos);
         setEspacio(esp);
+        setEstadoCanchas(cfgCanchas);
         const initialMap: Record<string, string[]> = {};
         for (const a of esp.asignaciones) {
           initialMap[a.recursoId] = [...a.unidades];
@@ -389,17 +428,179 @@ export function OwnerSpatialConfigHttpsPage({
           ? "Relaciona al menos un espacio con un recurso en el Paso 2 para poder guardar."
           : undefined;
 
+  const canchasResumen = useMemo(
+    () => clasificarCanchasEstablecimiento(resources, draftAsignacionesList),
+    [resources, draftAsignacionesList],
+  );
+
+  const previewDivisible = useMemo(
+    () =>
+      generarVistaPreviaDivisible({
+        nombreCompleta,
+        esDivisible,
+        nombreDivisionA: nombreDivA,
+        nombreDivisionB: nombreDivB,
+      }),
+    [nombreCompleta, esDivisible, nombreDivA, nombreDivB],
+  );
+
+  const infoRevision = useMemo(
+    () => (estadoCanchas ? describirEstadoRevision(estadoCanchas) : null),
+    [estadoCanchas],
+  );
+
+  const pasoSiguiente = useMemo(
+    () => (estadoCanchas ? describirSiguientePaso(estadoCanchas.siguientePaso, establecimientoId) : null),
+    [estadoCanchas, establecimientoId],
+  );
+
+  async function handleCrearCanchaIndependiente() {
+    const nombre = nuevaCanchaNombre.trim();
+    if (!nombre) {
+      setUx02ActionError("Ingresa un nombre para la cancha.");
+      return;
+    }
+    setUx02Submitting(true);
+    setUx02ActionError(undefined);
+    setUx02ActionMsg(undefined);
+    try {
+      const payload = construirPayloadCanchaIndependiente({
+        revisionEsperada: estadoCanchas?.revisionEspacial ?? espacio?.revisionUltima ?? null,
+        nombre,
+        activarAhora: nuevaCanchaActivar,
+      });
+      const res = await postConfiguracionCanchasHttps(establecimientoId, payload, createIdempotencyKey());
+      setEstadoCanchas(res.estado);
+      setNuevaCanchaNombre("");
+      setNuevaCanchaOpen(false);
+      setUx02ActionMsg(
+        `Cancha «${nombre}» creada (revisión ${res.resultado.revisionEspacial}).`,
+      );
+      setReloadTick((t) => t + 1);
+    } catch (err) {
+      setUx02ActionError(describeCf01Error(err).message);
+    } finally {
+      setUx02Submitting(false);
+    }
+  }
+
+  async function handleConfirmarAsistenteDivisible() {
+    setUx02Submitting(true);
+    setUx02ActionError(undefined);
+    setUx02ActionMsg(undefined);
+    try {
+      const revEsperada = estadoCanchas?.revisionEspacial ?? espacio?.revisionUltima ?? null;
+      const payload = esDivisible
+        ? construirPayloadCanchaDivisible({
+            revisionEsperada: revEsperada,
+            nombreCompleta,
+            nombreDivisionA: nombreDivA,
+            nombreDivisionB: nombreDivB,
+            activarAhora: true,
+          })
+        : construirPayloadCanchaIndependiente({
+            revisionEsperada: revEsperada,
+            nombre: nombreCompleta,
+            activarAhora: true,
+          });
+      const res = await postConfiguracionCanchasHttps(establecimientoId, payload, createIdempotencyKey());
+      setEstadoCanchas(res.estado);
+      setAssistantOpen(false);
+      setUx02ActionMsg(
+        `Configuración guardada (revisión ${res.resultado.revisionEspacial}).`,
+      );
+      setReloadTick((t) => t + 1);
+    } catch (err) {
+      setUx02ActionError(describeCf01Error(err).message);
+    } finally {
+      setUx02Submitting(false);
+    }
+  }
+
+  async function handleActivarCanchasPendientes() {
+    if (!estadoCanchas) return;
+    const porActivar = estadoCanchas.canchas.filter((c) => !c.activo);
+    if (porActivar.length === 0) return;
+    setUx02Submitting(true);
+    setUx02ActionError(undefined);
+    setUx02ActionMsg(undefined);
+    try {
+      for (const c of porActivar) {
+        await activateOwnerResourceHttps(establecimientoId, c.recursoId);
+      }
+      setUx02ActionMsg("Canchas activadas correctamente.");
+      setReloadTick((t) => t + 1);
+    } catch (err) {
+      setUx02ActionError(describeCf01Error(err).message);
+    } finally {
+      setUx02Submitting(false);
+    }
+  }
+
+  async function handleEmitirDeclaracion() {
+    const rev = estadoCanchas?.revisionEspacial ?? espacio?.revisionUltima;
+    if (rev === null || rev === undefined) {
+      setUx02ActionError("Primero configura al menos una cancha antes de registrar la declaración.");
+      return;
+    }
+    setUx02Submitting(true);
+    setUx02ActionError(undefined);
+    setUx02ActionMsg(undefined);
+    try {
+      await postDeclaracionCompromisosHttps(
+        establecimientoId,
+        { tipo: declaracionTipo, revisionEspacial: rev },
+        createIdempotencyKey(),
+      );
+      setUx02ActionMsg("Manifestación del propietario registrada.");
+      setReloadTick((t) => t + 1);
+    } catch (err) {
+      setUx02ActionError(describeCf01Error(err).message);
+    } finally {
+      setUx02Submitting(false);
+    }
+  }
+
+  async function handleRevocarDeclaracion(declaracionId: string) {
+    setUx02Submitting(true);
+    setUx02ActionError(undefined);
+    setUx02ActionMsg(undefined);
+    try {
+      await postRevocarDeclaracionHttps(
+        establecimientoId,
+        declaracionId,
+        "Actualización de compromisos externos por el propietario",
+        createIdempotencyKey(),
+      );
+      setUx02ActionMsg("Declaración revocada. Registra una nueva manifestación cuando estés listo.");
+      setReloadTick((t) => t + 1);
+    } catch (err) {
+      setUx02ActionError(describeCf01Error(err).message);
+    } finally {
+      setUx02Submitting(false);
+    }
+  }
+
   return (
     <div className="cf01-page">
       <header className="cf01-page-header">
         <div>
-          <div className="m02-eyebrow">Configuración de espacios · UI-P18</div>
+          <div className="m02-eyebrow">Configuración de canchas</div>
           <h1 className="m02-page-title">{placeName}</h1>
           <p className="m02-page-subtitle">
-            Organiza tus espacios físicos y define qué recursos se reservan por separado o combinados.
+            Administra tus canchas independientes y, si cuentas con una cancha grande, configura sus divisiones opcionales.
           </p>
         </div>
         <div className="cf01-header-actions">
+          <button
+            type="button"
+            className="m02-btn m02-btn-primary"
+            onClick={() => setNuevaCanchaOpen((prev) => !prev)}
+            data-testid="btn-anadir-cancha"
+          >
+            <Cf01Icon kind="plus" size={16} />
+            <span>Añadir cancha</span>
+          </button>
           <a
             href={ownerSpatialHttpsRoute(establecimientoId)}
             className="m02-btn m02-btn-secondary"
@@ -460,7 +661,7 @@ export function OwnerSpatialConfigHttpsPage({
               </span>
               <div>
                 <span className="cf01-status-label">
-                  {isFutureVigencia ? "Entra en vigor (America/Lima)" : "Vigente desde (America/Lima)"}
+                  {isFutureVigencia ? "Entra en vigor" : "Vigente desde"}
                 </span>
                 <strong className="cf01-status-value" title={espacio.vigenteDesde ?? undefined}>
                   {espacio.vigenteDesde ? formatLimaHuman(espacio.vigenteDesde) : "Sin fecha programada"}
@@ -472,15 +673,547 @@ export function OwnerSpatialConfigHttpsPage({
           {espacio.cobertura === "indeterminada" && (
             <div className="cf01-alert is-warn" role="status">
               <Cf01Icon kind="info" size={18} />
-              <div>
-                <strong>Habilitación pendiente:</strong> este establecimiento aún requiere validación operativa del administrador para aplicar cambios de distribución. No es posible autoacreditarse desde esta pantalla.
+              <div style={{ display: "grid", gap: 6 }}>
+                <span>
+                  <strong>¿La información sobre tus reservas y horarios ocupados está actualizada?</strong>{" "}
+                  La configuración necesita validación operativa antes de publicarse.
+                </span>
+                <div>
+                  <a
+                    href={`/cuenta/establecimientos/${encodeURIComponent(establecimientoId)}/ocupaciones`}
+                    className="m02-btn m02-btn-secondary m02-btn-sm"
+                    onClick={(e) => {
+                      e.preventDefault();
+                      onNavigate(`/cuenta/establecimientos/${encodeURIComponent(establecimientoId)}/ocupaciones`);
+                    }}
+                  >
+                    Revisar agenda operativa
+                  </a>
+                </div>
               </div>
             </div>
           )}
 
+          <section className="m02-glass-card cf01-card" aria-labelledby="canchas-registradas-title" data-testid="canchas-registradas-section">
+            {pasoSiguiente && (
+              <div
+                className={`cf01-alert ${estadoCanchas?.siguientePaso === "listo" ? "is-ok" : "is-warn"}`}
+                role="status"
+                style={{ marginBottom: 14, display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, flexWrap: "wrap" }}
+                data-testid="ux02-siguiente-paso-banner"
+              >
+                <div>
+                  <strong>{pasoSiguiente.titulo}</strong>
+                  <p style={{ margin: "4px 0 0" }}>{pasoSiguiente.descripcion}</p>
+                </div>
+                {pasoSiguiente.accionLabel && pasoSiguiente.ruta && (
+                  <a
+                    href={pasoSiguiente.ruta}
+                    className="m02-btn m02-btn-secondary m02-btn-sm"
+                    onClick={(e) => {
+                      e.preventDefault();
+                      onNavigate(pasoSiguiente.ruta!);
+                    }}
+                  >
+                    {pasoSiguiente.accionLabel}
+                  </a>
+                )}
+                {estadoCanchas?.siguientePaso === "activar_canchas" && (
+                  <button
+                    type="button"
+                    className="m02-btn m02-btn-primary m02-btn-sm"
+                    disabled={ux02Submitting}
+                    onClick={() => void handleActivarCanchasPendientes()}
+                  >
+                    {ux02Submitting ? "Activando…" : pasoSiguiente.accionLabel}
+                  </button>
+                )}
+              </div>
+            )}
+
+            {infoRevision && (
+              <div
+                style={{
+                  marginBottom: 14,
+                  padding: "10px 14px",
+                  borderRadius: 12,
+                  border: "1px solid var(--line)",
+                  background: "var(--surface)",
+                  display: "grid",
+                  gap: 6,
+                }}
+                data-testid="ux02-estado-revision"
+              >
+                <div>
+                  <strong>{infoRevision.textoActual}</strong>
+                </div>
+                {infoRevision.esProgramada && infoRevision.textoProgramada && (
+                  <div className="m02-hint" style={{ color: "var(--brand-dark)", fontWeight: 600 }}>
+                    {infoRevision.textoProgramada} — La nueva distribución se habilitará automáticamente al entrar en vigor.
+                  </div>
+                )}
+              </div>
+            )}
+
+            {ux02ActionMsg && (
+              <div className="cf01-alert is-ok" role="status" style={{ marginBottom: 12 }}>
+                {ux02ActionMsg}
+              </div>
+            )}
+            {ux02ActionError && (
+              <div className="cf01-alert is-error" role="alert" style={{ marginBottom: 12 }}>
+                {ux02ActionError}
+              </div>
+            )}
+
+            {nuevaCanchaOpen && (
+              <div
+                style={{
+                  marginBottom: 16,
+                  padding: 16,
+                  borderRadius: 14,
+                  border: "1px solid var(--brand)",
+                  background: "#faf8ff",
+                  display: "grid",
+                  gap: 12,
+                }}
+                data-testid="form-cancha-independiente"
+              >
+                <strong>Nueva cancha independiente</strong>
+                <label>
+                  Nombre de la cancha
+                  <input
+                    type="text"
+                    value={nuevaCanchaNombre}
+                    onChange={(e) => setNuevaCanchaNombre(e.target.value)}
+                    placeholder="Ej. Cancha 1"
+                    disabled={ux02Submitting}
+                  />
+                </label>
+                <label className="up-check-label">
+                  <input
+                    type="checkbox"
+                    checked={nuevaCanchaActivar}
+                    onChange={(e) => setNuevaCanchaActivar(e.target.checked)}
+                    disabled={ux02Submitting}
+                  />
+                  <span>Activar cancha al guardar</span>
+                </label>
+                <div style={{ display: "flex", gap: 8, flexWrap: "wrap", justifyContent: "flex-end" }}>
+                  <button
+                    type="button"
+                    className="m02-btn m02-btn-secondary"
+                    disabled={ux02Submitting}
+                    onClick={() => setNuevaCanchaOpen(false)}
+                  >
+                    Cancelar
+                  </button>
+                  <button
+                    type="button"
+                    className="m02-btn m02-btn-primary"
+                    disabled={ux02Submitting}
+                    onClick={() => void handleCrearCanchaIndependiente()}
+                  >
+                    {ux02Submitting ? "Guardando…" : "Guardar cancha"}
+                  </button>
+                </div>
+              </div>
+            )}
+
+            <div className="cf01-card-header" style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
+              <div>
+                <h2 id="canchas-registradas-title" className="cf01-card-title">
+                  Canchas registradas ({estadoCanchas ? estadoCanchas.canchas.length : canchasResumen.length})
+                </h2>
+                <p className="cf01-card-subtitle">
+                  Cada cancha nueva es independiente por defecto. Si una cancha puede dividirse en dos, usa el asistente opcional.
+                </p>
+              </div>
+              <button
+                type="button"
+                className="m02-btn m02-btn-secondary"
+                onClick={() => setAssistantOpen((prev) => !prev)}
+                data-testid="toggle-asistente-divisible"
+              >
+                {assistantOpen ? "Ocultar asistente de divisiones" : "Configurar cancha divisible"}
+              </button>
+            </div>
+
+            {estadoCanchas ? (
+              estadoCanchas.canchas.length === 0 ? (
+                <p className="m02-muted" style={{ margin: 0 }}>
+                  Aún no tienes canchas registradas. Pulsa «Añadir cancha» para crear tu primera cancha independiente.
+                </p>
+              ) : (
+                <div className="cf01-table-wrap">
+                  <table className="cf01-table" aria-label="Canchas del establecimiento">
+                    <thead>
+                      <tr>
+                        <th>Nombre</th>
+                        <th>Distribución</th>
+                        <th>Vigencia actual</th>
+                        <th>Estado comercial</th>
+                        <th>Acciones</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {estadoCanchas.canchas.map((c) => {
+                        const esProgramada = c.pendientes.includes("vigencia_programada") || c.papelVigente === null;
+                        return (
+                          <tr key={c.recursoId}>
+                            <td><strong>{c.nombre}</strong></td>
+                            <td>{describirPapelCancha(c)}</td>
+                            <td>
+                              {esProgramada ? (
+                                <span className="cf01-badge is-warn">Programada (aún no rige)</span>
+                              ) : c.pendientes.length > 0 ? (
+                                <span className="cf01-badge is-warn">
+                                  {c.pendientes.map(describirPendienteCancha).join(" · ")}
+                                </span>
+                              ) : (
+                                <span className="cf01-badge is-ok">Vigente</span>
+                              )}
+                            </td>
+                            <td>
+                              <span className={c.publicable ? "cf01-badge is-ok" : "cf01-badge is-warn"}>
+                                {c.publicable ? "Publicable" : c.activo ? "Activa (con pendientes)" : "Pendiente de activar"}
+                              </span>
+                            </td>
+                            <td>
+                              <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+                                <a
+                                  href={`/cuenta/establecimientos/${encodeURIComponent(establecimientoId)}/disponibilidad`}
+                                  className="m02-btn m02-btn-secondary m02-btn-sm"
+                                  onClick={(e) => {
+                                    e.preventDefault();
+                                    onNavigate(`/cuenta/establecimientos/${encodeURIComponent(establecimientoId)}/disponibilidad`);
+                                  }}
+                                >
+                                  Horarios
+                                </a>
+                                <a
+                                  href={`/cuenta/establecimientos/${encodeURIComponent(establecimientoId)}/recursos/${encodeURIComponent(c.recursoId)}`}
+                                  className="m02-btn m02-btn-secondary m02-btn-sm"
+                                  onClick={(e) => {
+                                    e.preventDefault();
+                                    onNavigate(`/cuenta/establecimientos/${encodeURIComponent(establecimientoId)}/recursos/${encodeURIComponent(c.recursoId)}`);
+                                  }}
+                                >
+                                  Tarifas y detalle
+                                </a>
+                              </div>
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              )
+            ) : canchasResumen.length === 0 ? (
+              <p className="m02-muted" style={{ margin: 0 }}>
+                Aún no tienes canchas registradas. Pulsa «Añadir cancha» para crear tu primera cancha independiente.
+              </p>
+            ) : (
+              <div className="cf01-table-wrap">
+                <table className="cf01-table" aria-label="Canchas del establecimiento">
+                  <thead>
+                    <tr>
+                      <th>Nombre</th>
+                      <th>Distribución</th>
+                      <th>Configuración</th>
+                      <th>Estado comercial</th>
+                      <th>Acciones</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {canchasResumen.map((c) => (
+                      <tr key={c.recursoId}>
+                        <td><strong>{c.nombre}</strong></td>
+                        <td>{c.etiquetaDistribucion}</td>
+                        <td>{c.estadoConfiguracion}</td>
+                        <td>
+                          <span className={c.activo ? "cf01-badge is-ok" : "cf01-badge is-warn"}>
+                            {c.estadoComercial}
+                          </span>
+                        </td>
+                        <td>
+                          <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+                            <a
+                              href={`/cuenta/establecimientos/${encodeURIComponent(establecimientoId)}/disponibilidad`}
+                              className="m02-btn m02-btn-secondary m02-btn-sm"
+                              onClick={(e) => {
+                                e.preventDefault();
+                                onNavigate(`/cuenta/establecimientos/${encodeURIComponent(establecimientoId)}/disponibilidad`);
+                              }}
+                            >
+                              Horarios
+                            </a>
+                            <a
+                              href={`/cuenta/establecimientos/${encodeURIComponent(establecimientoId)}/recursos/${encodeURIComponent(c.recursoId)}`}
+                              className="m02-btn m02-btn-secondary m02-btn-sm"
+                              onClick={(e) => {
+                                e.preventDefault();
+                                onNavigate(`/cuenta/establecimientos/${encodeURIComponent(establecimientoId)}/recursos/${encodeURIComponent(c.recursoId)}`);
+                              }}
+                            >
+                              Tarifas y detalle
+                            </a>
+                          </div>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+
+            {estadoCanchas && (
+              <div
+                style={{
+                  marginTop: 14,
+                  padding: 14,
+                  borderRadius: 12,
+                  border: "1px solid var(--line)",
+                  background: "var(--surface)",
+                  display: "grid",
+                  gap: 10,
+                }}
+                data-testid="ux02-declaracion-propietario"
+              >
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+                  <strong>Manifestación del propietario sobre sus compromisos externos</strong>
+                  <span className={estadoCanchas.declaracion.estado === "vigente" ? "cf01-badge is-ok" : "cf01-badge is-warn"}>
+                    {estadoCanchas.declaracion.estado === "vigente"
+                      ? "Vigente"
+                      : estadoCanchas.declaracion.estado === "ausente"
+                        ? "Sin declaración"
+                        : `Estado: ${estadoCanchas.declaracion.estado}`}
+                  </span>
+                </div>
+                {estadoCanchas.declaracion.estado === "vigente" ? (
+                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+                    <span className="m02-hint">
+                      Vigencia: {formatLimaHuman(estadoCanchas.declaracion.ventana.inicio)} – {formatLimaHuman(estadoCanchas.declaracion.ventana.fin)}
+                    </span>
+                    <button
+                      type="button"
+                      className="m02-btn m02-btn-secondary m02-btn-sm"
+                      disabled={ux02Submitting}
+                      onClick={() => {
+                        if (estadoCanchas.declaracion.estado === "vigente") {
+                          void handleRevocarDeclaracion(estadoCanchas.declaracion.declaracionId);
+                        }
+                      }}
+                    >
+                      Revocar manifestación
+                    </button>
+                  </div>
+                ) : (
+                  <div style={{ display: "flex", gap: 10, flexWrap: "wrap", alignItems: "end" }}>
+                    <label style={{ flex: "1 1 240px" }}>
+                      Tipo de manifestación
+                      <select
+                        value={declaracionTipo}
+                        onChange={(e) => setDeclaracionTipo(e.target.value as UX02DeclaracionTipo)}
+                        disabled={ux02Submitting}
+                      >
+                        <option value="sin_compromisos_pendientes">Sin compromisos externos pendientes</option>
+                        <option value="compromisos_registrados">Mis compromisos externos ya están registrados</option>
+                        <option value="requiere_revision">Requiere revisión posterior</option>
+                      </select>
+                    </label>
+                    <button
+                      type="button"
+                      className="m02-btn m02-btn-primary"
+                      disabled={ux02Submitting}
+                      onClick={() => void handleEmitirDeclaracion()}
+                    >
+                      {ux02Submitting ? "Registrando…" : "Registrar manifestación"}
+                    </button>
+                  </div>
+                )}
+              </div>
+            )}
+
+            {assistantOpen && (
+              <div
+                style={{
+                  marginTop: 14,
+                  padding: 16,
+                  borderRadius: 14,
+                  border: "1px solid var(--brand)",
+                  background: "#faf8ff",
+                  display: "grid",
+                  gap: 14,
+                }}
+                data-testid="asistente-cancha-divisible"
+              >
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+                  <strong>Asistente de cancha divisible · Paso {assistantStep} de 5</strong>
+                  <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+                    {([1, 2, 3, 4, 5] as const).map((s) => (
+                      <button
+                        key={s}
+                        type="button"
+                        className={assistantStep === s ? "m02-btn m02-btn-primary m02-btn-sm" : "m02-btn m02-btn-secondary m02-btn-sm"}
+                        onClick={() => setAssistantStep(s)}
+                      >
+                        {s}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                {assistantStep === 1 && (
+                  <div style={{ display: "grid", gap: 10 }}>
+                    <label>
+                      Nombre de la cancha principal
+                      <input
+                        type="text"
+                        value={nombreCompleta}
+                        onChange={(e) => setNombreCompleta(e.target.value)}
+                        placeholder="Ej. Cancha Principal"
+                      />
+                    </label>
+                    <div style={{ display: "flex", justifyContent: "flex-end" }}>
+                      <button type="button" className="m02-btn m02-btn-primary" onClick={() => setAssistantStep(2)}>
+                        Siguiente →
+                      </button>
+                    </div>
+                  </div>
+                )}
+
+                {assistantStep === 2 && (
+                  <div style={{ display: "grid", gap: 10 }}>
+                    <label className="up-check-label">
+                      <input
+                        type="checkbox"
+                        checked={esDivisible}
+                        onChange={(e) => setEsDivisible(e.target.checked)}
+                      />
+                      <span>Esta cancha puede dividirse en dos</span>
+                    </label>
+                    <p className="m02-hint" style={{ margin: 0 }}>
+                      {esDivisible
+                        ? "Se configurará una cancha completa y dos divisiones independientes."
+                        : "La cancha funcionará como un único recurso independiente."}
+                    </p>
+                    <div style={{ display: "flex", justifyContent: "space-between", gap: 8 }}>
+                      <button type="button" className="m02-btn m02-btn-secondary" onClick={() => setAssistantStep(1)}>
+                        ← Anterior
+                      </button>
+                      <button
+                        type="button"
+                        className="m02-btn m02-btn-primary"
+                        onClick={() => setAssistantStep(esDivisible ? 3 : 4)}
+                      >
+                        Siguiente →
+                      </button>
+                    </div>
+                  </div>
+                )}
+
+                {assistantStep === 3 && (
+                  <div style={{ display: "grid", gap: 10 }}>
+                    {!esDivisible ? (
+                      <p className="m02-hint" style={{ margin: 0 }}>
+                        Esta cancha está configurada como independiente. Activa «Esta cancha puede dividirse en dos» en el paso anterior si necesitas divisiones.
+                      </p>
+                    ) : (
+                      <div style={{ display: "grid", gap: 10, gridTemplateColumns: "repeat(auto-fit, minmax(min(200px, 100%), 1fr))" }}>
+                        <label>
+                          Nombre de la primera división
+                          <input
+                            type="text"
+                            value={nombreDivA}
+                            onChange={(e) => setNombreDivA(e.target.value)}
+                            placeholder="Cancha A"
+                          />
+                        </label>
+                        <label>
+                          Nombre de la segunda división
+                          <input
+                            type="text"
+                            value={nombreDivB}
+                            onChange={(e) => setNombreDivB(e.target.value)}
+                            placeholder="Cancha B"
+                          />
+                        </label>
+                      </div>
+                    )}
+                    <div style={{ display: "flex", justifyContent: "space-between", gap: 8 }}>
+                      <button type="button" className="m02-btn m02-btn-secondary" onClick={() => setAssistantStep(2)}>
+                        ← Anterior
+                      </button>
+                      <button type="button" className="m02-btn m02-btn-primary" onClick={() => setAssistantStep(4)}>
+                        Siguiente: Ver diagrama →
+                      </button>
+                    </div>
+                  </div>
+                )}
+
+                {assistantStep === 4 && (
+                  <div style={{ display: "grid", gap: 10 }}>
+                    <SpatialLayoutDiagram
+                      unidades={previewDivisible.unidades}
+                      asignaciones={previewDivisible.asignaciones}
+                      resourceNames={previewDivisible.resourceNames}
+                      categoria={placeCategory}
+                      unitLabels={previewDivisible.unitLabels}
+                    />
+                    <p className="m02-hint" style={{ margin: 0 }}>
+                      {esDivisible
+                        ? `Una reserva de ${nombreCompleta || "Cancha Principal"} bloquea ${nombreDivA || "Cancha A"} y ${nombreDivB || "Cancha B"}. Una reserva de ${nombreDivA || "Cancha A"} permite reservar ${nombreDivB || "Cancha B"}.`
+                        : `${nombreCompleta || "Cancha Principal"} funciona de manera independiente.`}
+                    </p>
+                    <div style={{ display: "flex", justifyContent: "space-between", gap: 8 }}>
+                      <button
+                        type="button"
+                        className="m02-btn m02-btn-secondary"
+                        onClick={() => setAssistantStep(esDivisible ? 3 : 2)}
+                      >
+                        ← Anterior
+                      </button>
+                      <button type="button" className="m02-btn m02-btn-primary" onClick={() => setAssistantStep(5)}>
+                        Siguiente: Revisar →
+                      </button>
+                    </div>
+                  </div>
+                )}
+
+                {assistantStep === 5 && (
+                  <div style={{ display: "grid", gap: 10 }}>
+                    <div>
+                      <strong>Resumen de la configuración</strong>
+                      <p className="m02-hint" style={{ margin: "4px 0 0" }}>
+                        {esDivisible
+                          ? `${nombreCompleta || "Cancha Principal"} divisible en ${nombreDivA || "Cancha A"} y ${nombreDivB || "Cancha B"}.`
+                          : `${nombreCompleta || "Cancha Principal"} como cancha independiente.`}
+                      </p>
+                    </div>
+                    <div style={{ display: "flex", justifyContent: "space-between", gap: 8 }}>
+                      <button type="button" className="m02-btn m02-btn-secondary" onClick={() => setAssistantStep(4)}>
+                        ← Anterior
+                      </button>
+                      <button
+                        type="button"
+                        className="m02-btn m02-btn-primary"
+                        disabled={ux02Submitting}
+                        onClick={() => void handleConfirmarAsistenteDivisible()}
+                      >
+                        {ux02Submitting ? "Guardando…" : "Confirmar"}
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
+          </section>
+
           <section className="m02-glass-card cf01-instant-bar" aria-label="Consultar configuración en una fecha y hora">
             <CivilDateTimePicker
-              label="Consultar distribución vigente en otra fecha y hora (America/Lima)"
+              label="Consultar distribución vigente en otra fecha y hora"
               value={fechaHoraConsulta}
               onChange={setFechaHoraConsulta}
               idPrefix="p18-consulta"
@@ -555,7 +1288,7 @@ export function OwnerSpatialConfigHttpsPage({
                         Historial de configuraciones ({espacio.historial.length})
                       </h2>
                       <p className="cf01-card-subtitle">
-                        Versiones guardadas y su fecha de entrada en vigor en America/Lima.
+                        Versiones guardadas y su fecha de entrada en vigor.
                       </p>
                     </div>
                   </div>
@@ -570,7 +1303,7 @@ export function OwnerSpatialConfigHttpsPage({
                         <tr>
                           <th>Versión</th>
                           <th>Estado</th>
-                          <th>Vigente desde (America/Lima)</th>
+                          <th>Vigente desde</th>
                         </tr>
                       </thead>
                       <tbody>
@@ -788,7 +1521,7 @@ export function OwnerSpatialConfigHttpsPage({
                   {wizardStep === 3 && (
                     <>
                       <CivilDateTimePicker
-                        label="Fecha y hora de entrada en vigor (America/Lima)"
+                        label="Fecha y hora de entrada en vigor"
                         value={vigenciaDesde}
                         onChange={setVigenciaDesde}
                         required

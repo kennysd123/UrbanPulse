@@ -11,6 +11,7 @@ import {
 import { Cf01Icon, CivilDateTimePicker } from "../../../shared/components/Cf01Ui";
 import "../../../shared/components/cf01.css";
 import { Loading } from "../../../shared/components/States";
+import { formatearFechaHora } from "../../../shared/format/fechaHora";
 import { formatLimaDateLabel } from "../../../shared/utils/civilDateTime";
 import {
   getOwnerEstablishmentHttps,
@@ -385,7 +386,7 @@ export function OwnerOccupationsHttpsPage({
     }
     const periodo = { inicio: createInicio.trim(), fin: createFin.trim(), zona: "America/Lima" as const };
     if (!isValidPeriodo(periodo) || periodo.inicio >= periodo.fin) {
-      setActionError("Periodo inválido: usa formato YYYY-MM-DDTHH:mm:ss en America/Lima con inicio < fin.");
+      setActionError("Ingresa una fecha y hora de inicio anterior a la de fin.");
       return;
     }
     const motivo = createMotivo.trim();
@@ -422,7 +423,7 @@ export function OwnerOccupationsHttpsPage({
     const periodo = { inicio: editInicio.trim(), fin: editFin.trim(), zona: "America/Lima" as const };
     const motivo = editMotivo.trim();
     if (!isValidPeriodo(periodo) || periodo.inicio >= periodo.fin || !motivo) {
-      setActionError("La corrección prospectiva requiere periodo válido (America/Lima, inicio < fin) y motivo operativo.");
+      setActionError("La corrección requiere un periodo válido (inicio anterior al fin) y motivo.");
       return;
     }
     const body: CF01Revision = editingRow.tipo === "restriccion"
@@ -506,7 +507,7 @@ export function OwnerOccupationsHttpsPage({
           <div className="m02-eyebrow">Agenda operativa · UI-P16</div>
           <h1 className="m02-page-title">{placeName}</h1>
           <p className="m02-page-subtitle">
-            Gestiona restricciones operativas y compromisos externos de tus recursos en America/Lima.
+            Administra bloqueos de horario y compromisos externos de tus canchas.
           </p>
         </div>
         <div className="cf01-header-actions">
@@ -621,13 +622,13 @@ export function OwnerOccupationsHttpsPage({
 
             <div className="cf01-filter-grid" aria-label="Filtros de consulta">
               <CivilDateTimePicker
-                label="Desde (America/Lima)"
+                label="Desde"
                 value={desde}
                 onChange={setDesde}
                 idPrefix="p16-desde"
               />
               <CivilDateTimePicker
-                label="Hasta (America/Lima)"
+                label="Hasta"
                 value={hasta}
                 onChange={setHasta}
                 idPrefix="p16-hasta"
@@ -868,7 +869,7 @@ export function OwnerOccupationsHttpsPage({
                               </div>
                             </div>
                             <p className="m02-muted">
-                              {o.periodo.inicio} – {o.periodo.fin} ({o.periodo.zona}) · Espacial rev. {o.revisionEspacial}
+                              {formatearFechaHora(o.periodo.inicio)} – {formatearFechaHora(o.periodo.fin)}
                             </p>
                             {o.motivo && <p className="cf01-motivo-line">Motivo: {o.motivo}</p>}
                             {o.esRevisionActual && o.estado === "vigente" && (

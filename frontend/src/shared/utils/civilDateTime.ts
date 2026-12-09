@@ -1,3 +1,5 @@
+import { formatearFecha, formatearFechaHora } from "../format/fechaHora";
+
 const CIVIL_PREFIX_RE = /^(\d{4}-\d{2}-\d{2})T(\d{2}:\d{2}(?::\d{2})?)$/;
 
 export function splitCivilDateTime(value: string): { date: string; time: string } {
@@ -26,39 +28,13 @@ export function joinCivilDateTime(date: string, time: string): string {
 export function formatLimaHuman(isoOrCivil: string): string {
   const trimmed = isoOrCivil.trim();
   if (!trimmed) return "";
-  // Civil ISO without offset: interpret as America/Lima (-05:00)
-  const target = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}$/.test(trimmed)
-    ? `${trimmed}-05:00`
-    : trimmed;
-  const parsed = new Date(target);
-  if (Number.isNaN(parsed.getTime())) return trimmed;
-  const dateStr = new Intl.DateTimeFormat("es-PE", {
-    timeZone: "America/Lima",
-    day: "2-digit",
-    month: "short",
-    year: "numeric",
-  }).format(parsed);
-  const timeStr = new Intl.DateTimeFormat("es-PE", {
-    timeZone: "America/Lima",
-    hour: "2-digit",
-    minute: "2-digit",
-    second: "2-digit",
-    hour12: false,
-  }).format(parsed);
-  return `${dateStr} · ${timeStr}`;
+  return formatearFechaHora(trimmed);
 }
 
 export function formatLimaDateLabel(civilIso: string): string {
   const { date } = splitCivilDateTime(civilIso);
   if (!date) return civilIso;
-  const parsed = new Date(`${date}T12:00:00-05:00`);
-  if (Number.isNaN(parsed.getTime())) return date;
-  return new Intl.DateTimeFormat("es-PE", {
-    timeZone: "America/Lima",
-    day: "2-digit",
-    month: "short",
-    year: "numeric",
-  }).format(parsed);
+  return formatearFecha(date);
 }
 
 export function isFutureTimestamp(isoOrCivil: string, nowMs = Date.now()): boolean {
