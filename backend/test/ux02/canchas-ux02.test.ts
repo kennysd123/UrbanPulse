@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
 import { test } from "node:test";
 import { ErrorCf01 } from "../../src/disponibilidad/aplicacion/gestion-ocupacion-cf01.js";
-import { fixtureUx02 } from "./fixture-ux02.js";
+import { fixtureUx02, ORIGEN_UX02 } from "./fixture-ux02.js";
 
 const clave = (k: string) => ({ "Idempotency-Key": k });
 const periodo = (inicio: string, fin: string) => ({ inicio, fin, zona: "America/Lima" });
@@ -215,6 +215,24 @@ test("B1: sin `vigenciaDesde` la revisión se desplaza tras el compromiso que ab
   assert.deepEqual([estado.revisionEspacial, estado.vigenteDesde, estado.cobertura], [2, "2026-12-05T16:00:00", "acreditada"]);
   const historial = (await http("GET", rutas.declaraciones(), tokens.prop)).cuerpo.historial;
   assert.deepEqual(historial.map((d: any) => [d.revisionEspacial, d.estado]), [[2, "vigente"], [1, "vigente"]]);
+
+  // OBS-UX02-BE-01: la configuración vigente y la programada se distinguen sin inferencias horarias en el cliente.
+  const c2 = automatica.cuerpo.resultado.recursosCreados[0].recursoId as string;
+  const cancha = (e: any, id: string) => e.canchas.find((c: any) => c.recursoId === id);
+  assert.deepEqual([estado.estadoRevision, estado.revisionVigente], ["programada", { revisionEspacial: 1, vigenteDesde: "2026-12-04T13:00:00" }]);
+  assert.deepEqual([cancha(estado, c2).tipo, cancha(estado, c2).papelVigente, cancha(estado, c2).publicable,
+    cancha(estado, c2).pendientes], ["independiente", null, false, ["vigencia_programada"]]);
+  assert.deepEqual([cancha(estado, "gras-ux02-1").papelVigente, cancha(estado, "gras-ux02-1").publicable], ["independiente", true]);
+  // La disponibilidad no anticipa la revisión programada: antes de las 16:00 la cancha nueva no está asignada.
+  const bloques = (await http("GET", rutas.horarios(c2, "2026-12-05"))).cuerpo.bloques;
+  const en = (hora: string) => bloques.find((b: any) => b.inicio.hora === hora);
+  assert.deepEqual([en("15:00").estado, en("15:00").tarifaCentimos], ["por_verificar", null]);
+  assert.deepEqual([en("16:00").estado, en("16:00").tarifaCentimos], ["libre", 8000]);
+  // Llegada la vigencia, la revisión 2 pasa a vigente.
+  f.fijar(Date.UTC(2026, 11, 5, 21, 0, 0)); // 16:00 Lima
+  const despues = (await http("GET", rutas.configuracion(), tokens.prop)).cuerpo;
+  assert.deepEqual([despues.estadoRevision, despues.revisionVigente.revisionEspacial, cancha(despues, c2).papelVigente,
+    cancha(despues, c2).publicable], ["vigente", 2, "independiente", true]);
 });
 
 test("B1: OBS01 sin inclusión de recursos nuevos no se falsifica; la validación técnica queda pendiente", async t => {
@@ -327,4 +345,72 @@ test("B1: una Reserva confirmada en una división bloquea la principal, también
   f.avanzar(601_000); // vence la retención: la Reserva sigue siendo impedimento durable
   await comprobar();
   assert.equal((await f.retener(b, "2026-12-06", 15, f.tokens.cliente(3))).estado, 201, "la otra división sigue disponible");
+});
+
+test("OBS-UX02-BE-02: recorrido autónomo del titular, de establecimiento vacío a disponibilidad comercial, sin operador", async t => {
+  // Única actuación del operador: OBS01 del establecimiento emitida al equiparlo, con inclusión de recursos nuevos.
+  const f = await fixtureUx02(t, { vacio: true });
+  const { http, rutas, tokens } = f;
+  const p = "/api/v1/propietario/establecimientos/est-ux02";
+  const acreditacionesIniciales = f.contar("disponibilidad_acreditaciones");
+  const estado = async () => (await http("GET", rutas.configuracion(), tokens.prop)).cuerpo;
+  const inicial = await estado();
+  assert.deepEqual([inicial.canchas, inicial.revisionEspacial, inicial.validacionTecnica, inicial.siguientePaso],
+    [[], null, "vigente", "registrar_horario"]);
+
+  // 1. Primera cancha independiente con su declaración (A); no se activa aún: falta horario y política.
+  const primera = await http("POST", rutas.configuracion(), tokens.prop, { revisionEsperada: null,
+    altas: [{ ref: "c1", nombre: "Cancha 1" }], activar: ["c1"], declaracion: { tipo: "sin_compromisos_pendientes" } }, clave("r-1"));
+  assert.equal(primera.estado, 201, "primera: " + primera.texto);
+  const c1 = primera.cuerpo.resultado.recursosCreados[0].recursoId as string;
+  assert.deepEqual(primera.cuerpo.resultado.noActivados, [{ recursoId: c1, pendientes: ["horario", "politica_comercial"] }]);
+  // 2. Segunda cancha independiente. CF01 no admite compromisos sobre canchas inactivas (`modalidad_incompatible`):
+  //    se registran tras activar (paso 6) o en la misma operación compuesta que activa la cancha.
+  f.avanzar(1_000);
+  const segunda = await http("POST", rutas.configuracion(), tokens.prop, { revisionEsperada: 1,
+    altas: [{ ref: "c2", nombre: "Cancha 2" }], declaracion: { tipo: "sin_compromisos_pendientes" } }, clave("r-2"));
+  assert.equal(segunda.estado, 201, "segunda: " + segunda.texto);
+  const c2 = segunda.cuerpo.resultado.recursosCreados[0].recursoId as string;
+  f.avanzar(1_000);
+  assert.deepEqual((await estado()).canchas.map((c: any) => [c.tipo, c.papelVigente, c.activo]),
+    [["independiente", "independiente", false], ["independiente", "independiente", false]]);
+  // 3. Horario de atención y política comercial desde la interfaz del titular.
+  const dias = Array.from({ length: 7 }, (_, i) => ({ diaSemana: i + 1,
+    intervalos: [{ horaApertura: "08:00", horaCierre: "23:00", diaSiguiente: false }] }));
+  const horario = await http("PUT", p + "/horarios-atencion", tokens.prop, { vigenteDesde: "2026-12-05", revisionEsperada: null, dias },
+    clave("h-1"));
+  assert.equal(horario.estado, 201, "horario: " + horario.texto);
+  const politica = await http("PUT", "/api/v1/establecimientos/est-ux02/politica-comercial-gras", tokens.prop, {
+    revisionEsperada: null, vigenteDesde: "2026-12-05T14:00:00", modalidadPago: "eleccion", adelanto: { tipo: "porcentaje_pb", valor: 3000 },
+    franjas: [{ tipo: "diurna", inicioHora: "08:00", finHora: "18:00", cruceMedianoche: false, tarifaCentimos: 8000 },
+      { tipo: "nocturna", inicioHora: "18:00", finHora: "23:00", cruceMedianoche: false, tarifaCentimos: 10000 }] }, clave("pol-1"));
+  assert.equal(politica.estado, 201, "politica: " + politica.texto);
+  // 4. El horario forma parte del contexto de la declaración: la interfaz guía su renovación.
+  const tras = await estado();
+  assert.deepEqual([tras.declaracion.estado, tras.siguientePaso], ["invalidada", "declarar_compromisos"]);
+  assert.equal((await http("POST", rutas.declaraciones(), tokens.prop, { tipo: "sin_compromisos_pendientes", revisionEspacial: 2 },
+    clave("d-renovada"))).estado, 201);
+  assert.equal((await estado()).siguientePaso, "activar_canchas");
+  // 5. Activación por la ruta M03 del titular.
+  for (const recurso of [c1, c2]) assert.equal((await http("POST", `${p}/recursos/${recurso}/activar`, tokens.prop, undefined,
+    { ...clave("act-" + recurso.slice(0, 8)), Origin: ORIGEN_UX02 })).estado, 200);
+  const listo = await estado();
+  assert.deepEqual([listo.siguientePaso, listo.cobertura, listo.validacionTecnica, listo.canchas.every((c: any) => c.publicable)],
+    ["listo", "acreditada", "vigente", true]);
+  // 6. Compromiso externo telefónico en CF01 sobre la cancha 2, ya activa y con cobertura del titular.
+  const compromiso = await http("POST", p + "/ocupaciones", tokens.prop, { tipo: "compromiso_externo", canal: "telefono",
+    recursoId: c2, revisionEspacialEsperada: 2, motivo: "Reserva telefónica",
+    periodo: periodo("2026-12-06T20:00:00", "2026-12-06T21:00:00") }, clave("ocu-1"));
+  assert.equal(compromiso.estado, 201, "compromiso: " + compromiso.texto);
+  // 7. Disponibilidad comercial: tarifas autoritativas y el compromiso externo bloquea solo su cancha.
+  const h1 = (await http("GET", rutas.horarios(c1, "2026-12-06"))).cuerpo.bloques;
+  const h2 = (await http("GET", rutas.horarios(c2, "2026-12-06"))).cuerpo.bloques;
+  const en = (b: any[], hora: string) => b.find(x => x.inicio.hora === hora);
+  assert.deepEqual([en(h1, "10:00").estado, en(h1, "10:00").tarifaCentimos, en(h1, "20:00").tarifaCentimos], ["libre", 8000, 10000]);
+  assert.deepEqual([en(h2, "20:00").estado, en(h2, "19:00").estado], ["bloqueado", "libre"]);
+  // 8. Dos clientes retienen a la vez canchas independientes.
+  assert.equal((await f.retener(c1, "2026-12-06", 19, f.tokens.cliente(1))).estado, 201);
+  assert.equal((await f.retener(c2, "2026-12-06", 19, f.tokens.cliente(2))).estado, 201);
+  // Sin acreditaciones nuevas del operador ni ficticias: OBS01 sigue siendo la emitida al equipar el establecimiento.
+  assert.equal(f.contar("disponibilidad_acreditaciones"), acreditacionesIniciales);
 });

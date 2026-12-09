@@ -79,17 +79,19 @@ const EJEMPLO_DECLARACION = {
 };
 const EJEMPLO_ESTADO = {
   establecimientoId: "huamanga-demo", consultadaEn: "2026-12-09T20:00:00.000Z", revisionEspacial: 2,
-  vigenteDesde: "2026-12-09T15:00:00", horario: "registrado", politicaComercial: "registrada", validacionTecnica: "vigente",
+  vigenteDesde: "2026-12-09T15:00:00", estadoRevision: "vigente",
+  revisionVigente: { revisionEspacial: 2, vigenteDesde: "2026-12-09T15:00:00" },
+  horario: "registrado", politicaComercial: "registrada", validacionTecnica: "vigente",
   cobertura: "acreditada", declaracion: EJEMPLO_DECLARACION,
   canchas: [
     { recursoId: "cancha-demo", nombre: "Cancha Principal", activo: true, tipo: "divisible", divisiones: ["cancha-a", "cancha-b"],
-      configuracionComercial: "heredada", publicable: true, pendientes: [] },
+      papelVigente: "divisible", configuracionComercial: "heredada", publicable: true, pendientes: [] },
     { recursoId: "cancha-a", nombre: "Cancha A", activo: true, tipo: "division", principalId: "cancha-demo",
-      configuracionComercial: "heredada", publicable: true, pendientes: [] },
+      papelVigente: "division", configuracionComercial: "heredada", publicable: true, pendientes: [] },
     { recursoId: "cancha-b", nombre: "Cancha B", activo: true, tipo: "division", principalId: "cancha-demo",
-      configuracionComercial: "heredada", publicable: true, pendientes: [] },
+      papelVigente: "division", configuracionComercial: "heredada", publicable: true, pendientes: [] },
     { recursoId: "cancha-2", nombre: "Cancha 2", activo: true, tipo: "independiente",
-      configuracionComercial: "propia", publicable: true, pendientes: [] },
+      papelVigente: "independiente", configuracionComercial: "propia", publicable: true, pendientes: [] },
   ],
   siguientePaso: "listo",
 };
@@ -120,7 +122,7 @@ const EJEMPLO_HORARIOS = {
 };
 
 const pendiente = { type: "string", enum: ["asignacion_espacial", "horario", "politica_comercial", "activacion",
-  "declaracion_propietario", "validacion_tecnica"] };
+  "declaracion_propietario", "validacion_tecnica", "vigencia_programada"] };
 const horaCivil = objeto({ fecha, hora: { type: "string", pattern: "^\\d{2}:\\d{2}$" } });
 
 export function openapiUx02() {
@@ -238,11 +240,17 @@ export function openapiUx02() {
         recursoId: id, nombre: { type: "string" }, activo: { type: "boolean" },
         tipo: { type: "string", enum: ["independiente", "divisible", "division"] },
         divisiones: arreglo(id), principalId: id,
+        papelVigente: { ...nulo({ type: "string", enum: ["independiente", "divisible", "division"] }),
+          description: "Papel en la revisión vigente ahora; null si la cancha solo figura en una revisión programada." },
         configuracionComercial: { type: "string", enum: ["heredada", "propia"] },
         publicable: { type: "boolean" }, pendientes: arreglo(pendiente),
-      }, ["recursoId", "nombre", "activo", "tipo", "configuracionComercial", "publicable", "pendientes"]),
+      }, ["recursoId", "nombre", "activo", "tipo", "papelVigente", "configuracionComercial", "publicable", "pendientes"]),
       UX02EstadoCanchas: objeto({
         establecimientoId: id, consultadaEn: fechaUtc, revisionEspacial: nulo(revision), vigenteDesde: nulo(civil),
+        estadoRevision: { ...nulo({ type: "string", enum: ["vigente", "programada"] }),
+          description: "Estado de la última revisión (la administrada): `programada` si `vigenteDesde` es posterior a `consultadaEn`." },
+        revisionVigente: { ...nulo(objeto({ revisionEspacial: revision, vigenteDesde: civil })),
+          description: "Revisión en vigor en `consultadaEn`; la disponibilidad actual se resuelve con ella, nunca con una programada." },
         horario: { type: "string", enum: ["registrado", "pendiente"] },
         politicaComercial: { type: "string", enum: ["registrada", "pendiente"] },
         validacionTecnica: { type: "string", enum: ["vigente", "pendiente"] },

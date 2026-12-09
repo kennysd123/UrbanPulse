@@ -50,7 +50,7 @@ export interface PuertoPreparacionCanchas {
 }
 
 export type PendienteCancha = "asignacion_espacial" | "horario" | "politica_comercial" | "activacion"
-  | "declaracion_propietario" | "validacion_tecnica";
+  | "declaracion_propietario" | "validacion_tecnica" | "vigencia_programada";
 export type SiguientePaso = "registrar_horario" | "registrar_politica_comercial" | "configurar_canchas"
   | "declarar_compromisos" | "activar_canchas" | "validacion_tecnica_pendiente" | "listo";
 
@@ -283,8 +283,13 @@ export class ConfiguracionCanchasCf01 {
 
   private estadoEn(id: string, ahora: number) {
     // La última revisión registrada (vigente o programada) es la configuración que el titular administra.
-    const base = this.espacio.revisiones(id).at(-1);
+    // La revisión vigente es la de mayor `desde` ≤ ahora; la disponibilidad (CF02) se resuelve por bloque y nunca
+    // anticipa una revisión programada. Ambas se informan por separado (OBS-UX02-BE-01).
+    const historia = this.espacio.revisiones(id);
+    const base = historia.at(-1);
+    const vigente = historia.filter(r => r.desde <= ahora).at(-1);
     const roles = papeles(base);
+    const rolesVigentes = papeles(vigente);
     const horario = this.preparacion.horarioRegistrado(id);
     const politica = this.preparacion.politicaRegistrada(id);
     const validacion = this.preparacion.validacionTecnica(id, ahora);
@@ -295,6 +300,7 @@ export class ConfiguracionCanchasCf01 {
         .find(d => d.revisionEspacial === base.revision) ?? { estado: "ausente" };
     const canchas = this.canchas.canchas(id).map(cancha => {
       const papel = roles.get(cancha.recursoId);
+      const papelVigente = rolesVigentes.get(cancha.recursoId)?.tipo ?? null;
       const pendientes: PendienteCancha[] = [
         ...(papel ? [] : ["asignacion_espacial" as const]),
         ...(horario ? [] : ["horario" as const]),
@@ -302,9 +308,10 @@ export class ConfiguracionCanchasCf01 {
         ...(cancha.activo ? [] : ["activacion" as const]),
         ...(cubierta ? [] : ["declaracion_propietario" as const]),
         ...(validacion ? [] : ["validacion_tecnica" as const]),
+        ...(papel && papelVigente === null ? ["vigencia_programada" as const] : []),
       ];
       return { recursoId: cancha.recursoId, nombre: cancha.nombre, activo: cancha.activo, ...(papel ?? { tipo: "independiente" }),
-        configuracionComercial: this.preparacion.configuracionComercial(cancha.recursoId),
+        papelVigente, configuracionComercial: this.preparacion.configuracionComercial(cancha.recursoId),
         publicable: pendientes.length === 0, pendientes };
     });
     const siguientePaso: SiguientePaso = !horario ? "registrar_horario"
@@ -316,6 +323,8 @@ export class ConfiguracionCanchasCf01 {
     return {
       establecimientoId: id, consultadaEn: new Date(ahora).toISOString(),
       revisionEspacial: base?.revision ?? null, vigenteDesde: base ? civilCf01(base.desde) : null,
+      estadoRevision: base === undefined ? null : base.desde > ahora ? "programada" : "vigente",
+      revisionVigente: vigente ? { revisionEspacial: vigente.revision, vigenteDesde: civilCf01(vigente.desde) } : null,
       horario: horario ? "registrado" : "pendiente", politicaComercial: politica ? "registrada" : "pendiente",
       validacionTecnica: validacion ? "vigente" : "pendiente", cobertura: cubierta ? "acreditada" : "indeterminada",
       declaracion, canchas, siguientePaso,

@@ -11,15 +11,18 @@ import { join } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
 import type { TestContext } from "node:test";
 import { ConfiguracionCanchasCf01 } from "../../src/disponibilidad/aplicacion/configuracion-canchas.js";
+import { GestionHorarioM04, permisosM04 } from "../../src/disponibilidad/aplicacion/gestion-horario-m04.js";
 import { GestionOcupacionCf01 } from "../../src/disponibilidad/aplicacion/gestion-ocupacion-cf01.js";
 import { AutoridadCf01 } from "../../src/disponibilidad/infraestructura/autoridad-cf01.js";
 import { AutoridadPilotoM04 } from "../../src/disponibilidad/infraestructura/autoridad-piloto-m04.js";
 import { huellaJson } from "../../src/disponibilidad/infraestructura/identidad-base-disponibilidad.js";
 import type { PoliticaPiloto } from "../../src/disponibilidad/infraestructura/politica-operativa-piloto.js";
 import { PreparacionCanchasSql } from "../../src/disponibilidad/infraestructura/preparacion-canchas-sql.js";
+import { RepositorioHorariosM04 } from "../../src/disponibilidad/infraestructura/repositorio-horarios-m04.js";
 import { RepositorioOcupacionCf01 } from "../../src/disponibilidad/infraestructura/repositorio-ocupacion-cf01.js";
 import { crearHttpCf01 } from "../../src/disponibilidad/presentacion/http-cf01.js";
 import { crearHttpConfiguracionCanchas } from "../../src/disponibilidad/presentacion/http-configuracion-canchas.js";
+import { crearHttpDisponibilidad } from "../../src/disponibilidad/presentacion/http-disponibilidad-https.js";
 import { revisionTitularDe } from "../../src/establecimientos/infraestructura/repositorio-politica-comercial-gras-sql.js";
 import { RepositorioEstablecimientosHttps } from "../../src/establecimientos/infraestructura/repositorio-establecimientos-https.js";
 import type { ProveedorPagos } from "../../src/pagos/aplicacion/puertos.js";
@@ -27,7 +30,9 @@ import type { Evidencia } from "../../src/pagos/dominio/pago.js";
 import { RepositorioContinuidadGrasSql } from "../../src/pagos/infraestructura/repositorio-continuidad-gras-sql.js";
 import { abrirBaseHttps, MIGRACIONES_HTTPS_V8 } from "../../src/piloto/infraestructura/base-https.js";
 import { RepositorioEspacioCf01 } from "../../src/recursos/infraestructura/repositorio-espacio-cf01.js";
+import { GestionRecursosHttps } from "../../src/recursos/aplicacion/gestion-https.js";
 import { RepositorioRecursosHttps } from "../../src/recursos/infraestructura/repositorio-recursos-https.js";
+import { crearHttpRecursos } from "../../src/recursos/presentacion/http-recursos-https.js";
 import { componerInicioComercialGras, crearGuardasCompromisosComerciales } from "../../src/reservas/infraestructura/composicion-inicio-gras.js";
 import { AccesoUsuarios } from "../../src/usuarios/aplicacion/acceso-usuarios.js";
 import { RepositorioAccesoSql } from "../../src/usuarios/infraestructura/repositorio-acceso-sql.js";
@@ -43,7 +48,7 @@ const POLITICA_OPERADOR: PoliticaPiloto = {
 
 export type Respuesta = { estado: number; cuerpo: any; texto: string; headers: Headers };
 
-function sembrar(db: DatabaseSync, ahora: number, sinPolitica: boolean) {
+function sembrar(db: DatabaseSync, ahora: number, sinPolitica: boolean, vacio: boolean) {
   const cuenta = (id: string, correo: string, rol: string) => {
     db.prepare("INSERT INTO usuarios_cuenta (id, correo, habilitada, creada_en) VALUES (?, ?, 1, ?)").run(id, correo, ahora);
     db.prepare("INSERT INTO usuarios_rol (cuenta_id, rol) VALUES (?, ?)").run(id, rol);
@@ -59,6 +64,8 @@ function sembrar(db: DatabaseSync, ahora: number, sinPolitica: boolean) {
   };
   establecimiento("est-ux02", "prop-ux02");
   establecimiento("est-ajeno-ux02", "prop-ajeno-ux02");
+  // Establecimiento recién publicado: sin canchas, horario, revisión espacial ni política (recorrido del titular).
+  if (vacio) return;
   db.prepare(`INSERT INTO recursos (id, establecimiento_id, nombre, modalidad, activo)
     VALUES ('gras-ux02-1', 'est-ux02', 'Cancha B1', 'gras_sintetico', 1)`).run();
   const semana = JSON.stringify([1, 2, 3, 4, 5, 6, 7].map(diaSemana => ({ diaSemana,
@@ -82,13 +89,14 @@ function sembrar(db: DatabaseSync, ahora: number, sinPolitica: boolean) {
     ] }), ahora);
 }
 
-export async function fixtureUx02(t: TestContext, opciones: { incluirNuevosRecursos?: boolean; sinPolitica?: boolean } = {}) {
+export async function fixtureUx02(t: TestContext,
+  opciones: { incluirNuevosRecursos?: boolean; sinPolitica?: boolean; vacio?: boolean } = {}) {
   const dir = mkdtempSync(join(tmpdir(), "ux02-"));
   const ruta = join(dir, "ux02.sqlite");
   const db = abrirBaseHttps(ruta, MIGRACIONES_HTTPS_V8);
   let ahora = AHORA_UX02;
   const reloj = () => ahora;
-  sembrar(db, ahora, opciones.sinPolitica ?? false);
+  sembrar(db, ahora, opciones.sinPolitica ?? false, opciones.vacio ?? false);
 
   const secretos = new SecretosUsuarios();
   const acceso = new AccesoUsuarios(new RepositorioAccesoSql(db), secretos, randomUUID, reloj, 3_600_000);
@@ -139,10 +147,18 @@ export async function fixtureUx02(t: TestContext, opciones: { incluirNuevosRecur
   const configuracion = new ConfiguracionCanchasCf01(gestionCf01, espacio, autoridadCf01, preparacion, preparacion, randomUUID);
   const atenderConfiguracion = crearHttpConfiguracionCanchas(gestionCf01, configuracion, ORIGEN_UX02);
   const atenderCf01 = crearHttpCf01(gestionCf01, ORIGEN_UX02);
+  // Rutas del titular que completan el recorrido (como en app-usuarios.ts): horario M04, recursos M03 y política M02.
+  const guardas = crearGuardasCompromisosComerciales(db);
+  const atenderHorarios = crearHttpDisponibilidad(new GestionHorarioM04(acceso, repoEst, repoRec, new RepositorioHorariosM04(db),
+    (id, a) => !ocupaciones.compromete(id, a) && !guardas.compromete(id, a, a) && autoridadM04.autorizarEfecto(id, a), randomUUID,
+    (_actor, p) => permisosM04.includes(p), reloj), ORIGEN_UX02);
+  const atenderRecursos = crearHttpRecursos(new GestionRecursosHttps(acceso, repoEst, repoRec, randomUUID), ORIGEN_UX02);
 
   const servidor = createServer((req: IncomingMessage, res: ServerResponse) => {
     void (async () => {
       if (!await atenderConfiguracion(req, res) && !await atenderCf01(req, res)
+        && !await atenderHorarios(req, res) && !await atenderRecursos(req, res)
+        && !await comp.atenderPoliticaComercial(req, res) && !await comp.atenderConfiguracionComercial(req, res)
         && !comp.atenderHorariosTarifas(req, res) && !comp.atenderCondicionesGras(req, res)
         && !await comp.atenderOperacionGrasB(req, res) && !await comp.atenderOperacionesGras(req, res)
         && !await comp.atenderReservasGras(req, res)) {
