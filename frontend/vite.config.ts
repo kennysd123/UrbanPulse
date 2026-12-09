@@ -73,6 +73,10 @@ export default defineConfig(({ command, mode }) => {
     proxy["^/api/v1/usuarios/(?:registro|sesion)$"] = httpsProxy;
     proxy["^/api/v1/establecimientos(?:/[A-Za-z0-9_-]{1,64})?(?:\\?.*)?$"] = httpsProxy;
     proxy["^/api/v1/canchas/[A-Za-z0-9_-]{1,64}/agenda(?:\\?.*)?$"] = httpsProxy;
+    // UX02 (B1/B2): horarios-tarifas pública, estado y operación compuesta de canchas, declaraciones del titular.
+    proxy["^/api/v1/canchas/[A-Za-z0-9_-]{1,64}/horarios-tarifas(?:\\?.*)?$"] = httpsProxy;
+    proxy["^/api/v1/propietario/establecimientos/[A-Za-z0-9_-]{1,64}/configuracion-canchas(?:\\?.*)?$"] = httpsProxy;
+    proxy["^/api/v1/propietario/establecimientos/[A-Za-z0-9_-]{1,64}/declaraciones-compromisos(?:/[A-Za-z0-9_-]{1,64}/revocacion)?(?:\\?.*)?$"] = httpsProxy;
     proxy["^/api/v1/propietario/establecimientos(?:/[A-Za-z0-9_-]{1,64})?(?:\\?.*)?$"] = httpsProxy;
     proxy["^/api/v1/propietario/establecimientos/[A-Za-z0-9_-]{1,64}/recursos(?:/[A-Za-z0-9_-]{1,64}(?:/(?:activar|desactivar))?)?(?:\\?.*)?$"] = httpsProxy;
     proxy["^/api/v1/propietario/establecimientos/[A-Za-z0-9_-]{1,64}/horarios-atencion(?:\\?.*)?$"] = httpsProxy;

@@ -7,7 +7,10 @@ param(
     # Base SQLite y registros fuera del repositorio. Por defecto: _runtime/UX02/demo-<carpeta del worktree>.
     [string]$Runtime,
     # Carpeta de scripts/certificados-desarrollo.ps1 (CA local UX02 y hoja localhost/127.0.0.1).
-    [string]$Tls
+    [string]$Tls,
+    # Habilita el autorregistro de clientes (URBANPULSE_USUARIOS_REGISTRO=1) solo en esta instancia local.
+    # Desactivado por defecto, como en demo-pagos.ps1; útil para probar reservas simultáneas con varias cuentas.
+    [switch]$RegistroClientes
 )
 # Demostración UX02: compone demo-pagos.ps1 con puertos, base y certificados propios.
 # El manifiesto OBS01 que emite el sembrador incluye los recursos nuevos (decisión 3 de approval.md, opción
@@ -33,5 +36,11 @@ foreach ($archivo in @($hoja, $clave, $ca)) {
 # Toolchain exigida (Node 24.22.3) si está disponible en el runtime compartido.
 $portable = Join-Path (Split-Path -Parent $raiz) '_runtime/A4/toolchain/node-v24.22.3-win-x64'
 if (Test-Path -LiteralPath (Join-Path $portable 'node.exe')) { $env:Path = "$portable;$env:Path" }
-& $demo -PuertoApi $PuertoApi -PuertoWeb $PuertoWeb -Runtime $Runtime -CertificadoHoja $hoja -ClaveHoja $clave -CaDesarrollo $ca `
-    -IncluirNuevosRecursos
+$registroPrevio = $env:URBANPULSE_USUARIOS_REGISTRO
+if ($RegistroClientes) { $env:URBANPULSE_USUARIOS_REGISTRO = '1' } else { Remove-Item Env:URBANPULSE_USUARIOS_REGISTRO -ErrorAction SilentlyContinue }
+try {
+    & $demo -PuertoApi $PuertoApi -PuertoWeb $PuertoWeb -Runtime $Runtime -CertificadoHoja $hoja -ClaveHoja $clave -CaDesarrollo $ca `
+        -IncluirNuevosRecursos
+} finally {
+    if ($null -eq $registroPrevio) { Remove-Item Env:URBANPULSE_USUARIOS_REGISTRO -ErrorAction SilentlyContinue } else { $env:URBANPULSE_USUARIOS_REGISTRO = $registroPrevio }
+}

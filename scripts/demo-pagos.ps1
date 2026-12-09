@@ -104,7 +104,7 @@ try {
     EsperarServidor $web $procesos
     Write-Output "UrbanPulse $web"
     Write-Output "Swagger $api/docs"
-    Write-Output 'Enter para detener. Desde otra consola: ./scripts/demo-pagos.ps1 -Detener'
+    Write-Output "Enter para detener. Desde otra consola: ./scripts/demo-pagos.ps1 -Detener -Runtime '$runtime'"
     while (!(Test-Path -LiteralPath $senalDetener) -and !@($procesos | Where-Object HasExited).Count) {
         if (![Console]::IsInputRedirected -and [Console]::KeyAvailable) {
             if ([Console]::ReadKey($true).Key -eq [ConsoleKey]::Enter) { break }
