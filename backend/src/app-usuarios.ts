@@ -10,7 +10,9 @@ import { SecretosUsuarios } from "./usuarios/infraestructura/secretos-acceso.js"
 import { crearHttpUsuarios } from "./usuarios/presentacion/http-usuarios.js";
 import { crearSwaggerUsuarios } from "./usuarios/presentacion/swagger-usuarios.js";
 
-import { abrirBaseHttps, MIGRACIONES_HTTPS_V7 } from "./piloto/infraestructura/base-https.js";
+import { componerPagosHttps, entornoPagos, proveedorDemostracion } from "./piloto/infraestructura/composicion-pagos-https.js";
+import { openapiPreferenciasMp } from "./pagos/presentacion/openapi-preferencias.js";
+import { abrirBaseHttps, MIGRACIONES_HTTPS_V8 } from "./piloto/infraestructura/base-https.js";
 import { AutoridadCf01 } from "./disponibilidad/infraestructura/autoridad-cf01.js";
 import { GestionOcupacionCf01 } from "./disponibilidad/aplicacion/gestion-ocupacion-cf01.js";
 import { RepositorioOcupacionCf01 } from "./disponibilidad/infraestructura/repositorio-ocupacion-cf01.js";
@@ -93,7 +95,13 @@ async function aprovisionar(acceso: AccesoUsuarios): Promise<void> {
 async function iniciar(): Promise<void> {
   const vigenciaMs = entero("URBANPULSE_USUARIOS_SESION_MIN", 60, 1440) * 60_000;
   const rutaBase = requerido("URBANPULSE_USUARIOS_SQLITE");
-  const db = abrirBaseHttps(rutaBase, MIGRACIONES_HTTPS_V7);
+  const modoPagos = entornoPagos(process.env.URBANPULSE_PAGOS_MODO);
+  const db = abrirBaseHttps(rutaBase, MIGRACIONES_HTTPS_V8);
+  const baseDemo = db.prepare("SELECT entorno FROM disponibilidad_instancia WHERE unica=1").get()?.entorno === "demostracion-m08";
+  if (baseDemo !== (modoPagos === "demostracion")) {
+    db.close();
+    throw new Error("La base no corresponde al entorno de pagos");
+  }
   const secretos = new SecretosUsuarios();
   const acceso = new AccesoUsuarios(new RepositorioAccesoSql(db), secretos,
     randomUUID, Date.now, vigenciaMs);
@@ -133,6 +141,8 @@ async function iniciar(): Promise<void> {
           },
           openapiOperacionGrasB(),
           openapiReservasGras(),
+          openapiPreferenciasMp().api,
+          openapiPreferenciasMp().raiz,
         )
       : undefined;
     const origen = requerido("URBANPULSE_USUARIOS_ORIGEN");
@@ -170,13 +180,17 @@ async function iniciar(): Promise<void> {
         leer: consulta => horarios.leer(consulta),
         listarGrasActivos: id => repoRecursos.listarGrasActivos(id),
       }, (id, ahora) => ocupaciones.compromete(id, ahora) || compromisosComerciales.compromete(id, ahora, ahora)), origen);
+    const demostracion = modoPagos === "demostracion" ? proveedorDemostracion(rutaBase) : null;
     const inicioComercialGras = componerInicioComercialGras({
       db,
       acceso,
       secretos,
       origen,
       autoridadM04,
+      proveedorPagos: demostracion?.proveedor,
+      ambientePagos: demostracion?.ambiente,
     });
+    const pagos = componerPagosHttps(db, inicioComercialGras, origen, repoEstablecimientos, modoPagos);
     const servidor = createServer({
       key: readFileSync(requerido("URBANPULSE_USUARIOS_TLS_CLAVE")),
       cert: readFileSync(requerido("URBANPULSE_USUARIOS_TLS_CERT")),
@@ -187,6 +201,7 @@ async function iniciar(): Promise<void> {
         && !await inicioComercialGras.atenderPoliticaComercial(req, res)
         && !await inicioComercialGras.atenderConfiguracionComercial(req, res)
         && !inicioComercialGras.atenderCondicionesGras(req, res)
+        && !await pagos.atender(req, res)
         && !await inicioComercialGras.atenderOperacionGrasB(req, res)
         && !await inicioComercialGras.atenderOperacionesGras(req, res)
         && !await inicioComercialGras.atenderReservasGras(req, res)) {
@@ -198,7 +213,10 @@ async function iniciar(): Promise<void> {
       if (db.isOpen) db.close();
       process.exitCode = 1;
     });
-    servidor.once("close", () => { if (db.isOpen) db.close(); });
+    servidor.once("close", () => {
+      demostracion?.cerrar();
+      if (db.isOpen) db.close();
+    });
     servidor.listen(puerto, "127.0.0.1", () => console.info(`Usuarios HTTPS en https://127.0.0.1:${puerto}`));
   } catch (error) {
     db.close();

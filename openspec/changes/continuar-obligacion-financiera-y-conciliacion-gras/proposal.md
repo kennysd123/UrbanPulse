@@ -27,3 +27,6 @@ Ninguna.
 - A3 ya está en composición integrada. R1/R2A conserva sus componentes internos y arnés históricos. El incremento propone extensiones acotadas de M08, con composición, esquema global, HTTP/OpenAPI y OBS01 de custodia compartida. SQLite queda en v6 hasta decisión conjunta.
 - RF11/18/19, DP-03/04/12 y N04–N08 son referencias normativas conforme a su alcance vigente. ADR-012 sigue propuesto, RF13 y las decisiones operativas de PC-05/07/08/10/11 siguen pendientes. Este expediente no sustituye el change de confirmación ni el de inicio comercial.
 
+## Extensión R2B propuesta sobre Incremento B integrado
+
+El alcance anterior describe el corte original, ya integrado sobre SQLite v7 en `02bf1ac287b198df4f4f089f4343454a29c00b29`. Las tareas 2.1–2.4 de este mismo change ya cubren la evolución del proveedor. Ampliar gestion-operativa-pagos con el [adaptador candidato de Preferencias](anexos/arquitectura-preferencias-r2b.md) y el [plan de evidencia](anexos/sandbox-preferencias-r2b.md). Reutilizar la única raíz A3, tx coordinadas y E1–E5. El alcance adicional comprende vínculos por vendedor, sesión alojada, recuperación sin redisparo y multiplicidad de pagos. Las rutas, extensiones de esquema y operación externa quedan sujetas a revisión. El cambio actual es documental.

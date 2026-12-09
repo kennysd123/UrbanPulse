@@ -108,6 +108,12 @@ export class RepositorioEstablecimientosHttps implements AlmacenEstablecimientos
       .get(id)?.titular_id as string | undefined;
   }
 
+  tieneTitularidadVigente(titular: string): boolean {
+    return Boolean(this.db.prepare(`SELECT 1 FROM establecimientos_titularidad t
+      JOIN establecimientos e ON e.id = t.establecimiento_id
+      WHERE t.titular_id = ? AND e.estado <> 'retirado' LIMIT 1`).get(titular));
+  }
+
   publicacion(id: string) {
     const f = this.db.prepare("SELECT * FROM establecimientos WHERE id=? AND estado='publicado'").get(id) as Fila | undefined;
     if (!f) return;

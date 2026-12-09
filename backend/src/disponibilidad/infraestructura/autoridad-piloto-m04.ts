@@ -19,6 +19,7 @@ const escritoresIncrementoB = [
   "m08-continuidad-gras",
   "m05-confirmacion-reserva-gras",
 ] as const;
+const escritoresM08R2B = [...escritoresIncrementoB, "m08-continuidad-financiera-r2b"] as const;
 const alcanceTemporal = "todo-el-ambito-afectado";
 type Fuente = { id: string; estado: "excluida" | "conciliada_sin_compromisos" | "cubierta"; evidencia: string };
 type Operador = PoliticaPiloto["operadores"][number];
@@ -64,12 +65,13 @@ export class AutoridadPilotoM04 {
     const version = this.db.prepare("PRAGMA user_version").get()?.user_version;
     const familia = this.db.prepare("PRAGMA application_id").get()?.application_id;
     if (familia !== APLICACION_HTTPS || !fila || !idValido(fila.instancia)
-      || (version !== 4 && version !== 5 && version !== 6 && version !== 7) || fila.huella_esquema !== huellaEsquema(this.db)) {
+      || (version !== 4 && version !== 5 && version !== 6 && version !== 7 && version !== 8) || fila.huella_esquema !== huellaEsquema(this.db)) {
       throw new Error("Base de piloto incompatible");
     }
     return { instancia: fila.instancia, entornoVinculado: fila.entorno, version, esquema: String(fila.huella_esquema),
       perfil: "piloto-https", composicion: this.composicion,
-      escritores: version === 7 ? escritoresIncrementoB : version === 6 ? escritoresIncrementoA : version === 5 ? escritoresCf01 : escritores,
+      escritores: version === 8 ? escritoresM08R2B
+        : version === 7 ? escritoresIncrementoB : version === 6 ? escritoresIncrementoA : version === 5 ? escritoresCf01 : escritores,
       importadorHabilitado: false } as const;
   }
 

@@ -1,0 +1,94 @@
+[CmdletBinding()]
+param([switch]$Detener)
+$ErrorActionPreference = 'Stop'
+$PSNativeCommandUseErrorActionPreference = $false
+$raiz = Split-Path -Parent $PSScriptRoot
+$runtime = Join-Path $raiz '.ai-context/pagos-demostracion'
+$backend = Join-Path $raiz 'backend'
+$frontend = Join-Path $raiz 'frontend'
+$node = (Get-Command node.exe -ErrorAction Stop).Source
+$cert = Join-Path $runtime 'localhost.cert.pem'
+$clave = Join-Path $runtime 'localhost.key.pem'
+$puertoApi = 5443
+$puertoWeb = 5188
+$api = "https://127.0.0.1:$puertoApi"
+$web = "https://127.0.0.1:${puertoWeb}"
+New-Item -Path $runtime -ItemType Directory -Force | Out-Null
+$senalDetener = Join-Path $runtime 'detener'
+if ($Detener) {
+    New-Item -Path $senalDetener -ItemType File -Force | Out-Null
+    return
+}
+if (Test-Path -LiteralPath $senalDetener) { Remove-Item -LiteralPath $senalDetener }
+
+function EjecutarNode {
+    & $node @args
+    if ($LASTEXITCODE -ne 0) { throw "Node termino con salida $LASTEXITCODE." }
+}
+function EsperarServidor($url, $procesos) {
+    for ($i = 0; $i -lt 80; $i++) {
+        if (@($procesos | Where-Object HasExited).Count) { throw "Un servidor se detuvo. Consulta los logs en $runtime." }
+        & curl.exe --silent --output NUL --fail --max-time 1 --cacert $cert $url
+        if ($LASTEXITCODE -eq 0) { return }
+        Start-Sleep -Milliseconds 250
+    }
+    throw "El servidor no respondio en $url. Consulta los logs en $runtime."
+}
+if (!(Test-Path -LiteralPath $cert) -or !(Test-Path -LiteralPath $clave)) {
+    $configTls = Join-Path $runtime 'openssl.cnf'
+    @(
+        '[req]'
+        'distinguished_name = dn'
+        '[dn]'
+    ) | Set-Content -LiteralPath $configTls -Encoding ASCII
+    openssl req -config $configTls -x509 -newkey rsa:2048 -sha256 -days 30 -nodes -keyout $clave -out $cert -subj '/CN=localhost' -addext 'subjectAltName=DNS:localhost,IP:127.0.0.1'
+    if ($LASTEXITCODE -ne 0) { throw 'No se pudo generar el certificado local.' }
+}
+
+$variables = @{
+    URBANPULSE_USUARIOS_SQLITE = Join-Path $runtime 'urbanpulse.sqlite'
+    URBANPULSE_PAGOS_MODO = 'demostracion'
+    URBANPULSE_USUARIOS_ORIGIN = $web
+    URBANPULSE_USUARIOS_ORIGEN = $web
+    URBANPULSE_USUARIOS_PUERTO = "$puertoApi"
+    URBANPULSE_USUARIOS_DOCS = '1'
+    URBANPULSE_USUARIOS_TLS_CLAVE = $clave
+    URBANPULSE_USUARIOS_TLS_CERT = $cert
+    URBANPULSE_WEB_TLS_CLAVE = $clave
+    URBANPULSE_WEB_TLS_CERT = $cert
+    URBANPULSE_API_TLS_CA = $cert
+    URBANPULSE_PROPIETARIO_PERFIL = 'https'
+    URBANPULSE_API_HTTPS_TARGET = $api
+    VITE_URBANPULSE_M08_PAYMENTS_ENABLED = 'true'
+}
+$previas = @{}
+$procesos = @()
+try {
+    foreach ($nombre in $variables.Keys) {
+        $previas[$nombre] = [Environment]::GetEnvironmentVariable($nombre, 'Process')
+        [Environment]::SetEnvironmentVariable($nombre, $variables[$nombre], 'Process')
+    }
+    EjecutarNode (Join-Path $backend 'node_modules/typescript/bin/tsc') -p (Join-Path $backend 'tsconfig.json') --outDir (Join-Path $backend 'dist/pagos-demostracion')
+    EjecutarNode (Join-Path $backend 'scripts/sembrar-pagos-demostracion.mjs')
+
+    $procesos += Start-Process -FilePath $node -ArgumentList '"dist/pagos-demostracion/src/app-usuarios.js"' -WorkingDirectory $backend -PassThru -WindowStyle Hidden -RedirectStandardOutput (Join-Path $runtime 'api.log') -RedirectStandardError (Join-Path $runtime 'api.err.log')
+    EsperarServidor "$api/openapi.json" $procesos
+    # Vite recibe el destino real por la variable dedicada del proxy.
+    $procesos += Start-Process -FilePath $node -ArgumentList @('"node_modules/vite/bin/vite.js"', '--port', "$puertoWeb") -WorkingDirectory $frontend -PassThru -WindowStyle Hidden -RedirectStandardOutput (Join-Path $runtime 'web.log') -RedirectStandardError (Join-Path $runtime 'web.err.log')
+    EsperarServidor $web $procesos
+    Write-Output "UrbanPulse $web"
+    Write-Output "Swagger $api/docs"
+    Write-Output 'Enter para detener. Desde otra consola: ./scripts/demo-pagos.ps1 -Detener'
+    while (!(Test-Path -LiteralPath $senalDetener) -and !@($procesos | Where-Object HasExited).Count) {
+        if (![Console]::IsInputRedirected -and [Console]::KeyAvailable) {
+            if ([Console]::ReadKey($true).Key -eq [ConsoleKey]::Enter) { break }
+        }
+        Start-Sleep -Milliseconds 250
+    }
+} finally {
+    $procesos | Where-Object { !$_.HasExited } | Stop-Process
+    if (Test-Path -LiteralPath $senalDetener) { Remove-Item -LiteralPath $senalDetener }
+    foreach ($nombre in $previas.Keys) {
+        [Environment]::SetEnvironmentVariable($nombre, $previas[$nombre], 'Process')
+    }
+}

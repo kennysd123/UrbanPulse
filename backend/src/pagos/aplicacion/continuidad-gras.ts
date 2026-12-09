@@ -74,6 +74,9 @@ export interface EscrituraContinuidad extends LecturaContinuidad {
   preparar(contexto: Contexto, intento: Intento, principal: string, clave: string, ahora: MsUtc): void;
   observar(intento: Intento, evidencia: Evidencia, concordante: boolean, ahora: MsUtc, principal: string): void;
   incierto(intento: Intento, ahora: MsUtc, principal: string): void;
+  // El proveedor rechazó la creación sin crear pago (respuesta concluyente). Cierra el intento como rechazado
+  // verificado sin referencia de pago; libera la guarda de la operación.
+  cerrarSinEfecto(intento: Intento, motivo: string, ahora: MsUtc, principal: string): void;
   aplicar(contexto: Contexto, aplicacion: AplicacionGuardada, aprobado: Aprobacion): void;
 }
 export interface RepositorioContinuidad {
@@ -128,6 +131,7 @@ export class ContinuidadGras<Credencial> implements SituacionFinancieraPuertoM08
   }
 
   async despachar(credencial: Credencial, i: IdentidadA3, clave: string): Promise<Id> {
+    if (this.ambiente.proveedor === "mp-preferencias") throw new ErrorFinanciero("conflicto");
     const preparado = this.ambito.enEscritura((scope, ahora) => {
       const repo = this.repo.escribir(scope);
       const { c, principal } = this.autorizado(scope, repo, credencial, i, "despachar");
@@ -163,6 +167,9 @@ export class ContinuidadGras<Credencial> implements SituacionFinancieraPuertoM08
       const { c } = this.autorizado(corte, repo, credencial, i, "recuperar");
       const intento = repo.intento(c.operacionId, intentoId);
       if (!intento) throw new ErrorFinanciero("no_encontrado");
+      // El puerto histórico admite una sola evidencia. Preferencias exige enumerar todos los efectos.
+      if (intento.proveedor === "mp-preferencias" || intento.proveedor !== this.ambiente.proveedor ||
+          intento.entorno !== this.ambiente.entorno) throw new ErrorFinanciero("conflicto");
       return this.referencia(c, intento);
     });
     // El adaptador autentica la señal. Una señal válida tampoco reemplaza la consulta correlacionada.

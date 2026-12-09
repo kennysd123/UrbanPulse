@@ -587,7 +587,13 @@ export function componerInicioComercialGras(deps: DependenciasComposicionInicioG
     operacionesM05,
     continuidadM08,
     autenticarActor: autenticarSesionCliente,
+    revalidarActor: (corte: object, actor: Actor, rol: "cliente" | "propietario") => {
+      const resultado = revalidacionM01Rol.revalidar(corte as Corte, coordinador.ahoraEn(corte), actor, rol);
+      return resultado.ok ? resultado.valor.id : null;
+    },
     confirmacionReservas: confirmacionBundle.confirmacion,
+    // Puerto de vigencia M05 que la composición de pagos M08 (componerPreferenciasMp) recibe como `m05`.
+    lectorVigenciaM05: confirmacionBundle.lectorVigencia,
     consultasReservas,
     lectorEvaluaciones: confirmacionBundle.lectorEvaluaciones,
     lecturaReservasConfirmadas,

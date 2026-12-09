@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import logo from "../../assets/brand/logo-horizontal.png";
+import symbol from "../../assets/brand/simbolo.png";
 import {
   accountRoute,
   loginRoute,
@@ -23,6 +24,7 @@ export function PublicLayout({
 }) {
   const { status, principal } = useUserSession();
   const isHttpsProfile = appProfile === "https";
+  const checkout = isHttpsProfile && path.startsWith("/operaciones-gras/");
   const isAuthenticated = status === "authenticated" && Boolean(principal);
   const isClient = Boolean(isAuthenticated && principal?.roles.includes("cliente"));
   const isOwner = Boolean(isAuthenticated && principal?.roles.includes("propietario"));
@@ -31,10 +33,13 @@ export function PublicLayout({
   return (
     <>
       <a className="skip-link" href="#contenido">Saltar al contenido</a>
-      <header className="site-header">
+      <header className={checkout ? "site-header m08-checkout-header" : "site-header"}>
         <div className="site-width header-content">
           <a className="brand" href="/" aria-label="UrbanPulse, inicio">
-            <img src={logo} alt="" width="156" />
+            <picture>
+              {checkout && <source media="(max-width: 640px)" srcSet={symbol} />}
+              <img src={logo} alt="" width="156" />
+            </picture>
           </a>
           <nav className="main-nav" aria-label="Navegación principal">
             <a aria-current={path === "/" ? "page" : undefined} href="/">Inicio</a>

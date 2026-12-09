@@ -44,6 +44,11 @@ import {
   spatialEntryHttpsRoute,
 } from "../modules/recursos";
 import {
+  CheckoutPagosPanel,
+  isM08PaymentsFeatureEnabled,
+  OwnerVinculoFinancieroPanel,
+} from "../modules/pagos";
+import {
   DetalleReservaGrasHttpsPage,
   MisReservasGrasHttpsPage,
   misReservasGrasRoute,
@@ -209,9 +214,14 @@ export function App() {
     const ownerReservasDetailMatch = allowCf01Https
       ? path.match(/^\/cuenta\/establecimientos\/([^/]+)\/reservas-gras$/)
       : null;
+    const ownerPagosMatch =
+      allowCf01Https && isM08PaymentsFeatureEnabled()
+        ? path.match(/^\/cuenta\/pagos$/)
+        : null;
     const isSpatialRoute = Boolean(isSpatialEntry || spatialDetailMatch);
     const isOccupationsRoute = Boolean(isOccupationsEntry || occupationsDetailMatch);
     const isOwnerReservasRoute = Boolean(isOwnerReservasEntry || ownerReservasDetailMatch);
+    const isOwnerPagosRoute = Boolean(ownerPagosMatch);
 
     const isResourcesEntry = path === ownerResourcesEntryHttpsRoute;
     const isAvailabilityEntry = path === availabilityEntryHttpsRoute;
@@ -233,7 +243,7 @@ export function App() {
     );
 
     const ownerEditMatch =
-      !isResourcesRoute && !isAvailabilityRoute && !isSpatialRoute && !isOccupationsRoute && !isOwnerReservasRoute
+      !isResourcesRoute && !isAvailabilityRoute && !isSpatialRoute && !isOccupationsRoute && !isOwnerReservasRoute && !isOwnerPagosRoute
         ? path.match(/^\/cuenta\/establecimientos\/([^/]+)\/editar$/)
         : null;
     const ownerDetailMatch =
@@ -242,6 +252,7 @@ export function App() {
       !isSpatialRoute &&
       !isOccupationsRoute &&
       !isOwnerReservasRoute &&
+      !isOwnerPagosRoute &&
       path !== "/cuenta/establecimientos/nuevo" &&
       !ownerEditMatch
         ? path.match(/^\/cuenta\/establecimientos\/([^/]+)$/)
@@ -333,7 +344,10 @@ export function App() {
 
     let ownerPage = <OwnerHttpsListPage onNavigate={navigate} />;
     let breadcrumb = "Propietario / Mis establecimientos";
-    if (isOwnerReservasEntry) {
+    if (ownerPagosMatch) {
+      ownerPage = <OwnerVinculoFinancieroPanel onNavigate={navigate} />;
+      breadcrumb = "Propietario / Pagos / Vínculo financiero";
+    } else if (isOwnerReservasEntry) {
       ownerPage = <OwnerReservasGrasEntryPage onNavigate={navigate} />;
       breadcrumb = "Propietario / Reservas de gras";
     } else if (ownerReservasDetailMatch) {
@@ -548,7 +562,27 @@ export function App() {
   } else if (reservaGrasDetail && useHttpsPublic) {
     page = <DetalleReservaGrasHttpsPage reservaId={segment(reservaGrasDetail[1])} onNavigate={navigate} />;
   } else if (operacionGras && useHttpsPublic) {
-    page = <OperacionGrasHttpsPage procesoId={segment(operacionGras[1])} onNavigate={navigate} />;
+    const paymentsEnabled = isM08PaymentsFeatureEnabled();
+    page = (
+      <OperacionGrasHttpsPage
+        procesoId={segment(operacionGras[1])}
+        onNavigate={navigate}
+        renderCheckoutPanel={
+          paymentsEnabled
+            ? (op, _onReload, resumen) =>
+                ["retenida", "confirmada", "expirada"].includes(op.estado) ? (
+                  <CheckoutPagosPanel
+                    procesoId={op.procesoId}
+                    reservaConfirmadaId={op.estado === "confirmada" ? op.reservaId ?? undefined : undefined}
+                    onNavigate={navigate}
+                    reservaResumen={resumen}
+
+                  />
+                ) : null
+            : undefined
+        }
+      />
+    );
   } else if (courtAgenda) {
     page = useHttpsPublic || !CourtAgendaPage ? (
       <CourtAgendaHttpsPage

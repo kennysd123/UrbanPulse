@@ -48,7 +48,7 @@ export class AutoridadCf01 {
       const emisor = politica.operadores.find(operador => operador.principal === principal)!;
       const ahora = this.reloj();
       const identidad = this.base.identidad();
-      if ((identidad.version !== 5 && identidad.version !== 6 && identidad.version !== 7) || manifiesto.instancia !== identidad.instancia || manifiesto.entorno !== politica.entorno
+      if (identidad.version < 5 || manifiesto.instancia !== identidad.instancia || manifiesto.entorno !== politica.entorno
         || ahora >= manifiesto.venceEn || manifiesto.periodo.fin <= ahora) throw new Error("Composición o vigencia incompatible");
       this.db.prepare("UPDATE disponibilidad_instancia SET entorno=? WHERE unica=1 AND entorno IS NULL").run(politica.entorno);
       const contexto = this.contexto(manifiesto.establecimientoId, politica);
@@ -69,7 +69,7 @@ export class AutoridadCf01 {
     if (!textRef(motivo)) throw new Error("Revocación inválida");
     enEscritura(this.db, () => {
       this.base.privada(principal);
-      if ((this.base.identidad().version !== 5 && this.base.identidad().version !== 6 && this.base.identidad().version !== 7) || this.db.prepare(
+      if (this.base.identidad().version < 5 || this.db.prepare(
         "UPDATE cf01_acreditaciones SET revocada_en=?,revocada_por=?,motivo_revocacion=? WHERE id=? AND revocada_en IS NULL",
       ).run(this.reloj(), principal, motivo, id).changes !== 1) throw new Error("Revocación no aplicada");
     });
@@ -103,7 +103,7 @@ export class AutoridadCf01 {
 
   private contexto(id: string, politica: PoliticaPiloto): string | undefined {
     const contexto = this.base.contexto(id, politica);
-    if (!contexto || (contexto.base.version !== 5 && contexto.base.version !== 6 && contexto.base.version !== 7) || contexto.base.entornoVinculado !== politica.entorno
+    if (!contexto || contexto.base.version < 5 || contexto.base.entornoVinculado !== politica.entorno
       || contexto.recursos.length === 0) return;
     const horario = this.db.prepare("SELECT revision FROM disponibilidad_selector WHERE establecimiento_id=?").get(id);
     return huellaJson({ contexto, horario: horario?.revision ?? null });

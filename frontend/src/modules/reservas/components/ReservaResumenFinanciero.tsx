@@ -2,7 +2,7 @@ import {
   formatCentimosSoles,
   formatModalidadPagoLabel,
   type ModalidadPagoGras,
-} from "../../establecimientos/api/politicaComercialGras.https.api";
+} from "../../establecimientos";
 import type { ResumenFinancieroGras } from "../types/reservasGras.https";
 
 function formatMontoONoDisponible(centimos: number | null): string {

@@ -16,6 +16,8 @@ import { MIGRACION_RESULTADO_INICIO_GRAS } from "../../reservas/infraestructura/
 import { DDL_M08_CONTINUIDAD_GRAS } from "../../pagos/infraestructura/migracion-continuidad-gras.js";
 import { MIGRACION_RESERVAS_GRAS } from "../../reservas/infraestructura/migracion-reservas-gras.js";
 
+import { DDL_PREFERENCIAS_MP } from "../../pagos/infraestructura/migracion-preferencias.js";
+
 export const APLICACION_HTTPS = 0x55504d31;
 export const MIGRACIONES_HTTPS_V4 = [MIGRACION_USUARIOS, MIGRACION_ESTABLECIMIENTOS,
   MIGRACION_RECURSOS, MIGRACION_DISPONIBILIDAD] as const;
@@ -42,6 +44,11 @@ export const MIGRACION_INCREMENTO_B = [
 export const MIGRACIONES_HTTPS_V7 = [
   ...MIGRACIONES_HTTPS_V6,
   MIGRACION_INCREMENTO_B,
+] as const;
+
+export const MIGRACIONES_HTTPS_V8 = [
+  ...MIGRACIONES_HTTPS_V7,
+  DDL_PREFERENCIAS_MP,
 ] as const;
 
 export function enEscritura<T>(db: DatabaseSync, operacion: () => T): T {
@@ -99,12 +106,20 @@ export function abrirBaseHttps(ruta: string,
             throw new Error("Integridad referencial previa inválida");
           }
         }
+        const deltaPagos = migraciones[i] === DDL_PREFERENCIAS_MP;
+        if (deltaPagos) {
+          const identidad = db.prepare("SELECT huella_esquema FROM disponibilidad_instancia WHERE unica=1").get();
+          if (i !== 7 || identidad?.huella_esquema !== huellaEsquema(db)) throw new Error("Esquema v7 no acreditado");
+          if (db.prepare("PRAGMA foreign_key_check").all().length > 0) {
+            throw new Error("Integridad referencial previa inválida");
+          }
+        }
         db.exec(migraciones[i]);
         if (migraciones[i] === MIGRACION_DISPONIBILIDAD) identificarMigracionDisponibilidad(db);
-        if (migraciones[i] === MIGRACION_INCREMENTO_B && db.prepare("PRAGMA foreign_key_check").all().length > 0) {
+        if ((migraciones[i] === MIGRACION_INCREMENTO_B || deltaPagos) && db.prepare("PRAGMA foreign_key_check").all().length > 0) {
           throw new Error("Integridad referencial posterior inválida");
         }
-        if (migraciones[i] === MIGRACION_CF01 || migraciones[i] === MIGRACION_INCREMENTO_A || migraciones[i] === MIGRACION_INCREMENTO_B) {
+        if (migraciones[i] === MIGRACION_CF01 || migraciones[i] === MIGRACION_INCREMENTO_A || migraciones[i] === MIGRACION_INCREMENTO_B || deltaPagos) {
           db.prepare("UPDATE disponibilidad_instancia SET huella_esquema=? WHERE unica=1").run(huellaEsquema(db));
         }
         db.exec(`PRAGMA user_version = ${i + 1}`);

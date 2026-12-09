@@ -13,6 +13,7 @@ import { setTimeout as esperar } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { abrirBaseHttps } from "../../src/piloto/infraestructura/base-https.js";
+import { RUTAS_OPENAPI_PREFERENCIAS_MP, RUTAS_OPENAPI_PREFERENCIAS_MP_RAIZ } from "../../src/pagos/presentacion/openapi-preferencias.js";
 import { MIGRACION_USUARIOS } from "../../src/usuarios/infraestructura/migracion-usuarios.js";
 import { MIGRACION_ESTABLECIMIENTOS } from "../../src/establecimientos/infraestructura/migracion-establecimientos.js";
 import { MIGRACION_RECURSOS } from "../../src/recursos/infraestructura/migracion-recursos.js";
@@ -269,8 +270,12 @@ test("HTTPS real: proyección, validación, privacidad, degradación, calendario
     assert.equal(agenda.responses[200].content["application/json"].examples.jornadaCompleta.value.bloques.length, 16);
     assert.deepEqual(agenda.responses[200].content["application/json"].examples.cruceMedianoche.value.bloques[1].fin,
       { fecha: "2026-12-08", hora: "00:00" });
-    assert.equal(Object.values(api.paths as Record<string, object>).reduce(
-      (total, rutas) => total + Object.keys(rutas).filter(k => ["post", "get", "put", "patch", "delete", "head", "options"].includes(k)).length, 0),
+    // M08 R2: el runtime HTTPS integrado documenta además, exactamente, el contrato R2B; el inventario previo no cambia.
+    const rutasM08 = new Set([...Object.keys(RUTAS_OPENAPI_PREFERENCIAS_MP).map(ruta => "/api/v1" + ruta),
+      ...Object.keys(RUTAS_OPENAPI_PREFERENCIAS_MP_RAIZ)]);
+    assert.deepEqual(Object.keys(api.paths).filter(ruta => rutasM08.has(ruta)).sort(), [...rutasM08].sort());
+    assert.equal(Object.entries(api.paths as Record<string, object>).filter(([ruta]) => !rutasM08.has(ruta)).reduce(
+      (total, [, rutas]) => total + Object.keys(rutas).filter(k => ["post", "get", "put", "patch", "delete", "head", "options"].includes(k)).length, 0),
     registro ? 40 : 39);
     const baseDir = process.env.URBANPULSE_M04_R2_BASE;
     if (baseDir) {

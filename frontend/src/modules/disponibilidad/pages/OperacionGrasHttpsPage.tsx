@@ -1,13 +1,15 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { ApiError } from "../../../shared/api/httpClient";
 import { EmptyState, Loading } from "../../../shared/components/States";
 import {
   formatCentimosSoles,
   formatLimaReadable,
   formatModalidadPagoLabel,
+  getPublicEstablishmentHttps,
   useIdentityIsolation,
 } from "../../establecimientos";
 import { loginRoute } from "../../usuarios";
+import { getPublicCourtAgendaHttps } from "../api/agendaPublica.https.api";
 import {
   getOperacionGrasHttps,
   parseClaveBloque,
@@ -26,9 +28,16 @@ function formatRemaining(venceEnIso: string, nowMs: number): string {
 export function OperacionGrasHttpsPage({
   procesoId,
   onNavigate,
+  renderCheckoutPanel,
 }: {
   procesoId: string;
   onNavigate: (to: string) => void;
+  renderCheckoutPanel?: (
+    op: OperacionGrasRespuesta,
+    onReload: () => void,
+    resumen: { fechaLabel?: string; horarioLabel?: string; duracionLabel?: string;
+      establecimientoNombre?: string; recursoNombre?: string; disponibilidadUrl?: string },
+  ) => ReactNode;
 }) {
   const {
     status: authStatus,
@@ -44,6 +53,27 @@ export function OperacionGrasHttpsPage({
   const [op, setOp] = useState<OperacionGrasRespuesta | null>(null);
   const [nowMs, setNowMs] = useState(() => Date.now());
   const reconciledZeroRef = useRef(false);
+  const [ficha, setFicha] = useState<{ establecimientoNombre: string; recursoNombre?: string;
+    disponibilidadUrl: string } | null>(null);
+  const primeraClave = op?.clavesDeBloque[0];
+  useEffect(() => {
+    setFicha(null);
+    const bloque = primeraClave && parseClaveBloque(primeraClave);
+    if (!renderCheckoutPanel || !bloque) return;
+    const ctrl = new AbortController();
+    getPublicCourtAgendaHttps(bloque.recursoId, bloque.fecha, ctrl.signal)
+      .then(agenda => getPublicEstablishmentHttps(agenda.establecimientoId, ctrl.signal))
+      .then(({ establecimiento }) => {
+        if (ctrl.signal.aborted) return;
+        setFicha({
+          establecimientoNombre: establecimiento.nombrePublico,
+          recursoNombre: establecimiento.recursos.find(r => r.recursoId === bloque.recursoId)?.nombre,
+          disponibilidadUrl: `/establecimientos/${encodeURIComponent(establecimiento.establecimientoId)}/recursos/${encodeURIComponent(bloque.recursoId)}?fecha=${bloque.fecha}`,
+        });
+      })
+      .catch(() => {});
+    return () => ctrl.abort();
+  }, [primeraClave, renderCheckoutPanel]);
 
   useEffect(() => {
     setOp(null);
@@ -218,6 +248,20 @@ export function OperacionGrasHttpsPage({
       ? `${firstParsed.fecha} · ${String(firstParsed.hora).padStart(2, "0")}:00–${String((lastParsed.hora + 1) % 24).padStart(2, "0")}:00 · Hora de Lima`
       : null;
 
+  if (renderCheckoutPanel && (isRetenida || isExpirada || hasReservaAutorizada)) {
+    return (
+      <div className="m08-operation" data-testid="operacion-gras-detail">
+        <h1>{hasReservaAutorizada ? "Tu reserva" : "Completar reserva"}</h1>
+        {renderCheckoutPanel(op, cargar, {
+          ...ficha,
+          fechaLabel: firstParsed?.fecha,
+          horarioLabel: horarioResumen?.replace(/^\d{4}-\d{2}-\d{2} · /, ""),
+          duracionLabel: op.clavesDeBloque.length ? `${op.clavesDeBloque.length} h` : undefined,
+        })}
+      </div>
+    );
+  }
+
   return (
     <div className="site-width" style={{ paddingBlock: 28, display: "grid", gap: 18, minWidth: 0 }} data-testid="operacion-gras-detail">
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 12, flexWrap: "wrap" }}>
@@ -345,6 +389,14 @@ export function OperacionGrasHttpsPage({
           </div>
         </details>
       </div>
+
+      {renderCheckoutPanel
+        ? renderCheckoutPanel(op, cargar, {
+            fechaLabel: firstParsed?.fecha,
+            horarioLabel: horarioResumen?.replace(/^\d{4}-\d{2}-\d{2} · /, ""),
+            duracionLabel: op.clavesDeBloque.length > 0 ? `${op.clavesDeBloque.length} h` : undefined,
+          })
+        : null}
     </div>
   );
 }

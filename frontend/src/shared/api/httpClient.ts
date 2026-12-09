@@ -18,6 +18,7 @@ export class ApiError extends Error {
     readonly fields: string[] = [],
     readonly code?: string,
     readonly retryAfterSeconds?: number,
+    readonly motivo?: string,
   ) {
     super("HTTP " + status);
   }
@@ -47,7 +48,8 @@ export async function call<T>(path: string, expectedStatus: number | number[], o
     const code = body && typeof body === "object" && "error" in body && typeof body.error === "string"
       ? body.error
       : undefined;
-    throw new ApiError(response.status, fields, code, parseRetryAfter(response.headers.get("retry-after")));
+    const motivo = typeof body?.motivo === "string" ? body.motivo : undefined;
+    throw new ApiError(response.status, fields, code, parseRetryAfter(response.headers.get("retry-after")), motivo);
   }
   if (response.status === 202 || response.status === 204) {
     return undefined as T;

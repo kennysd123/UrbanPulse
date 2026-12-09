@@ -70,10 +70,18 @@ test("R1-18 frontera HTTP: Swagger HTTPS conserva 22/23 y las huellas de la base
   }
 });
 
-test("fronteras M08 sin ciclos, dependencias ajenas, montaje productivo ni dobles", () => {
+test("fronteras M08 sin ciclos, dependencias ajenas ni dobles en el runtime HTTPS", () => {
   const backend = resolve("backend");
   const fuente = resolve(backend, "src");
   const pagos = resolve(fuente, "pagos");
+  const accesosR2B = new Map([
+    [resolve(fuente, "app-usuarios.ts"), [resolve(pagos, "presentacion", "openapi-preferencias.ts")]],
+    [resolve(fuente, "piloto", "infraestructura", "base-https.ts"), [resolve(pagos, "infraestructura", "migracion-preferencias.ts")]],
+    [resolve(fuente, "piloto", "infraestructura", "composicion-pagos-https.ts"), [
+      resolve(pagos, "aplicacion", "puertos.ts"), resolve(pagos, "infraestructura", "composicion-preferencias.ts"),
+      resolve(pagos, "infraestructura", "seguridad-preferencias.ts"),
+    ]],
+  ]);
   const archivos = globSync("**/*.ts", { cwd: fuente }).map(f => resolve(fuente, f));
   const grafo = new Map<string, string[]>();
   for (const archivo of archivos) {
@@ -97,9 +105,11 @@ test("fronteras M08 sin ciclos, dependencias ajenas, montaje productivo ni doble
       for (const imp of imports) {
         const destino = resolve(dirname(archivo), imp.fileName.replace(/\.js$/, ".ts"));
         const enPagos = destino.startsWith(pagos + sep);
+        assert.doesNotMatch(destino, /[\\/]test-m08[\\/]/);
+        if (enPagos && accesosR2B.get(archivo)?.includes(destino)) continue;
         if (enPagos && esComposicionA4 && permitidosComposicion.has(destino)) continue;
         assert.equal(enPagos, false,
-          "M08 no puede estar montado desde el perfil de producto");
+          "Importación M08 fuera de la composición autorizada");
       }
       continue;
     }
@@ -107,13 +117,18 @@ test("fronteras M08 sin ciclos, dependencias ajenas, montaje productivo ni doble
     const vecinos = [];
     for (const imp of imports) {
       const nombre = imp.fileName;
+      if (nombre === "node:crypto" && archivo === resolve(pagos, "infraestructura", "seguridad-preferencias.ts")) continue;
       if (nombre === "node:sqlite" && capa === "infraestructura") continue;
       assert.ok(nombre.startsWith("."), `${archivo} importa ${nombre}`);
       const destino = resolve(dirname(archivo), nombre.replace(/\.js$/, ".ts"));
       assert.ok(destino.startsWith(pagos + sep), `${archivo} importa módulo ajeno`);
       const capaDestino = relative(pagos, destino).split(sep)[0];
+      // R2B: Presentación depende de Aplicación; solo la raíz de composición modular ve Presentación.
       assert.ok(capaDestino === capa || capaDestino === "dominio" ||
-        (capa === "infraestructura" && capaDestino === "aplicacion"));
+        (capa === "infraestructura" && capaDestino === "aplicacion") ||
+        (capa === "presentacion" && capaDestino === "aplicacion") ||
+        (archivo === resolve(pagos, "infraestructura", "composicion-preferencias.ts") && capaDestino === "presentacion"),
+        `${archivo} cruza capas hacia ${destino}`);
       vecinos.push(destino);
     }
     grafo.set(archivo, vecinos);

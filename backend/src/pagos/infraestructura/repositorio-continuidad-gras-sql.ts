@@ -105,6 +105,14 @@ export class RepositorioContinuidadGrasSql implements RepositorioContinuidad {
         ejecutar(`UPDATE m08_c_intentos SET estado = 'incierto' WHERE intento_id = ?`, i.intentoId);
         historial(i.intentoId, ahora, "incierto", principal);
       },
+      cerrarSinEfecto: (i, motivo, ahora, principal) => {
+        if (decidirTransicion(i.estado, "rechazado_verificado") !== "actualizar") return;
+        ejecutar(`INSERT INTO m08_c_evidencias (intento_id, evento_id, contenido, registrada_en_ms, incidencia)
+          VALUES (?,NULL,?,?,0)`, i.intentoId, JSON.stringify({ proveedor: i.proveedor, entorno: i.entorno,
+          estado: "rechazado_verificado", sinEfecto: motivo }), ahora);
+        ejecutar(`UPDATE m08_c_intentos SET estado = 'rechazado_verificado' WHERE intento_id = ?`, i.intentoId);
+        historial(i.intentoId, ahora, "rechazado_verificado", principal);
+      },
       aplicar: (c, a, aprobado) => {
         ejecutar(`INSERT INTO m08_c_aplicaciones
           (aplicacion_id, operacion_id, obligacion_id, proceso_id, intento_id, evidencia_id, pago_id, aplicada_en_ms)

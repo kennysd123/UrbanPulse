@@ -43,6 +43,7 @@ export default defineConfig(({ command, mode }) => {
   const {
     URBANPULSE_API_ORIGIN = "http://127.0.0.1:30207",
     URBANPULSE_USUARIOS_ORIGIN,
+    URBANPULSE_API_HTTPS_TARGET,
     URBANPULSE_WEB_TLS_CLAVE,
     URBANPULSE_WEB_TLS_CERT,
     URBANPULSE_API_TLS_CA,
@@ -64,7 +65,7 @@ export default defineConfig(({ command, mode }) => {
       ? new https.Agent({ ca: fs.readFileSync(URBANPULSE_API_TLS_CA) })
       : undefined;
     const httpsProxy: ProxyOptions = {
-      target: URBANPULSE_USUARIOS_ORIGIN,
+      target: URBANPULSE_API_HTTPS_TARGET ?? URBANPULSE_USUARIOS_ORIGIN,
       changeOrigin: false,
       secure: true,
       ...(usuariosAgent ? { agent: usuariosAgent } : {}),
@@ -82,6 +83,10 @@ export default defineConfig(({ command, mode }) => {
     proxy["^/api/v1/recursos/[A-Za-z0-9_-]{1,64}/configuracion-comercial-gras(?:\\?.*)?$"] = httpsProxy;
     proxy["^/api/v1/recursos/[A-Za-z0-9_-]{1,64}/condiciones-gras(?:\\?.*)?$"] = httpsProxy;
     proxy["^/api/v1/operaciones-gras(?:/[A-Za-z0-9_-]{1,64})?(?:\\?.*)?$"] = httpsProxy;
+    proxy["^/api/v1/operaciones-gras/[A-Za-z0-9_-]{1,64}/(?:estado-financiero|configuracion-pago|confirmacion|intentos-pago(?:/[A-Za-z0-9_-]{1,64}/recuperacion)?)(?:\\?.*)?$"] = httpsProxy;
+    proxy["^/api/v1/reservas-gras(?:/[A-Za-z0-9_-]{1,64})?(?:\\?.*)?$"] = httpsProxy;
+    proxy["^/api/v1/establecimientos/[A-Za-z0-9_-]{1,64}/reservas-gras(?:\\?.*)?$"] = httpsProxy;
+    proxy["^/api/v1/propietarios/me/vinculo-mercado-pago(?:/autorizaciones)?(?:\\?.*)?$"] = httpsProxy;
     proxy["^/api/v1/admin/establecimientos(?:/[A-Za-z0-9_-]{1,64}(?:/estado-publicacion)?)?(?:\\?.*)?$"] = httpsProxy;
   } else {
     const route: ProxyOptions = { target: URBANPULSE_API_ORIGIN, changeOrigin: true };

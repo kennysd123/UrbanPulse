@@ -14,6 +14,9 @@ import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { desplazar, hoyLima } from "../../src/disponibilidad/dominio/horarios-https.js";
 import { principalOperativo } from "../../src/disponibilidad/infraestructura/politica-operativa-piloto.js";
+import {
+  ESQUEMAS_OPENAPI_PREFERENCIAS_MP, RUTAS_OPENAPI_PREFERENCIAS_MP, RUTAS_OPENAPI_PREFERENCIAS_MP_RAIZ,
+} from "../../src/pagos/presentacion/openapi-preferencias.js";
 
 test("Piloto HTTPS real y CLI OBS01: emisión, 16/17 bloques, concurrencia, revocación y dos OpenAPI", async t => {
   const dir = mkdtempSync(join(tmpdir(), "urbanpulse-m04-https-"));
@@ -100,26 +103,36 @@ test("Piloto HTTPS real y CLI OBS01: emisión, 16/17 bloques, concurrencia, revo
     assert.equal(res.status, 200);
     const doc = JSON.parse(res.data);
     const verbos = new Set(["get", "put", "post", "delete", "options", "head", "patch", "trace"]);
-    const operaciones = Object.values(doc.paths as Record<string, object>)
+    const contar = (rutas: Record<string, object>) => Object.values(rutas)
       .reduce((n, item) => n + Object.keys(item).filter(k => verbos.has(k)).length, 0);
-    assert.equal(operaciones, registro ? 40 : 39);
+    // M08 R2: el runtime HTTPS integrado documenta además, exactamente, el contrato R2B; el inventario previo no cambia.
+    const rutasM08 = new Set([...Object.keys(RUTAS_OPENAPI_PREFERENCIAS_MP).map(ruta => "/api/v1" + ruta),
+      ...Object.keys(RUTAS_OPENAPI_PREFERENCIAS_MP_RAIZ)]);
+    const documentadas = doc.paths as Record<string, object>;
+    assert.deepEqual(Object.keys(documentadas).filter(ruta => rutasM08.has(ruta)).sort(), [...rutasM08].sort());
+    assert.equal(contar(Object.fromEntries(Object.entries(documentadas).filter(([ruta]) => rutasM08.has(ruta)))),
+      contar({ ...RUTAS_OPENAPI_PREFERENCIAS_MP, ...RUTAS_OPENAPI_PREFERENCIAS_MP_RAIZ } as Record<string, object>));
+    assert.equal(contar(Object.fromEntries(Object.entries(documentadas).filter(([ruta]) => !rutasM08.has(ruta)))),
+      registro ? 40 : 39);
     const { paths, components } = doc;
-    const esIncrementoA = (ruta: string) =>
+    const esIncrementoA = (ruta: string) => !rutasM08.has(ruta) && (
       ruta.endsWith("/politica-comercial-gras") ||
       ruta.endsWith("/configuracion-comercial-gras") ||
       ruta.endsWith("/condiciones-gras") ||
-      ruta.startsWith("/api/v1/operaciones-gras");
+      ruta.startsWith("/api/v1/operaciones-gras"));
     const esIncrementoB = (ruta: string) =>
       ruta.startsWith("/api/v1/reservas-gras") ||
       ruta.endsWith("/reservas-gras");
     assert.equal(Object.keys(paths).filter(esIncrementoA).length, 6);
     const anteriores = { ...doc,
       paths: Object.fromEntries(Object.entries(paths).filter(([ruta]) =>
-        !ruta.includes("/configuracion-espacial") && !ruta.includes("/ocupaciones") && !esIncrementoA(ruta) && !esIncrementoB(ruta))),
+        !ruta.includes("/configuracion-espacial") && !ruta.includes("/ocupaciones") && !esIncrementoA(ruta) && !esIncrementoB(ruta)
+        && !rutasM08.has(ruta))),
       components: {
         securitySchemes: components.securitySchemes,
         schemas: Object.fromEntries(Object.entries(components.schemas).filter(([nombre]) =>
-          !nombre.startsWith("CF01") && !nombre.startsWith("IncrementoAGras") && !nombre.startsWith("IncrementoBGras"))),
+          !nombre.startsWith("CF01") && !nombre.startsWith("IncrementoAGras") && !nombre.startsWith("IncrementoBGras")
+          && !Object.hasOwn(ESQUEMAS_OPENAPI_PREFERENCIAS_MP, nombre))),
       },
     };
     assert.equal(createHash("sha256").update(JSON.stringify(anteriores)).digest("hex"), registro
