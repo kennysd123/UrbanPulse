@@ -371,7 +371,8 @@ El script `scripts/certificados-desarrollo.ps1` ofrece las acciones `-Generar`, 
   - base y registros en `_runtime/UX02/demo-<worktree>`, fuera del repositorio;
   - la CA de `_runtime/UX02/tls-desarrollo`;
   - Node 24.22.3 si está disponible;
-  - `-IncluirNuevosRecursos`: decisión 3 de `approval.md`, para que el titular cree canchas sin una reacreditación manual del operador (OBS-UX02-BE-02).
+  - `-IncluirNuevosRecursos`: decisión 3 de `approval.md`, para que el titular cree canchas sin una reacreditación manual del operador (OBS-UX02-BE-02);
+  - `-RegistroClientes` (opcional y desactivado por defecto): habilita el autorregistro de clientes solo en esa instancia local, para probar reservas simultáneas con varias cuentas.
 
 ## Reproducibilidad de `test-m05b`
 

@@ -71,7 +71,12 @@ Las tareas se marcan solo con evidencia. La sección «Evidencia» al final resu
 - [x] 6.3 [C] Regresión: backend global, `test-m05b` 30/30 y M08, con los contadores TAP leídos.
 - [x] 6.4 [C] Entregar los contratos a Antigravity en `_runtime/UX02/FRONTEND-COHESIVE-BLOCKS-01.md`, conservando el original.
 - [x] 6.5 [C] Commit local cohesivo del backend tras Verify, inventario y revisión de secretos, con staging explícito. Commits: `a2c122a` (`.gitattributes`), `1132645` (backend B1–B4), `87259ef` (scripts B5) y el de este expediente. Sin push.
-- [ ] 6.6 [C+A] Composición y pruebas E2E conjuntas en `integration/sprint03-ux02`, cuando ambos candidatos estén disponibles.
+- [x] 6.6 [C+A] Composición y pruebas E2E conjuntas en `integration/sprint03-ux02`, cuando ambos candidatos estén disponibles.
+  - **Integración:** backend `1f8de24` por fast-forward y frontend `d452b13` con `merge --no-ff` (`a1aa73b`), sin conflictos.
+  - **Composición:** proxy Vite con las tres rutas UX02 (horarios-tarifas, configuración de canchas y declaraciones con revocación), con el destino en el puerto de la API integrada y validación TLS (`secure: true` con la CA).
+  - **Verify del backend:** regresión con 1879 pruebas, 1875 aprobadas, 0 fallidas y 4 omitidas (enlaces simbólicos no permitidos en Windows); `test-m05b` 30/30; `test-m08` 133/133.
+  - **Verify del frontend:** `tsc` sin errores; fronteras de módulos con 0 violaciones y 0 ciclos; M08 5/5, CF01 6/6 y UX02 17/17; build correcto.
+  - **E2E por la web integrada:** API 36/36 y recorridos en Chrome de los conjuntos A, B y C, en 360/390/768/1280 px sin desborde horizontal. Scripts y evidencias fuera del repositorio, en `_runtime/UX02/integracion/`.
 
 ## 6b. Aceptación técnica del backend (`BACKEND-ACCEPTANCE-JOINT-INTEGRATION-01`)
 

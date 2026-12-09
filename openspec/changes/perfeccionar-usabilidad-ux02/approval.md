@@ -82,6 +82,24 @@ Decisiones tomadas durante el Apply, también dentro del mandato y para su revis
     - **Ejecución:** `-Instalar` solo actuó sobre `Cert:\CurrentUser\Root` (de 53 a 54 certificados; LocalMachine sin cambios, 50).
     - **Sonda de arranque:** la demo usa Node con el ancla exacta, porque Schannel exige revocación. No se relaja ninguna verificación TLS.
 
+## Integración conjunta (`JOINT-INTEGRATION-APPLY-VERIFY-01`)
+
+14. **Correcciones focalizadas de integración.** Solo se aplicaron en `integration/sprint03-ux02`; los candidatos no se modifican.
+    - **Composición:**
+      - proxy Vite con las tres rutas UX02, sin ampliar otros patrones;
+      - opción explícita `-RegistroClientes` en `demo-ux02.ps1`, que habilita `URBANPULSE_USUARIOS_REGISTRO` solo en esa instancia local; por defecto sigue desactivado;
+      - indicación de parada de la demo con su `-Runtime`.
+    - **Declaración del titular:** las altas de canchas (independiente y asistente divisible) enviaban la declaración «sin compromisos pendientes» sin que el titular la manifestara. Ahora exigen marcar la declaración de forma explícita; sin ella, el guardado queda deshabilitado.
+    - **Idempotencia:** las acciones UX02 de la página de canchas generan una clave nueva por intento. Ante un resultado incierto ya no prometen un reintento sin duplicados: orientan a recargar el estado.
+    - **Contrato M05:** la tabla de horarios reconoce `RETENCION_ACTIVA_EXISTENTE` (antes comparaba con un código inexistente). El motivo `fuera_de_ventana` se rotula «Fuera del plazo de reserva».
+    - **Agenda del propietario:** los filtros siguen visibles cuando no hay resultados, con un estado vacío específico.
+    - **Formato A3:** formato es-PE de 12 horas y fechas en español en:
+      - el horario semanal, que ya no muestra identificadores internos;
+      - las franjas de tarifas;
+      - el checkout y la confirmación M08;
+      - el calendario de la agenda operativa.
+    - **Agenda operativa:** el aviso de cobertura indeterminada orienta a la declaración del titular sin atribuirla solo al operador.
+
 ## Historial
 
 - **2026-12-09 (America/Lima), Propose.** Claude preparó la propuesta DH-UX02-01 a 07 con el diagnóstico reproducido. No hubo Apply.
@@ -96,3 +114,7 @@ Decisiones tomadas durante el Apply, también dentro del mandato y para su revis
   - **CA UX02:** generada e instalada con confirmación interactiva (decisión 13).
   - **Integración:** worktree `Sprint03-UX02-Integration` preparado en `integration/sprint03-ux02` sobre la base, sin merge.
   - **Abiertos:** RF13, PC-05, ADR-012, M08 2.21/2.26, DH-UX02-06 y B6.
+- **2026-12-09 (America/Lima), integración conjunta.**
+  - **Mandato:** `JOINT-INTEGRATION-APPLY-VERIFY-01` (decisión 14).
+  - **Tarea:** 6.6 completada.
+  - **Límites:** sin push, sin merge hacia `integration/urbanpulse-funcional` ni `main`, y sin Sync ni Archive.
