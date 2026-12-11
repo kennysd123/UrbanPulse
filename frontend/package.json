@@ -12,6 +12,7 @@
     "check:boundaries": "node scripts/check-module-boundaries.mjs",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
+    "test:adm01": "node scripts/run-adm01-tests.mjs",
     "test:cf01": "node scripts/run-cf01-tests.mjs",
     "test:m08": "node scripts/run-m08-tests.mjs"
   },
