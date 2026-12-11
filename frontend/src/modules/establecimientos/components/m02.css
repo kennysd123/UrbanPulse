@@ -560,10 +560,14 @@
   display: grid;
   place-items: center;
   padding: 16px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
 }
 
 .m02-modal {
   width: min(100%, 480px);
+  max-height: calc(100dvh - 32px);
+  overflow-y: auto;
   background: #ffffff;
   border-radius: 22px;
   border: 1px solid var(--m02-glass-border);
@@ -578,6 +582,22 @@
   justify-content: flex-end;
   flex-wrap: wrap;
   gap: 10px;
+}
+
+/* ADM01: en móvil, acciones de ancho completo con la confirmación primero y objetivos táctiles cómodos. */
+@media (max-width: 480px) {
+  .m02-modal {
+    padding: 18px;
+    border-radius: 18px;
+  }
+  .m02-modal-actions {
+    flex-direction: column-reverse;
+  }
+  .m02-modal-actions > .m02-btn {
+    width: 100%;
+    min-height: 44px;
+    justify-content: center;
+  }
 }
 
 /* Category Decorative Art */

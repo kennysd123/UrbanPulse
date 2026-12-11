@@ -39,6 +39,12 @@ export function AdminActionModal({
   const motivoId = useId();
   const dialogRef = useRef<HTMLDivElement>(null);
   const previousFocusRef = useRef<HTMLElement | null>(null);
+  // El efecto depende solo de `open`: los cierres en línea de la página cambian en cada render y no deben
+  // devolver el foco al primer control mientras el usuario escribe o recorre el diálogo.
+  const onCloseRef = useRef(onClose);
+  const submittingRef = useRef(submitting);
+  onCloseRef.current = onClose;
+  submittingRef.current = submitting;
 
   useEffect(() => {
     if (!open) return;
@@ -48,9 +54,25 @@ export function AdminActionModal({
     (focusable ?? target)?.focus();
 
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape" && !submitting) {
+      if (event.key === "Escape" && !submittingRef.current) {
         event.preventDefault();
-        onClose();
+        onCloseRef.current();
+        return;
+      }
+      if (event.key !== "Tab" || !target) return;
+      // Foco atrapado en el diálogo modal (aria-modal): Tab y Mayús+Tab circulan por sus controles habilitados.
+      const items = [...target.querySelectorAll<HTMLElement>("textarea, input, select, button, a[href], [tabindex]:not([tabindex='-1'])")]
+        .filter((el) => !el.hasAttribute("disabled"));
+      if (items.length === 0) return;
+      const first = items[0];
+      const last = items[items.length - 1];
+      const active = document.activeElement;
+      if (event.shiftKey && (active === first || !target.contains(active))) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && (active === last || !target.contains(active))) {
+        event.preventDefault();
+        first.focus();
       }
     };
     window.addEventListener("keydown", onKeyDown);
@@ -58,7 +80,7 @@ export function AdminActionModal({
       window.removeEventListener("keydown", onKeyDown);
       previousFocusRef.current?.focus();
     };
-  }, [open, submitting, onClose]);
+  }, [open]);
 
   if (!open) return null;
 
@@ -110,9 +132,11 @@ export function AdminActionModal({
               value={motivoValue}
               onChange={(e) => onMotivoChange(e.target.value)}
             />
-            <div style={{ display: "flex", justifyContent: "space-between", gap: 8 }}>
-              <span className="m02-hint">Quedará registrado en el historial administrativo.</span>
-              <span className="m02-hint">{codePointCount} / 500</span>
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: 8 }}>
+              <span className="m02-hint" style={{ minWidth: 0 }}>Quedará registrado en el historial administrativo.</span>
+              <span className="m02-hint" style={{ whiteSpace: "nowrap", flexShrink: 0 }} aria-live="polite">
+                {codePointCount} / 500
+              </span>
             </div>
             {motivoError && (
               <div className="m02-alert m02-alert-error" role="alert" style={{ margin: 0 }}>
