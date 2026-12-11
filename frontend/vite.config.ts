@@ -92,7 +92,12 @@ export default defineConfig(({ command, mode }) => {
     proxy["^/api/v1/reservas-gras(?:/[A-Za-z0-9_-]{1,64})?(?:\\?.*)?$"] = httpsProxy;
     proxy["^/api/v1/establecimientos/[A-Za-z0-9_-]{1,64}/reservas-gras(?:\\?.*)?$"] = httpsProxy;
     proxy["^/api/v1/propietarios/me/vinculo-mercado-pago(?:/autorizaciones)?(?:\\?.*)?$"] = httpsProxy;
-    proxy["^/api/v1/admin/establecimientos(?:/[A-Za-z0-9_-]{1,64}(?:/estado-publicacion)?)?(?:\\?.*)?$"] = httpsProxy;
+    proxy["^/api/v1/admin/establecimientos(?:/[A-Za-z0-9_-]{1,64}(?:/(?:estado-publicacion|estado-administrativo|observaciones))?)?(?:\\?.*)?$"] = httpsProxy;
+    // ADM01 (HU15/HU16, RF21/RF22): solicitudes del rol propietario, administración de cuentas y resumen.
+    proxy["^/api/v1/usuarios/solicitudes-propietario(?:\\?.*)?$"] = httpsProxy;
+    proxy["^/api/v1/admin/solicitudes-propietario(?:/[A-Za-z0-9_-]{1,64}(?:/estado)?)?(?:\\?.*)?$"] = httpsProxy;
+    proxy["^/api/v1/admin/usuarios(?:/[A-Za-z0-9_-]{1,64}(?:/estado)?)?(?:\\?.*)?$"] = httpsProxy;
+    proxy["^/api/v1/admin/resumen(?:\\?.*)?$"] = httpsProxy;
   } else {
     const route: ProxyOptions = { target: URBANPULSE_API_ORIGIN, changeOrigin: true };
     proxy["^/api/v1/demo/establecimientos(?:/[^/?]+)?(?:\\?.*)?$"] = route;
