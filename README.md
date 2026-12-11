@@ -54,7 +54,118 @@ En desarrollo académico para el curso:
 
 Consultar la [guía compartida de Spec-Driven Development](SDD.md) y [AGENTS.md](AGENTS.md) antes de iniciar. Este proceso de desarrollo complementa el uso documental de «Software Design Description» descrito arriba. La configuración de herramientas no acredita implementación ni aprobación de funcionalidades.
 
-## Guía reproducible de demostración integrada (Windows PowerShell)
+## Ejecución local oficial (Windows PowerShell)
+
+UrbanPulse se ejecuta con **un único backend** (`backend/src/main.ts` inicia el proceso y `backend/src/app.ts` compone todos los módulos HTTP y una sola documentación OpenAPI/Swagger) y **una única raíz de frontend** (`frontend/src/app/main.tsx` + `App.tsx`), servida por Vite con un proxy HTTPS de lista blanca hacia el backend. Todo se controla desde la raíz del repositorio con `npm run …`.
+
+### Requisitos
+
+- Windows 10/11 con **Windows PowerShell 5.1** (incluido en Windows).
+- **Node.js 24** (versión de referencia `24.22.3`; se acepta cualquier `24.x`, con aviso si no es la de referencia) y **npm 11**. Si Node 24 no está en el `PATH`, indique su carpeta en la clave `node` de la configuración.
+- **OpenSSL** (`openssl.exe` en el `PATH`) solo para generar los certificados locales la primera vez.
+- Puertos locales libres: `5643` (API) y `5388` (web), configurables.
+
+### Instalación y certificados
+
+```powershell
+git clone https://github.com/kennysd123/UrbanPulse.git
+Set-Location UrbanPulse
+npm run instalar        # npm ci en backend y frontend
+npm run certificados    # verifica la CA local y el certificado de localhost; si no existen, los genera
+```
+
+Los certificados se guardan **fuera del repositorio** (por defecto en `../_runtime/UrbanPulse/tls-desarrollo`), con la clave privada restringida al usuario actual. `npm run certificados` no instala nada en el almacén de confianza. Para que el navegador confíe en la CA local debe instalarse explícitamente, solo en el almacén del usuario y con su huella SHA-256 exacta: `powershell -File scripts/certificados-desarrollo.ps1 -Instalar -HuellaSha256 <huella> -Directorio <carpeta>`. Si ya existe una CA local de desarrollo de UrbanPulse confiada en la máquina, basta con apuntar `tls` a su carpeta: no hace falta generar ni instalar otra. Ninguna operación desactiva la validación TLS.
+
+### Configuración
+
+La configuración por defecto funciona sin archivo. Para cambiarla, copie `urbanpulse.config.example.json` como `urbanpulse.local.json` (ignorado por Git) o indique otro archivo con la variable `URBANPULSE_CONFIG`. `npm run configuracion` muestra la configuración efectiva.
+
+| Clave | Por defecto | Significado |
+|---|---|---|
+| `entorno` | `demostracion` | `demostracion` (datos sintéticos y proveedor de pagos simulado) o `desarrollo` (pagos deshabilitados, sin siembra). |
+| `puertoApi` / `puertoWeb` | `5643` / `5388` | Puertos HTTPS del backend y de la web. |
+| `runtime` | `../_runtime/UrbanPulse/<entorno>` | Carpeta de datos de ejecución: base SQLite, registros y estado de procesos. Debe estar fuera del repositorio. |
+| `tls` | `../_runtime/UrbanPulse/tls-desarrollo` | Carpeta con la CA y el certificado local. Debe estar fuera del repositorio. |
+| `node` | `null` | Carpeta de una instalación de Node 24 si no está en el `PATH`. |
+| `registroClientes` | `false` | Permite el autorregistro de clientes desde la web. |
+| `swagger` | `true` | Publica Swagger UI en `/docs`. |
+| `sesionMinutos` | `60` | Vigencia de la sesión. |
+
+Las rutas relativas se resuelven desde la raíz del repositorio; no hay rutas absolutas obligatorias. Las claves desconocidas se rechazan. La configuración no admite secretos: el entorno `sandbox` y el futuro `produccion` no se pueden iniciar desde estos comandos (el backend rechaza `produccion` mientras no esté habilitado).
+
+| Entorno (backend) | Pagos | Uso |
+|---|---|---|
+| `desarrollo` | deshabilitados | Desarrollo local sin datos sembrados. |
+| `demostracion` | proveedor simulado de demostración | Demo local con datos sintéticos. Nunca contacta proveedores externos. |
+| `pruebas` | deshabilitados | Suites automatizadas. |
+| `sandbox` | sandbox del proveedor | Reservado a la validación R2B; requiere credenciales fuera del repositorio. No se usa desde `npm run dev`. |
+| `produccion` | — | No habilitado. **Los pagos reales permanecen deshabilitados.** |
+
+### Comandos
+
+| Comando | Qué hace |
+|---|---|
+| `npm run dev` | Comprueba Node, dependencias, certificados y puertos; impide un segundo arranque; compila el backend; en `demostracion` siembra **solo si la base está vacía**; arranca API y web, espera a que respondan por HTTPS y muestra las URLs. Se detiene con **Enter** o **Ctrl+C** en esa consola, o con `npm run stop` desde otra. |
+| `npm run stop` | Detiene solo los procesos registrados por el lanzador (verifica PID, hora de inicio y línea de órdenes), con cierre ordenado del backend; comprueba que los puertos quedan libres. Repetirlo es seguro. Nunca toca la base de datos. |
+| `npm run status` | Muestra procesos, puertos, sondas HTTPS, base de datos y URLs: `EN EJECUCION`, `PARCIAL` o `DETENIDO`. |
+| `npm run build` | Compila el backend y el frontend (comprobación de tipos y paquete de producción de Vite). |
+| `npm test` | Ejecuta las suites automatizadas (backend, M05-B, M08, fronteras, UX02, CF01, M08 frontend, A5.2, Incremento B) y muestra un resumen. M08 necesita `URBANPULSE_CF01_HUELLA_PREVIA` (64 hex); sin ella se informa como omitida. `npm test -- --estricto` convierte la omisión en fallo. |
+
+### URLs (configuración por defecto)
+
+- Web: `https://127.0.0.1:5388/`
+- API: `https://127.0.0.1:5643/`
+- Swagger UI: `https://127.0.0.1:5643/docs` · OpenAPI: `https://127.0.0.1:5643/openapi.json`
+
+### Cuentas sintéticas de la demostración
+
+Solo existen en una base de `demostracion` sembrada por el lanzador; son datos de prueba, no credenciales reales:
+
+| Rol | Correo | Contraseña |
+|---|---|---|
+| Propietario | `propietario@urbanpulse.test` | `DemoUrbanPulse2026!` |
+| Cliente | `cliente@urbanpulse.test` | `DemoUrbanPulse2026!` |
+
+Con `registroClientes: true` se pueden registrar más clientes desde la web.
+
+### Preservación de datos
+
+- La base SQLite vive en `<runtime>/urbanpulse.sqlite`, fuera del repositorio, y **nunca se versiona**.
+- `npm run dev` no reinicia ni borra la base: si ya existe, se conserva con todas sus Reservas y solo se vuelve a emitir la acreditación sintética del proveedor de demostración.
+- `npm run stop` cierra el backend de forma ordenada (cierra la base antes de terminar). Para copiar la base, hágalo con el sistema detenido.
+- Para empezar de cero, detenga el sistema y use otra carpeta `runtime`; los comandos no borran datos.
+
+### Pruebas extremo a extremo
+
+Con el sistema en marcha (`<ca.pem>` es la CA local de la carpeta `tls`):
+
+```powershell
+node scripts/e2e/e2e-composicion-oficial.mjs <ca.pem> https://127.0.0.1:5388 https://127.0.0.1:5643
+node scripts/e2e/e2e-api-ux02.mjs <ca.pem> https://127.0.0.1:5388   # requiere una base recién sembrada
+```
+
+El primero admite `--persistencia <archivo.json>` (con `URBANPULSE_E2E_SALIDA` en la primera ejecución) para comprobar tras un reinicio que las Reservas siguen confirmadas.
+
+### Puntos de entrada históricos
+
+Se conservan porque los usan pruebas o herramientas, pero **no son la forma de ejecutar UrbanPulse**:
+
+- `backend/src/app-usuarios.ts`: adaptador obsoleto que delega en `main.ts`.
+- `backend/src/app-demo*.ts` y `sembrar-entorno-funcional-demo.ts`: demos HTTP del Sprint 02 (incluido el piloto de notificaciones de agenda descrito abajo), con su propia base y credenciales temporales.
+- `backend/src/app-demo-publica.ts`: demo pública de solo lectura.
+- `backend/src/app-acreditaciones-m04.ts`: herramienta de operador.
+- `scripts/demo-ux02.ps1`: obsoleto; use `npm run dev` / `stop` / `status`. `scripts/demo-pagos.ps1` es el supervisor interno que invoca `scripts/urbanpulse.ps1`.
+
+### Limitaciones y pendientes
+
+- Solo ejecución local con datos sintéticos; sin despliegue de producción.
+- Pagos: solo el proveedor simulado de demostración. Los pagos reales y la integración real con Mercado Pago no están habilitados (ADR-012 propuesta; M08 2.21/2.26 pendientes).
+- Siguen abiertos, entre otros: PC-05 (garantía de concurrencia), RF13 (cancelación), B6, DH-UX02-06, nuevo panel o cuentas de administrador y automatización de validaciones de operador.
+- El piloto de notificaciones de agenda con Socket.IO (ADR-013) y las solicitudes de evento del Sprint 02 solo están disponibles con su punto de entrada histórico; no forman parte de la composición oficial.
+
+## Piloto histórico de notificaciones de agenda (Sprint 02, Windows PowerShell)
+
+> Histórico: se conserva como referencia del piloto de ADR-013. Usa su propio punto de entrada (`app-demo-establecimientos.js`), HTTP y una base propia; no es la ejecución oficial descrita arriba.
 
 Esta guía permite levantar el piloto integrado (agenda pública **UI-C04**, editor propietario **P12** con `POST RF09-D` y notificaciones en tiempo real vía **Socket.IO** conforme a [ADR-013](Doc/01-analisis-de-sistema/adr/ADR-013-notificaciones-tiempo-real-agenda.md)) desde un clon limpio en **Windows PowerShell**.
 
