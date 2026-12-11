@@ -186,3 +186,36 @@ Claude como agente único en `integration/sprint03-ux02`. Apply autorizado para 
 
 - **Huella de composición previa (M08).** `URBANPULSE_CF01_HUELLA_PREVIA` es `a1e598a0c3e0f8b3476a451e25c4f6e67e2cdef669f5dda236f7df830f6ec2df`. Se calculó compilando el commit base `69811537` en una carpeta temporal, sin la composición bajo prueba.
 - **Huellas OpenAPI históricas.** Las de M04 y M08 se conservan sin modificar sus valores esperados. Las pruebas comprueban exactamente el delta `correo` de `Principal` y lo retiran antes de calcular la huella.
+
+
+## 10. Consolidación en `main` y arranque unificado (`MAIN-CONSOLIDATION-UNIFIED-STARTUP-01`)
+
+Claude Code como único agente. Sin Sync ni Archive: las tareas [A] y la sección 7 siguen abiertas.
+
+- [x] 10.1 [C] Consolidar R3 y `FINAL-REMEDIATION-M05-01` en commits locales cohesivos con staging explícito: `afaac1c` (backend), `53fb2d0` (frontend), `72e7f8a` (scripts OBS-VP-13) y `ab485c3` (expediente).
+- [x] 10.2 [C] Punto de entrada único del backend:
+  - `backend/src/main.ts` inicia el proceso HTTPS (y `--aprovisionar`) con cierre ordenado por SIGINT, SIGTERM o el archivo de señal del lanzador;
+  - `backend/src/app.ts` compone todos los módulos HTTP (la composición antes ubicada en `app-usuarios.ts`, sin perder rutas) y un único OpenAPI/Swagger;
+  - `backend/src/configuracion.ts` valida el entorno (`desarrollo`, `demostracion`, `pruebas`, `sandbox`; `produccion` rechazado), el modo de pagos coherente con el entorno, origen HTTPS exacto, host de bucle local, puerto, TLS y documentación, sin mostrar valores;
+  - `app-usuarios.ts` queda como adaptador obsoleto que delega en `main.ts`. La tarea 6.2 se refiere ahora a `app.ts`.
+- [x] 10.3 [C] Prueba `backend/test/integracion/composicion-oficial.test.ts` (5/5): configuración y guardas, montaje de las 56 operaciones OpenAPI en su módulo, paridad con la lista blanca del proxy Vite (solo quedan fuera el callback OAuth y el webhook, cerrados), errores de configuración sin valores, y arranque HTTPS real con Swagger, cierre ordenado, `integrity_check` y `user_version` 8.
+- [x] 10.4 [C] Comandos desde la raíz (`package.json`, `scripts/urbanpulse.ps1`, `scripts/tareas.mjs`) sobre el supervisor existente `demo-pagos.ps1`:
+  - `npm run dev`: comprueba Node, dependencias, certificados y puertos, impide el doble arranque, no reinicia datos, espera la disponibilidad HTTPS y muestra las URLs; se detiene con Enter o Ctrl+C (los hijos reciben una entrada vacía para no consumir el teclado);
+  - `npm run stop`: solo los procesos registrados, cierre ordenado, puertos libres e idempotente;
+  - `npm run status`, `npm run build` y `npm test [-- --estricto]`;
+  - configuración centralizada en `urbanpulse.local.json` (ignorado) con `urbanpulse.config.example.json` sin secretos ni rutas absolutas obligatorias.
+- [x] 10.5 [C] Portabilidad de pruebas (carpetas de bases temporales con `URBANPULSE_TEST_DB_DIR` o el temporal del sistema) y arneses E2E versionados en `scripts/e2e/`.
+- [x] 10.6 [Verify] Resultados (2026-12-10, Node 24.22.3, `TZ=UTC`):
+
+  | Verificación | Resultado |
+  |---|---|
+  | `npm run build` (backend `tsc`, frontend `tsc`, build oficial) | correcto |
+  | Backend global | 1893 pruebas: 1889 aprobadas, 0 fallos, 4 omitidas |
+  | M05B / M08 | 30/30 / 133/133 |
+  | Frontend UX02 / CF01 / M08 / A52 / Incremento B | 35/35 / 6/6 / 5/5 / 2/2 / 4/4 |
+  | Fronteras de módulos | 0 violaciones |
+  | E2E de la composición oficial (base nueva aislada) | 28/28; persistencia tras reinicio 5/5 |
+  | E2E API UX02 (base nueva aislada, composición oficial) | 37/37 |
+  | Arranque, doble arranque, estado, detención doble, Enter y Ctrl+C en consola real | correctos, con cierre ordenado y puertos libres |
+  | `openspec validate --all --strict` | 52/52 |
+  | Base del responsable | sin modificar; `integrity_check` ok, `user_version` 8; copia de seguridad consistente fuera del repositorio |

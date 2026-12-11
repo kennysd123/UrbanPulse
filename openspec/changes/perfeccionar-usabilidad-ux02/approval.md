@@ -146,3 +146,11 @@ Mandato `URBANPULSE — SPRINT03 — UX02 — FINAL-REMEDIATION-M05-01`, recibid
   - **Mandato:** `FINAL-REMEDIATION-M05-01` (decisiones 15 a 18).
   - **Estado:** Apply y Verify consolidados, sin staging ni commit, pendientes de la última validación personal del responsable.
   - **Abiertos:** PC-05, RF13, ADR-012, M08 2.21/2.26, DH-UX02-06, B6, la reversión de divisiones y el cambio de horario con compromisos futuros.
+
+- **2026-12-10 (America/Lima), consolidación en `main` y arranque unificado.**
+  - **Mandato:** `MAIN-CONSOLIDATION-UNIFIED-STARTUP-01`, con Claude Code como único agente.
+  - **Consolidación:** R3 y `FINAL-REMEDIATION-M05-01` en commits locales cohesivos (`afaac1c`, `53fb2d0`, `72e7f8a`, `ab485c3`).
+  - **Composición:** un único punto de entrada del backend (`main.ts` inicia y `app.ts` compone todos los módulos y un solo OpenAPI/Swagger), configuración por entorno validada (`configuracion.ts`) y `app-usuarios.ts` como adaptador obsoleto. Detalle y evidencias en `tasks.md`, sección 10.
+  - **Arranque:** `npm run dev`, `stop`, `status`, `build` y `test` desde la raíz, reutilizando el supervisor `demo-pagos.ps1`.
+  - **Límites:** sin Sync ni Archive. Las tareas [A] 1.8, 2.4, 3.3, 4.3 y 5.3 siguen sin marcar: su frontend está integrado y verificado por las suites, pero su aceptación formal corresponde a su titular o al responsable. La sección 7 sigue abierta por definición.
+  - **Abiertos:** PC-05, RF13, ADR-012, M08 2.21/2.26, DH-UX02-06, B6, la reversión de divisiones y el cambio de horario con compromisos futuros.
