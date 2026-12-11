@@ -411,6 +411,59 @@ El requisito antiguo «sin habilitar reservas ni pagos» de esas specs no se imp
   Antes de implementarla hacen falta: HU/RF formales, PC-02 (relaciones Reserva/Pago), PC-06 (precisión y saldo cero), datos personales mínimos y su base legal, y un diseño de corrección con historial.
 - **No se crean ahora** tablas, endpoints ni formularios especulativos.
 
+## FINAL-REMEDIATION-M05-01 · Operación pendiente por cliente
+
+**Decisión del responsable.** La retención de un proceso con Reserva confirmada y persistida por M05 deja de contar en `RETENCION_ACTIVA_EXISTENTE`. El cliente puede iniciar otra reserva compatible en cuanto se confirma la anterior. Requisito: delta `specs/confirmacion-consistente/spec.md`, que sustituye la formulación «Una retención activa por cliente» de DF-A02.
+
+**Mecanismo.**
+
+- **Repositorio:** `RepositorioInicioGras.procesosConRetencionActivaCliente` devuelve los procesos con retención vigente del cliente. Sustituye a `tieneRetencionActivaCliente`, que devolvía solo un booleano.
+- **Caso de uso:** `crearIniciarOperacionGras` descarta los procesos con Reserva confirmada mediante el puerto opcional `ConfirmacionPersistidaM05`. La composición lo implementa con `RepositorioReservasGras.reservaPorProceso`, sobre la tabla inmutable `m05_b_reservas_gras`, que solo admite `estado = 'confirmada'`.
+- **Atomicidad:** la lectura ocurre en el mismo ámbito `BEGIN IMMEDIATE` que crea la nueva retención (`I4`), así que dos inicios concurrentes no pueden dejar dos operaciones pendientes.
+- **Sin tramo M05-B:** la composición no pasa el puerto, no hay Reservas posibles y la regla coincide con la anterior.
+
+**Qué no cambia.**
+
+- **Ocupación:** CF02 sigue leyendo la ocupación durable de la Reserva (`reservasConfirmadas`) y las retenciones vigentes, así que la cancha, su cancha completa y sus divisiones siguen protegidas.
+- **Retención:** no se libera, no se acorta y conserva su historial.
+- **Pagos:** un pago aprobado o aplicado sin Reserva sigue contando, al igual que uno en proceso o incierto. M08, los importes, la confirmación única y la idempotencia no cambian.
+- **Cuota:** se mantiene la de cinco adquisiciones por cliente en 60 s.
+
+**Contrato.**
+
+- **OpenAPI:** la descripción del `409` de `POST /operaciones-gras` documenta la semántica.
+- **Mensaje HTTP:** «Ya existe una operación pendiente para este cliente (retención vigente sin Reserva confirmada).»
+- **Frontend:** el aviso deja de prometer una hora de espera cuando la operación de la pestaña ya está confirmada, porque en ese caso el bloqueo procede de otra operación pendiente.
+
+**Sin migración.** SQLite sigue en la versión 8.
+
+## FINAL-REMEDIATION-M05-01 · Detención de la demo (OBS-VP-13)
+
+**Causa.** `-Detener` solo creaba la señal `detener` y devolvía éxito. Los servidores se lanzan con `Start-Process` y no dependen de la consola, así que solo el bucle del lanzador original podía detenerlos. Si esa consola desaparecía sin ejecutar su `finally` (por ejemplo, al cerrar la ventana), quedaban huérfanos escuchando. Además, `demo-ux02.ps1 -Detener` descartaba los puertos.
+
+**Corrección** en `scripts/demo-pagos.ps1` y `scripts/demo-ux02.ps1`:
+
+- **Registro:** el lanzador escribe `demo-procesos.json` en el runtime, con el PID y el instante de inicio de cada proceso, su patrón de línea de órdenes, los puertos y el lanzador. Rechaza un segundo arranque mientras el anterior sigue activo.
+- **Cierre ordenado:** `-Detener` primero emite la señal y espera al lanzador vivo.
+- **Detención verificada:** si siguen procesos, los detiene solo con la identidad verificada (PID, instante de inicio, ejecutable, línea de órdenes y usuario actual).
+- **Demo sin registro** (iniciada antes de la corrección), solo con puertos indicados:
+  - el servidor web se vincula a este proyecto por el bloqueo de Vite (`node_modules/.vite/lock`, con raíz, PID, inicio y URL);
+  - la API, por compartir proceso padre con ese servidor web;
+  - sin vínculo verificable, no se detiene nada.
+- **Comprobación final:** exige que no quede ningún proceso de la demo y que los puertos se liberen. Si no, falla con salida distinta de 0 e identifica los procesos.
+- **Procesos ajenos:** uno ajeno en el puerto se advierte y no se detiene. Un segundo `-Detener` informa de que la demo ya estaba detenida.
+- **Datos:** no se tocan bases SQLite ni archivos WAL.
+
+## FINAL-REMEDIATION-M05-01 · Detalle desde la agenda
+
+No existe una vista individual de Reserva para el propietario: `/reservas-gras/{id}` es del cliente. Desde la agenda, «Ver esta reserva en Reservas» abre el listado autorizado del establecimiento con `?fecha=…&recurso=…&reserva=…`:
+
+- el listado aplica esos filtros con los controles existentes, resalta la Reserva y la lleva a la vista;
+- si no aparece, lo dice;
+- un enfoque con formato inválido se ignora.
+
+No hay endpoints, permisos ni datos nuevos.
+
 ## Riesgos y límites
 
 - **Garantías:** la declaración del propietario es una manifestación, no una prueba de la ausencia de reservas externas. La interfaz debe rotularla como tal.

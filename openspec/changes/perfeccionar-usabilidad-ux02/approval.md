@@ -60,7 +60,7 @@ Decisiones tomadas durante el Apply, también dentro del mandato y para su revis
 
    Cualquier otro cambio del contrato histórico sigue fallando. No se reduce la guarda: se acota al delta aprobado.
 8. **Script DH-UX02-07.** Usa EC P-256 en lugar de RSA (diseño B5 actualizado) y un `openssl.cnf` mínimo propio, porque la instalación local de openssl carece del suyo.
-9. **Unicidad de retención por cliente (M05) en las pruebas.** Las pruebas UX02 usan un cliente distinto para cada retención simultánea. La regla `RETENCION_ACTIVA_EXISTENTE` no se modifica.
+9. **Unicidad de retención por cliente (M05) en las pruebas.** Las pruebas UX02 usan un cliente distinto para cada retención simultánea. La regla `RETENCION_ACTIVA_EXISTENTE` no se modifica. *(Vigente para el Apply de los bloques B1–B6. La decisión 15 modificó después la regla, por autorización expresa del responsable.)*
 
 ## Observaciones de aceptación (`BACKEND-ACCEPTANCE-JOINT-INTEGRATION-01`)
 
@@ -100,6 +100,30 @@ Decisiones tomadas durante el Apply, también dentro del mandato y para su revis
       - el calendario de la agenda operativa.
     - **Agenda operativa:** el aviso de cobertura indeterminada orienta a la declaración del titular sin atribuirla solo al operador.
 
+## Remediación final (`FINAL-REMEDIATION-M05-01`)
+
+Mandato `URBANPULSE — SPRINT03 — UX02 — FINAL-REMEDIATION-M05-01`, recibido el 2026-12-09 (America/Lima). Acepta técnicamente R3 y autoriza el Apply de los cuatro puntos siguientes, sin staging ni commit hasta la revisión consolidada.
+
+15. **Decisión normativa M05 aprobada (OBS-VP-03/04).**
+    - **Regla:** la retención asociada a una Reserva ya confirmada deja de contarse como operación pendiente en el límite por cliente (`RETENCION_ACTIVA_EXISTENTE`).
+    - **Condiciones del responsable, respetadas:**
+      - la Reserva conserva su ocupación, la retención y su historial;
+      - no se reduce la protección espacial;
+      - no cambian importes, confirmación única, vigencia de las retenciones pendientes, idempotencia, atomicidad ni concurrencia;
+      - un pago aprobado sin Reserva no cuenta como confirmación;
+      - no hay otra autoridad de reservas ni cambios en la cancelación.
+    - **Documentación:** requisito en `specs/confirmacion-consistente/spec.md`, con trazabilidad a DF-A02, y diseño en `design.md`.
+16. **OBS-VP-13, detención de la demo.**
+    - **Alcance:** corrección focalizada de `demo-pagos.ps1` y `demo-ux02.ps1` (registro de procesos, identidad verificada, comprobación de puertos y salida distinta de 0 si no se completa). Diseño en `design.md`.
+    - **Pruebas:** solo sobre bases y puertos aislados; la base del responsable no se usó.
+17. **Arneses de Verify.**
+    - **E2E API:** la aserción del registro esperaba `201/200/409`, pero el contrato aprobado es `202` sin cuerpo y uniforme. Se corrigió solo esa comprobación, añadiendo el registro repetido. El arnés está fuera del repositorio.
+    - **Suite Incremento B del frontend:**
+      - infraestructura del runner: recursos estáticos, imports diferidos y la constante `__URBANPULSE_PROFILE__`, que se rompieron al adoptar el barril de establecimientos en `6981153`;
+      - una expectativa de formato 24 h que `d452b13` sustituyó por el formato 12 h aprobado.
+    - **Sin cambios:** no se eliminan pruebas ni se reducen expectativas.
+18. **Detalle desde la agenda.** «Ver esta reserva en Reservas» abre el listado autorizado del propietario filtrado por la fecha y la cancha, con la Reserva resaltada. No hay vista nueva, permisos ni datos personales adicionales.
+
 ## Historial
 
 - **2026-12-09 (America/Lima), Propose.** Claude preparó la propuesta DH-UX02-01 a 07 con el diagnóstico reproducido. No hubo Apply.
@@ -118,3 +142,7 @@ Decisiones tomadas durante el Apply, también dentro del mandato y para su revis
   - **Mandato:** `JOINT-INTEGRATION-APPLY-VERIFY-01` (decisión 14).
   - **Tarea:** 6.6 completada.
   - **Límites:** sin push, sin merge hacia `integration/urbanpulse-funcional` ni `main`, y sin Sync ni Archive.
+- **2026-12-09 (America/Lima), remediación final.**
+  - **Mandato:** `FINAL-REMEDIATION-M05-01` (decisiones 15 a 18).
+  - **Estado:** Apply y Verify consolidados, sin staging ni commit, pendientes de la última validación personal del responsable.
+  - **Abiertos:** PC-05, RF13, ADR-012, M08 2.21/2.26, DH-UX02-06, B6, la reversión de divisiones y el cambio de horario con compromisos futuros.

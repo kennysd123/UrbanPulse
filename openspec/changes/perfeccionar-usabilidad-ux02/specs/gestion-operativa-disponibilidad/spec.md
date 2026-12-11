@@ -88,3 +88,46 @@ El sistema SHALL NOT aceptar declaraciones sobre establecimientos ajenos, SHALL 
 
 - **WHEN** se inspeccionan las acreditaciones tras una declaración
 - **THEN** solo existe el registro de origen `declaracion-propietario` con el declarante real, no se crea ninguna acreditación OBS01 ni de operador, y el tipo (C) no concede cobertura.
+
+### Requirement: Agenda operativa centralizada del propietario
+
+`GET /api/v1/propietario/establecimientos/{establecimientoId}/agenda-operativa?desde&hasta[&zona]` SHALL devolver al titular autorizado, en una sola lectura coherente, para un periodo civil de America/Lima de hasta 7 días:
+
+- `canchas`: todas las canchas del establecimiento, incluidas las que no tienen entradas, con su tipo (`independiente`, `completa`, `division`, `sin_espacio`) y, para la cancha completa, sus divisiones;
+- `entradas`: Reservas confirmadas de UrbanPulse, retenciones temporales vigentes sin Reserva, restricciones y compromisos externos CF01 vigentes, cada una con su cancha, su periodo civil y `canchasRelacionadas` (las canchas que dejan de estar disponibles por compartir espacio);
+- `compromisosFuturos`: total desde el instante de consulta, indicación de completitud y hasta 5 próximos.
+
+La agenda SHALL ser de solo lectura y SHALL NOT crear otra autoridad de reservas: no retiene, confirma ni libera nada. Las relaciones espaciales SHALL calcularse en el backend; el frontend SHALL NOT recalcular la compatibilidad CF01. Las entradas derivadas por espacio compartido SHALL presentarse como relacionadas y SHALL NOT contarse como ocupaciones adicionales.
+
+Las entradas SHALL NOT incluir datos personales de clientes: una Reserva se identifica con `reservaId`. Los importes se consultan con la consulta autorizada de Reservas del propietario.
+
+Respuestas: `400` ante un periodo inválido, mayor de 7 días o que exceda 1000 entradas; `401` sin sesión; `403` sin rol; `404` neutral para establecimientos ajenos o inexistentes; `405` con `Allow: GET` para otros métodos; `503 contencion_temporal` ante contención del almacenamiento.
+
+Las guardas de escritura CF01 SHALL conservarse: un registro incompatible con una Reserva, una retención u otra ocupación de la misma cancha o de una cancha que comparte su espacio SHALL responder `409 ocupacion_incompatible`, y la interfaz SHALL explicar el rechazo con las entradas de la agenda que coinciden, sin códigos internos.
+
+Fuentes: RF de gestión operativa de disponibilidad, OBS-VP-10 y OBS-VP-11, y la extensión contractual compatible (D) autorizada en R3. El registro manual de Reservas (B6) sigue fuera de alcance.
+
+#### Scenario: Calendario con todas las canchas
+
+- **WHEN** el titular consulta un día con una Reserva en la división A, un mantenimiento en Cancha Principal y ninguna entrada en Cancha 2
+- **THEN** la agenda incluye las cinco canchas, la Reserva con `canchasRelacionadas` igual a la cancha completa, y el mantenimiento sin relacionadas.
+
+#### Scenario: Retención vencida
+
+- **WHEN** una retención temporal vence sin confirmarse
+- **THEN** deja de figurar en la agenda.
+
+#### Scenario: Conflicto explicado
+
+- **WHEN** el titular intenta registrar un mantenimiento de 8:00 AM a 10:00 AM sobre una cancha con una Reserva confirmada de 8:00 AM a 9:00 AM
+- **THEN** el backend responde `409 ocupacion_incompatible` y la interfaz informa «No se puede registrar este mantenimiento. La cancha tiene una reserva confirmada entre las 8:00 AM y las 9:00 AM. Selecciona otro horario.»
+
+#### Scenario: Bloqueo del horario de atención explicado
+
+- **WHEN** el cambio del horario de atención se rechaza con `409 compromisos_no_acreditados`
+- **THEN** la interfaz distingue los compromisos desde hoy, nombrando el más próximo, de la validación técnica pendiente cuando no hay compromisos.
+
+#### Scenario: Acceso ajeno y periodo excesivo
+
+- **WHEN** se consulta un establecimiento ajeno o un periodo de 8 días
+- **THEN** responde `404` neutral o `400` sin efectos.

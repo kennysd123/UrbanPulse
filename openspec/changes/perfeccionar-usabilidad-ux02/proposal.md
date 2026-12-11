@@ -100,6 +100,7 @@ Se registra como requisito candidato futuro en [design.md](design.md#b6--evoluci
 - `consulta-reservas-gras`: filtros por fecha de uso y recurso para el propietario (DH-UX02-04). La capability se introduce en el change `confirmar-reservas-gras-ciclo-vida`, aún no sincronizado. Este delta solo añade un requisito y debe sincronizarse después de ese change.
 - `identidad-acceso-usuarios`: correo del principal autenticado (DH-UX02-05).
 - `redisenio-configuracion-espacial-ui-p18`: sustituye la prohibición de autoacreditación por la declaración trazable del propietario. Conserva la prohibición de acreditar ámbitos ajenos y de falsificar OBS01.
+- `confirmacion-consistente` (`FINAL-REMEDIATION-M05-01`): una operación pendiente por cliente; la retención de una Reserva ya confirmada y persistida por M05 deja de contar en `RETENCION_ACTIVA_EXISTENTE`. Sustituye la formulación «Una retención activa por cliente» de DF-A02, con trazabilidad en el delta.
 
 ## Impact
 

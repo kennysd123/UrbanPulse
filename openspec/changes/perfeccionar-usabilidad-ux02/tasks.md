@@ -94,6 +94,82 @@ Las tareas se marcan solo con evidencia. La sección «Evidencia» al final resu
 - [ ] 7.3 Deshacer o reorganizar divisiones, y cambiar el horario con compromisos futuros: pendientes.
 - [ ] 7.4 PC-05, RF13, ADR-012 y las tareas 2.21 y 2.26 de M08 siguen abiertos.
 
+## 8. Validación personal del responsable (`PERSONAL-VALIDATION-REMEDIATION-01` R3)
+
+Claude como agente único en `integration/sprint03-ux02`. Apply autorizado para defectos (A), presentación (B), composición (C) y extensiones contractuales compatibles (D). Las decisiones normativas (E) solo se presentan.
+
+- [x] 8.1 [C] OBS-VP-01/06 (C1): incorporación de canchas sin espacio como independientes con la declaración explícita del titular; el editor clásico explica su dependencia del operador; diagrama con canchas independientes separadas de las divisiones de su cancha completa (solo presentación); corrección del error React #310 de la página de canchas.
+- [x] 8.2 [C] OBS-VP-02 (C1): el rechazo `409 compromisos_no_acreditados` del horario se explica con `compromisosFuturos` de la agenda (cantidad y el más próximo) o, sin compromisos, con la validación técnica pendiente, y enlaza con la agenda. La regla vigente no cambia.
+- [x] 8.3 [C] OBS-VP-03/04 (C2): el aviso de `409 RETENCION_ACTIVA_EXISTENTE` ya no se borra; recuperación segura de la operación de la pestaña consultando siempre el backend («Tienes una reserva pendiente de pago», «Continuar con mi reserva»), sin renovar la retención ni reintentos financieros. Los estados de pago siguen en el checkout M08 sin cambios.
+- [x] 8.4 [C] OBS-VP-09 (C3, D): `identificacion` en la consulta del cliente (lista y detalle), datos actuales, privacidad y OpenAPI `UX02IdentificacionReserva`; tarjeta con cancha, establecimiento, dirección, distrito, horario, duración, estado, Total, Pagado y Saldo pendiente, referencia abreviada y «Ver ubicación» sin proveedor de mapas.
+- [x] 8.5 [C] OBS-VP-10 (C4, D): `GET …/agenda-operativa` (OpenAPI `consultarAgendaOperativa`, inventario UX02 de 7 operaciones) y calendario con todas las canchas, grupos de cancha completa y divisiones, bloques relacionados no contables, filtros por cancha y tipo, leyenda con texto y detalle con importes mediante la consulta autorizada de Reservas, compuesta en la aplicación.
+- [x] 8.6 [C] OBS-VP-11 (C4): guardas CF01 confirmadas por pruebas (Reserva, retención, cancha completa y divisiones, consecutivos, medianoche y concurrencia); el rechazo se explica con las entradas de la agenda, sin códigos internos ni lógica CF01 duplicada.
+- [x] 8.7 [C] OBS-VP-12 (C5): entrada directa con el establecimiento activo (`EntradaEstablecimientoActivo`, `history.replaceState`), conservando el cambio de establecimiento.
+- [x] 8.8 [C] OBS-VP-07 (C5): retirada de textos técnicos (identificadores de pantalla, revisiones, claves de idempotencia, códigos entre corchetes, «cobertura acreditada», «PATCH») y horas en 12 h.
+- [x] 8.9 [C] Proxy Vite del perfil HTTPS con la ruta `agenda-operativa`, y `platform: "node"` en el runner UX02 del frontend para los renders estáticos.
+- [x] 8.10 [C] Defectos adicionales hallados en el recorrido:
+  - el formulario de horario proponía hoy como inicio de vigencia, que M04 rechaza (`vigencia_invalida`) cuando ya hay un horario registrado; ahora propone y exige mañana (o la programación futura registrada) y lo explica;
+  - la ficha del establecimiento y dos títulos de carga mostraban el identificador interno (`huamanga-demo`).
+- [x] 8.11 [C] Verify integrado (2026-12-09, Node 24.22.3, `TZ=UTC`):
+  - backend: `tsc` 0; regresión global 1882 pruebas, 1878 pasan, 0 fallan y 4 omitidas; `test-m05b` 30/30; `test-m08` 133/133 con la huella previa documentada;
+  - frontend: `tsc` 0; fronteras 0/0; UX02 32/32; CF01 6/6; M08 5/5; A52 2/2; build correcto;
+  - OpenAPI servido con `consultarAgendaOperativa` y `UX02IdentificacionReserva`; TLS autorizado contra la CA UX02;
+  - E2E API sobre una base nueva aislada: 35/36, con la única línea «FALLO» igual a la base de integración (`202` antienumeración, correcto);
+  - recorridos en Chrome sobre una copia consistente de la base del responsable (copia de seguridad SQLite en solo lectura), con 11 páginas en 360, 390, 768 y 1280 px sin errores, desborde ni textos técnicos; la base del responsable no se modificó.
+- [x] 8.12 Decisión normativa (E): la retención de una Reserva ya confirmada deja de contar en `RETENCION_ACTIVA_EXISTENTE`. Aprobada por `FINAL-REMEDIATION-M05-01` (decisión 15) e implementada en la sección 9.
+
+## 9. Remediación final (`FINAL-REMEDIATION-M05-01`)
+
+- [x] 9.1 [M05] Decisión 15. Mecanismo:
+  - `procesosConRetencionActivaCliente` en el repositorio;
+  - puerto opcional `ConfirmacionPersistidaM05` en `iniciar-operacion-gras.ts`;
+  - composición sobre `m05_b_reservas_gras`;
+  - mensaje HTTP y descripción del `409` en OpenAPI.
+
+  Requisito delta en `specs/confirmacion-consistente/spec.md`. Sin migración: SQLite sigue en la versión 8.
+- [x] 9.2 [M05] Pruebas `backend/test/ux02/reserva-consecutiva-m05-ux02.test.ts` (6/6):
+  - M05-UX02-01: recorrido de diez pasos en canchas independientes;
+  - M05-UX02-02: cancha divisible completa y divisiones (`COBERTURA_INSUFICIENTE`);
+  - M05-UX02-03: pago en proceso, incierto y aprobado sin confirmar, que siguen contando;
+  - M05-UX02-04: vencimiento a los 600 s; la Reserva persiste;
+  - M05-UX02-05: concurrencia (201/409) y repeticiones idempotentes;
+  - M05-UX02-06: reapertura de la base.
+- [x] 9.3 [M05] Interfaz: el aviso de operación en curso ya no promete una hora de espera cuando la operación de la pestaña está confirmada (`operacionEnCurso.ts` y su prueba C2).
+- [x] 9.4 [OBS-VP-13] `scripts/demo-pagos.ps1` y `scripts/demo-ux02.ps1`. Pruebas sobre `_runtime/UX02/obs-vp-13` en 5943/5688, con PowerShell 5.1:
+  - huérfanos sin registro;
+  - muerte abrupta del lanzador;
+  - cierre ordenado;
+  - segunda detención;
+  - doble arranque rechazado;
+  - procesos ajenos en el puerto, no detenidos;
+  - huérfano no verificable, que devuelve una salida distinta de 0;
+  - reinicio con los datos conservados.
+- [x] 9.5 [Verify] Arnés E2E API (fuera del repositorio): el registro espera `202` sin cuerpo y se añadió el registro repetido. Resultado: 37/37 sobre la base nueva `_runtime/UX02/e2e-final`.
+- [x] 9.6 [Verify] `frontend/scripts/run-incremento-b-tests.mjs`:
+  - stubs de recursos estáticos;
+  - un solo fragmento;
+  - `__URBANPULSE_PROFILE__`.
+
+  La expectativa de 24 h se sustituyó por la de 12 h aprobada (`d452b13`). Resultado: 4/4.
+- [x] 9.7 [Agenda] «Ver esta reserva en Reservas»: listado del propietario filtrado por fecha y cancha, con la Reserva resaltada (`ownerReservaGrasEnfocadaRoute` y `leerEnfoqueReservaPropietario`). Prueba `ux02-final-agenda-enfoque.test.ts`.
+- [x] 9.8 [Verify] Regresión integrada (2026-12-09, Node 24.22.3, `TZ=UTC`):
+
+  | Suite | Resultado |
+  |---|---|
+  | Backend global | 1888 pruebas: 1884 aprobadas, 0 fallos, 4 omitidas |
+  | M05B | 30/30 |
+  | M08 | 133/133 |
+  | Frontend UX02 | 35/35 |
+  | Frontend CF01 | 6/6 |
+  | Frontend M08 | 5/5 |
+  | Frontend A52 | 2/2 |
+  | Frontend Incremento B | 4/4 |
+  | `tsc` backend y frontend | 0 errores |
+  | Fronteras de módulos | 0 violaciones |
+  | `build` | correcto |
+  | E2E API | 37/37 |
+  | OpenAPI servido | `409` actualizado y `/docs` disponible |
+
 ## Evidencia de Verify (2026-12-09, Node 24.22.3, `TZ=UTC`)
 
 | Verificación | Resultado |
