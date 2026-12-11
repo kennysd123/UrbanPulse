@@ -93,10 +93,12 @@ function sembrar(db: DatabaseSync, ahora: number, sinPolitica: boolean, vacio: b
 }
 
 export async function fixtureUx02(t: TestContext,
-  opciones: { incluirNuevosRecursos?: boolean; sinPolitica?: boolean; vacio?: boolean } = {}) {
+  opciones: { incluirNuevosRecursos?: boolean; sinPolitica?: boolean; vacio?: boolean;
+    /** ADM01: la suite ADM01 reutiliza el fixture sobre la base vigente (v9); UX02 conserva v8. */
+    migraciones?: readonly string[] } = {}) {
   const dir = mkdtempSync(join(tmpdir(), "ux02-"));
   const ruta = join(dir, "ux02.sqlite");
-  const db = abrirBaseHttps(ruta, MIGRACIONES_HTTPS_V8);
+  const db = abrirBaseHttps(ruta, opciones.migraciones ?? MIGRACIONES_HTTPS_V8);
   let ahora = AHORA_UX02;
   const reloj = () => ahora;
   sembrar(db, ahora, opciones.sinPolitica ?? false, opciones.vacio ?? false);
@@ -252,7 +254,7 @@ export async function fixtureUx02(t: TestContext,
   const contar = (tabla: string) => Number(db.prepare(`SELECT count(*) AS n FROM ${tabla}`).get()?.n);
 
   return {
-    db, ruta, tokens, comp, autoridadM04, autoridadCf01, gestionCf01, configuracion, obs01, http, rutas, retener, reservar, contar,
+    db, ruta, tokens, comp, acceso, sesion, autoridadM04, autoridadCf01, gestionCf01, configuracion, obs01, http, rutas, retener, reservar, contar,
     avanzar: (ms: number) => { ahora += ms; },
     fijar: (ms: number) => { ahora = ms; },
     ahora: () => ahora,

@@ -173,14 +173,15 @@ test("B1: declaración del titular, operación compuesta, idempotencia, rollback
     clave("decl-a-4"))).estado, 201);
   assert.equal((await http("GET", rutas.configuracion(), tokens.prop)).cuerpo.cobertura, "acreditada");
 
-  // Cambio de horario: la declaración queda invalidada y se renueva desde la interfaz.
+  // D-07 (ADM01): la declaración del propietario ya no depende de la revisión del horario; un cambio de horario la
+  // conserva vigente (no la extiende retroactivamente) y el titular puede renovarla igualmente.
   f.db.prepare(`INSERT INTO disponibilidad_horarios (id, establecimiento_id, desde, semana, actor, registrada_en, antecedente)
     SELECT 'hor-ux02-2', establecimiento_id, '2026-12-20', semana, actor, registrada_en, 'hor-ux02-1' FROM disponibilidad_horarios
     WHERE id = 'hor-ux02-1'`).run();
   f.db.prepare("UPDATE disponibilidad_selector SET revision = 'hor-ux02-2' WHERE establecimiento_id = 'est-ux02'").run();
   const cambiado = (await http("GET", rutas.configuracion(), tokens.prop)).cuerpo;
   assert.deepEqual([cambiado.declaracion.estado, cambiado.cobertura, cambiado.siguientePaso],
-    ["invalidada", "indeterminada", "declarar_compromisos"]);
+    ["vigente", "acreditada", "listo"]);
   assert.equal((await http("POST", rutas.declaraciones(), tokens.prop, { tipo: "sin_compromisos_pendientes", revisionEspacial: 4 },
     clave("decl-a-5"))).estado, 201);
   assert.equal((await http("GET", rutas.configuracion(), tokens.prop)).cuerpo.cobertura, "acreditada");
@@ -385,9 +386,9 @@ test("OBS-UX02-BE-02: recorrido autónomo del titular, de establecimiento vacío
     franjas: [{ tipo: "diurna", inicioHora: "08:00", finHora: "18:00", cruceMedianoche: false, tarifaCentimos: 8000 },
       { tipo: "nocturna", inicioHora: "18:00", finHora: "23:00", cruceMedianoche: false, tarifaCentimos: 10000 }] }, clave("pol-1"));
   assert.equal(politica.estado, 201, "politica: " + politica.texto);
-  // 4. El horario forma parte del contexto de la declaración: la interfaz guía su renovación.
+  // 4. D-07 (ADM01): registrar el horario no invalida la declaración vigente; renovarla sigue disponible.
   const tras = await estado();
-  assert.deepEqual([tras.declaracion.estado, tras.siguientePaso], ["invalidada", "declarar_compromisos"]);
+  assert.deepEqual([tras.declaracion.estado, tras.siguientePaso], ["vigente", "activar_canchas"]);
   assert.equal((await http("POST", rutas.declaraciones(), tokens.prop, { tipo: "sin_compromisos_pendientes", revisionEspacial: 2 },
     clave("d-renovada"))).estado, 201);
   assert.equal((await estado()).siguientePaso, "activar_canchas");
