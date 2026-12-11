@@ -62,3 +62,19 @@ Las tareas solo se ejecutan tras la aprobación consolidada registrada en [appro
 | `git diff --check` | sin errores |
 
 La regresión integrada única (3.7) se ejecuta en `integration/adm01`.
+
+### Verificación integrada del backend (`integration/adm01`, merge 5c25df1, 2026-12-11)
+
+| Comprobación | Resultado |
+|---|---|
+| Regresión global del backend | 1914 pruebas: 1910 aprobadas, 0 fallidas, 4 omitidas (referencia f7ee11f: 1893/1889/0/4, más las 21 de ADM01) |
+| M05-B / M08 | 30/30 · 133/133 |
+| Frontend: TypeScript, fronteras, UX02, CF01, M08, A5.2, Incremento B, paginación | OK · 0 violaciones, 0 ciclos · 35/35 · 6/6 · 5/5 · 2/2 · 4/4 · 7/7 |
+| Build del frontend | correcto |
+| OpenSpec estricto | 53/53 |
+| E2E API por la web integrada (base v9 nueva) | 58/58 |
+| OpenAPI / Swagger / SQLite | 67 operaciones (11 nuevas, 8 ampliadas) · `/docs` 200 · `integrity_check` ok, FK 0, v9 |
+| Aprovisionamiento (`main.js --aprovisionar` por entrada estándar) | cuenta creada e inicio de sesión 200; duplicado y contraseña corta rechazados |
+| Gitleaks 8.30.1 (historial de la rama) · `git diff --check` | 0 hallazgos · sin errores |
+
+3.6 y 3.7 quedan completas para el backend. Falta integrar la entrega del frontend (3.3–3.5) y repetir sobre ella la regresión y el E2E con navegador.
