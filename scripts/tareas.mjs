@@ -5,12 +5,13 @@
 //
 // Cada suite se ejecuta con el Node que invoca este script. Los contadores se leen del resumen TAP/spec de
 // node:test: una suite con fallos cuenta como fallida aunque su proceso termine con 0.
-// La suite M08 del backend requiere la huella CF01 externa (URBANPULSE_CF01_HUELLA_PREVIA, 64 hex); sin ella se
-// informa como OMITIDA y `--estricto` convierte cualquier omisión en fallo.
+// La suite M08 del backend requiere la huella CF01 previa: se toma de URBANPULSE_CF01_HUELLA_PREVIA (64 hex) o, si no
+// existe, se deriva como en CI compilando CF01_REFERENCE_SHA. Si no puede obtenerse se informa como OMITIDA y
+// `--estricto` convierte cualquier omisión en fallo.
 import { spawnSync } from "node:child_process";
-import { globSync, mkdtempSync, rmSync } from "node:fs";
+import { globSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, unlinkSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 
 const raiz = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const backend = join(raiz, "backend");
@@ -86,17 +87,56 @@ function suiteCompilada(nombre, tsconfig, patron, { cwdPruebas, env = {}, aislam
   }
 }
 
+// Huella CF01 previa para M08, obtenida igual que en CI ("Compute independent CF01 reference"): se compila el commit
+// inmutable CF01_REFERENCE_SHA declarado en .github/workflows/ci.yml y se llama a huellaComposicionPiloto(). No se
+// recalcula a partir de la composición que se verifica ni se sustituye por un valor fijo.
+function huellaCf01Referencia() {
+  const git = (args, opciones = {}) => spawnSync("git", args, { cwd: raiz, encoding: "utf8", ...opciones });
+  const ci = readFileSync(join(raiz, ".github", "workflows", "ci.yml"), "utf8");
+  const referencia = /^\s*CF01_REFERENCE_SHA:\s*"([a-f0-9]{40})"\s*$/m.exec(ci)?.[1];
+  if (!referencia) return { error: "CF01_REFERENCE_SHA no está declarado en .github/workflows/ci.yml" };
+  if (git(["merge-base", "--is-ancestor", referencia, "HEAD"]).status !== 0) {
+    return { error: `el commit de referencia CF01 ${referencia} no es ancestro de HEAD` };
+  }
+  console.log(`\n=== Huella CF01 de referencia (${referencia.slice(0, 7)}, como en CI) ===`);
+  mkdirSync(join(backend, "dist"), { recursive: true });
+  const carpeta = mkdtempSync(join(backend, "dist", "cf01-referencia-"));
+  const modulos = join(carpeta, "backend", "node_modules");
+  try {
+    const archivo = git(["archive", "--format=tar", "-o", join(carpeta, "referencia.tar"), referencia,
+      "backend/package.json", "backend/tsconfig.json", "backend/src", "backend/test"]);
+    // Rutas relativas: el tar de Git para Windows interpreta "D:\..." como un host remoto.
+    const extraccion = archivo.status === 0 ? spawnSync("tar", ["-xf", "referencia.tar"], { cwd: carpeta, encoding: "utf8" }) : archivo;
+    if (extraccion.status !== 0) return { error: `no se pudo exportar ${referencia}: ${extraccion.stderr ?? ""}`.trim() };
+    symlinkSync(join(backend, "node_modules"), modulos, "junction");
+    const compilacion = spawnSync(process.execPath, [tsc(backend), "-p", join(carpeta, "backend", "tsconfig.json"),
+      "--outDir", join(carpeta, "backend", "dist")], { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
+    if (compilacion.status !== 0) return { error: `la compilación de ${referencia} falló: ${(compilacion.stdout ?? "").slice(-2000)}` };
+    const modulo = pathToFileURL(join(carpeta, "backend", "dist", "src", "disponibilidad", "infraestructura", "politica-operativa-piloto.js")).href;
+    const calculo = spawnSync(process.execPath, ["--input-type=module", "-e",
+      "const m = await import(process.argv[1]); console.log(m.huellaComposicionPiloto());", modulo], { encoding: "utf8" });
+    const huella = (calculo.stdout ?? "").trim();
+    if (calculo.status !== 0 || !/^[a-f0-9]{64}$/.test(huella)) return { error: "la huella CF01 de referencia no es válida" };
+    console.log(`Huella CF01 previa: ${huella}`);
+    return { huella, referencia };
+  } finally {
+    try { unlinkSync(modulos); } catch { /* el enlace no llegó a crearse */ }
+    rmSync(carpeta, { recursive: true, force: true });
+  }
+}
+
 function test() {
   const resultados = [];
   resultados.push(ejecutar("Backend: regresión global", [join(backend, "scripts", "run-tests.mjs")], { cwd: backend }));
   resultados.push(suiteCompilada("Backend: M05-B", "test-m05b/tsconfig.json", "test-m05b/**/*.test.js"));
-  const huella = process.env.URBANPULSE_CF01_HUELLA_PREVIA ?? "";
-  if (/^[a-f0-9]{64}$/.test(huella)) {
+  // Una huella explícita en URBANPULSE_CF01_HUELLA_PREVIA tiene prioridad; si no existe, se deriva como en CI.
+  const explicita = process.env.URBANPULSE_CF01_HUELLA_PREVIA ?? "";
+  const cf01 = /^[a-f0-9]{64}$/.test(explicita) ? { huella: explicita } : huellaCf01Referencia();
+  if (cf01.huella) {
     resultados.push(suiteCompilada("Backend: M08", "test-m08/tsconfig.json", "test-m08/*.test.js",
-      { cwdPruebas: raiz, env: { URBANPULSE_CF01_HUELLA_PREVIA: huella }, aislamiento: true }));
+      { cwdPruebas: raiz, env: { URBANPULSE_CF01_HUELLA_PREVIA: cf01.huella }, aislamiento: true }));
   } else {
-    resultados.push({ nombre: "Backend: M08", omitida: true,
-      motivo: "requiere URBANPULSE_CF01_HUELLA_PREVIA (huella CF01 externa acreditada; ver README)" });
+    resultados.push({ nombre: "Backend: M08", omitida: true, motivo: `sin huella CF01 previa: ${cf01.error}` });
   }
   resultados.push(ejecutar("Frontend: TypeScript", [tsc(frontend), "--noEmit"], { cwd: frontend }));
   resultados.push(ejecutar("Frontend: fronteras de módulos", [join(frontend, "scripts", "check-module-boundaries.mjs")], { cwd: frontend }));
@@ -104,6 +144,8 @@ function test() {
     ["Frontend: UX02", "run-ux02-tests.mjs"], ["Frontend: CF01", "run-cf01-tests.mjs"], ["Frontend: M08", "run-m08-tests.mjs"],
     ["Frontend: A5.2", "run-a52-tests.mjs"], ["Frontend: Incremento B", "run-incremento-b-tests.mjs"],
   ]) resultados.push(ejecutar(nombre, [join(frontend, "scripts", script)], { cwd: frontend }));
+  resultados.push(ejecutar("Frontend: paginación de disponibilidad",
+    ["--test", "--test-reporter=tap", join(frontend, "scripts", "test-availability-pagination.mjs")], { cwd: frontend }));
   resumir(resultados);
 }
 

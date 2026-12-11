@@ -39,8 +39,21 @@ id_ed25519
 
 # Builds
 dist/
+dist-demo-publica/
 build/
 coverage/
+
+# Bases de datos locales (los datos de ejecución viven fuera del repositorio)
+*.sqlite
+*.sqlite-wal
+*.sqlite-shm
+*.sqlite-journal
+*.db
+*.db-wal
+*.db-shm
+
+# Ajustes personales de Claude Code; .claude/settings.json sí se versiona
+/.claude/settings.local.json
 
 # Contexto operativo y handoffs locales; nunca especificaciones compartidas
 /.ai-context/
