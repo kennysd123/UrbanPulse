@@ -1,18 +1,27 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { ApiError } from "../../../shared/api/httpClient";
 import { Loading } from "../../../shared/components/States";
+import { formatearFechaHora } from "../../../shared/format/fechaHora";
 import { loginRoute } from "../../usuarios";
-import { getAdminEstablishmentHttps, transitionAdminEstablishmentHttps } from "../api/establecimientos.https.api";
+import {
+  getAdminEstablishmentHttps,
+  isUncertainM02MutationError,
+  patchAdminEstablishmentAdminStateHttps,
+  postAdminEstablishmentObservationHttps,
+  transitionAdminEstablishmentHttps,
+} from "../api/establecimientos.https.api";
 import { ConfirmModal, EstablishmentStatusBadge, M02Icon } from "../components/M02Ui";
 import { useIdentityIsolation } from "../hooks/useIdentityIsolation";
 import {
   formatM02Categoria,
   formatM02Distrito,
   isValidEstablishmentId,
+  type M02EstadoAdministrativo,
   type M02Revision,
 } from "../types/establecimiento.https";
 
 const MOTIVO_MAX = 500;
+const OBSERVACION_MAX = 1000;
 
 export function AdminReviewDetailPage({
   establecimientoId,
@@ -37,10 +46,16 @@ export function AdminReviewDetailPage({
   const [uncertainMsg, setUncertainMsg] = useState<string>();
   const [successMsg, setSuccessMsg] = useState<string>();
   const [item, setItem] = useState<M02Revision | null>(null);
+
   const [publishOpen, setPublishOpen] = useState(false);
   const [retireOpen, setRetireOpen] = useState(false);
+  const [adminStateModal, setAdminStateModal] = useState<M02EstadoAdministrativo | null>(null);
+
   const [motivo, setMotivo] = useState("");
   const [motivoError, setMotivoError] = useState<string>();
+  const [obsText, setObsText] = useState("");
+  const [obsError, setObsError] = useState<string>();
+
   const [submitting, setSubmitting] = useState(false);
   const [reloadTick, setReloadTick] = useState(0);
   const lockRef = useRef(false);
@@ -54,8 +69,11 @@ export function AdminReviewDetailPage({
     setForbidden(false);
     setPublishOpen(false);
     setRetireOpen(false);
+    setAdminStateModal(null);
     setMotivo("");
     setMotivoError(undefined);
+    setObsText("");
+    setObsError(undefined);
   }, [identityKey, establecimientoId]);
 
   useEffect(() => {
@@ -131,13 +149,19 @@ export function AdminReviewDetailPage({
         req.signal,
       );
       if (!req.isCurrent()) return;
-      setItem((prev) => (prev ? { ...prev, estadoPublicacion: result.estadoPublicacion } : prev));
+      const fresh = await getAdminEstablishmentHttps(item.establecimientoId, req.signal).catch(() => null);
+      if (!req.isCurrent()) return;
+      if (fresh) {
+        setItem(fresh);
+      } else {
+        setItem((prev) => (prev ? { ...prev, estadoPublicacion: result.estadoPublicacion } : prev));
+      }
       setPublishOpen(false);
       setRetireOpen(false);
       setMotivo("");
       setSuccessMsg(
         result.estadoPublicacion === "publicado"
-          ? "El establecimiento fue publicado correctamente."
+          ? "El establecimiento fue publicado correctamente y sus observaciones abiertas quedaron cerradas."
           : "El establecimiento fue retirado correctamente.",
       );
     } catch (err) {
@@ -150,12 +174,20 @@ export function AdminReviewDetailPage({
           const fresh = await getAdminEstablishmentHttps(item.establecimientoId, req.signal);
           if (!req.isCurrent()) return;
           setItem(fresh);
-          setErrorMsg(
-            `Conflicto 409: el estado vigente en el servidor es "${fresh.estadoPublicacion}". Revisa las acciones disponibles antes de decidir nuevamente.`,
-          );
+          if (err.code === "establecimiento_suspendido") {
+            setErrorMsg(
+              "No se puede publicar este establecimiento mientras esté suspendido administrativamente. Reactívalo primero.",
+            );
+          } else {
+            setErrorMsg(
+              `No se pudo completar la acción porque el estado vigente en el servidor es «${fresh.estadoPublicacion}» o existen compromisos incompatibles. Revisa los datos actualizados.`,
+            );
+          }
         } catch {
           if (!req.isCurrent()) return;
-          setUncertainMsg("Conflicto 409 y falla al reconsultar el estado vigente.");
+          setUncertainMsg(
+            "No pudimos verificar el estado actual del establecimiento tras el conflicto. Vuelve a consultar manualmente.",
+          );
         }
       } else if (err instanceof ApiError && [400, 403, 404, 413, 415].includes(err.status)) {
         setErrorMsg(`No se pudo completar la transición (HTTP ${err.status}).`);
@@ -165,12 +197,188 @@ export function AdminReviewDetailPage({
           if (!req.isCurrent()) return;
           setItem(observed);
           setUncertainMsg(
-            `La respuesta de la transición se perdió. Estado observado actualmente en el servidor: "${observed.estadoPublicacion}". Verifica antes de tomar otra decisión.`,
+            `No pudimos confirmar la respuesta de la transición. Estado observado actualmente en el servidor: «${observed.estadoPublicacion}». Verifica antes de tomar otra decisión.`,
           );
         } catch {
           if (!req.isCurrent()) return;
-          setUncertainMsg("La respuesta de la transición se perdió y la reconsulta falló. El resultado permanece incierto.");
+          setUncertainMsg(
+            "No pudimos confirmar el resultado de la transición ni reconsultar el establecimiento. No se reenvió la operación automáticamente.",
+          );
         }
+      }
+    } finally {
+      req.finish();
+      lockRef.current = false;
+      setSubmitting(false);
+    }
+  }
+
+  async function executeAdminStateChange() {
+    if (!item || !adminStateModal || lockRef.current || submitting || operationsSuspended) return;
+
+    const cleanMotivo = motivo.trim();
+    const len = [...cleanMotivo].length;
+    if (len < 1 || len > MOTIVO_MAX) {
+      setMotivoError("Ingresa un motivo obligatorio de 1 a 500 caracteres.");
+      return;
+    }
+    setMotivoError(undefined);
+
+    const currentAdminState: M02EstadoAdministrativo = item.estadoAdministrativo ?? "activo";
+    const req = beginRequest();
+    lockRef.current = true;
+    setSubmitting(true);
+    setErrorMsg(undefined);
+    setUncertainMsg(undefined);
+    setSuccessMsg(undefined);
+
+    try {
+      const result = await patchAdminEstablishmentAdminStateHttps(
+        item.establecimientoId,
+        {
+          estadoEsperado: currentAdminState,
+          estado: adminStateModal,
+          motivo: cleanMotivo,
+        },
+        req.signal,
+      );
+      if (!req.isCurrent()) return;
+      const fresh = await getAdminEstablishmentHttps(item.establecimientoId, req.signal).catch(() => null);
+      if (!req.isCurrent()) return;
+      if (fresh) {
+        setItem(fresh);
+      } else {
+        setItem((prev) =>
+          prev
+            ? {
+                ...prev,
+                estadoAdministrativo: result.estadoAdministrativo,
+                administracion: { estado: result.estadoAdministrativo, motivo: cleanMotivo },
+              }
+            : prev,
+        );
+      }
+      setAdminStateModal(null);
+      setMotivo("");
+      setSuccessMsg(
+        result.estadoAdministrativo === "suspendido"
+          ? `Establecimiento suspendido administrativamente. Las reservas confirmadas se mantienen (${result.reservasConfirmadasFuturas} ${
+              result.reservasConfirmadasFuturas === 1 ? "reserva confirmada futura" : "reservas confirmadas futuras"
+            }).`
+          : "Establecimiento reactivado administrativamente.",
+      );
+    } catch (err) {
+      if (!req.isCurrent()) return;
+      setAdminStateModal(null);
+      if (handleAuthError(err, req.isCurrent)) return;
+
+      if (err instanceof ApiError && err.status === 409) {
+        if (err.code === "operaciones_en_curso") {
+          setErrorMsg(
+            "No se puede suspender este establecimiento en este momento porque existe una reserva o un pago pendiente de resolución. Inténtalo nuevamente cuando termine.",
+          );
+        } else {
+          try {
+            const fresh = await getAdminEstablishmentHttps(item.establecimientoId, req.signal);
+            if (!req.isCurrent()) return;
+            setItem(fresh);
+            setErrorMsg(
+              err.code === "establecimiento_retirado"
+                ? "El establecimiento se encuentra retirado y ya no admite suspensión ni reactivación."
+                : `El estado administrativo cambió en el servidor a «${
+                    fresh.estadoAdministrativo === "suspendido" ? "Suspendido" : "Activo"
+                  }». Revisa los datos actualizados antes de decidir nuevamente.`,
+            );
+          } catch {
+            if (!req.isCurrent()) return;
+            setUncertainMsg(
+              "No pudimos actualizar el estado administrativo tras el conflicto. Vuelve a consultar manualmente.",
+            );
+          }
+        }
+      } else if (isUncertainM02MutationError(err)) {
+        try {
+          const observed = await getAdminEstablishmentHttps(item.establecimientoId, req.signal);
+          if (!req.isCurrent()) return;
+          setItem(observed);
+          setUncertainMsg(
+            `No pudimos confirmar la respuesta. Estado administrativo observado actualmente en el servidor: «${
+              observed.estadoAdministrativo === "suspendido" ? "Suspendido" : "Activo"
+            }». Verifica antes de actuar.`,
+          );
+        } catch {
+          if (!req.isCurrent()) return;
+          setUncertainMsg(
+            "No pudimos confirmar el resultado ni reconsultar el establecimiento. No se reenvió la operación automáticamente.",
+          );
+        }
+      } else {
+        setErrorMsg("No se pudo actualizar el estado administrativo del establecimiento.");
+      }
+    } finally {
+      req.finish();
+      lockRef.current = false;
+      setSubmitting(false);
+    }
+  }
+
+  async function handleSubmitObservation(e: FormEvent) {
+    e.preventDefault();
+    if (!item || lockRef.current || submitting || operationsSuspended) return;
+
+    const clean = obsText.trim();
+    const len = [...clean].length;
+    if (len < 1 || len > OBSERVACION_MAX) {
+      setObsError("Escribe una observación de 1 a 1000 caracteres.");
+      return;
+    }
+    setObsError(undefined);
+
+    const req = beginRequest();
+    lockRef.current = true;
+    setSubmitting(true);
+    setErrorMsg(undefined);
+    setUncertainMsg(undefined);
+    setSuccessMsg(undefined);
+
+    try {
+      await postAdminEstablishmentObservationHttps(item.establecimientoId, clean, req.signal);
+      if (!req.isCurrent()) return;
+      const fresh = await getAdminEstablishmentHttps(item.establecimientoId, req.signal);
+      if (!req.isCurrent()) return;
+      setItem(fresh);
+      setObsText("");
+      setSuccessMsg("Observación registrada para el propietario titular.");
+    } catch (err) {
+      if (!req.isCurrent()) return;
+      if (handleAuthError(err, req.isCurrent)) return;
+
+      if (err instanceof ApiError && err.status === 409) {
+        try {
+          const fresh = await getAdminEstablishmentHttps(item.establecimientoId, req.signal);
+          if (!req.isCurrent()) return;
+          setItem(fresh);
+          setErrorMsg("Solo se pueden registrar observaciones sobre establecimientos en estado borrador.");
+        } catch {
+          if (!req.isCurrent()) return;
+          setUncertainMsg("No pudimos reconsultar la ficha tras el rechazo de la observación.");
+        }
+      } else if (isUncertainM02MutationError(err)) {
+        try {
+          const observed = await getAdminEstablishmentHttps(item.establecimientoId, req.signal);
+          if (!req.isCurrent()) return;
+          setItem(observed);
+          setUncertainMsg(
+            "No pudimos confirmar la respuesta al registrar la observación. Revisa la lista de observaciones actualizadas antes de enviarla otra vez.",
+          );
+        } catch {
+          if (!req.isCurrent()) return;
+          setUncertainMsg(
+            "No pudimos confirmar si la observación se guardó ni reconsultar la ficha. No se reenvió automáticamente.",
+          );
+        }
+      } else {
+        setErrorMsg("No se pudo registrar la observación administrativa.");
       }
     } finally {
       req.finish();
@@ -185,9 +393,18 @@ export function AdminReviewDetailPage({
     return (
       <div className="m02-glass-card" style={{ display: "grid", gap: 12 }}>
         <h1 className="m02-page-title">Revisión del establecimiento</h1>
-        <p style={{ margin: 0, color: "var(--m02-muted)" }}>Inicia sesión como administrador para revisar este recurso.</p>
+        <p style={{ margin: 0, color: "var(--m02-muted)" }}>
+          Inicia sesión como administrador para revisar este recurso.
+        </p>
         <div>
-          <a href={loginRoute} className="m02-btn m02-btn-primary" onClick={(e) => { e.preventDefault(); onNavigate(loginRoute); }}>
+          <a
+            href={loginRoute}
+            className="m02-btn m02-btn-primary"
+            onClick={(e) => {
+              e.preventDefault();
+              onNavigate(loginRoute);
+            }}
+          >
             Iniciar sesión
           </a>
         </div>
@@ -196,7 +413,11 @@ export function AdminReviewDetailPage({
   }
 
   if (!isAuthorized || forbidden) {
-    return <div className="m02-alert m02-alert-error" role="alert">Acceso denegado: permisos administrativos insuficientes.</div>;
+    return (
+      <div className="m02-alert m02-alert-error" role="alert">
+        Acceso denegado: permisos administrativos insuficientes.
+      </div>
+    );
   }
 
   if (notFound) {
@@ -205,7 +426,14 @@ export function AdminReviewDetailPage({
         <h1 className="m02-page-title">Recurso no disponible</h1>
         <p style={{ margin: 0, color: "var(--m02-muted)" }}>No se encontró el establecimiento solicitado.</p>
         <div>
-          <a href="/admin/establecimientos" className="m02-btn m02-btn-secondary" onClick={(e) => { e.preventDefault(); onNavigate("/admin/establecimientos"); }}>
+          <a
+            href="/admin/establecimientos"
+            className="m02-btn m02-btn-secondary"
+            onClick={(e) => {
+              e.preventDefault();
+              onNavigate("/admin/establecimientos");
+            }}
+          >
             ← Volver a la bandeja
           </a>
         </div>
@@ -224,13 +452,20 @@ export function AdminReviewDetailPage({
     );
   }
 
+  const currentAdminState: M02EstadoAdministrativo = item.estadoAdministrativo ?? "activo";
+  const isAdminSuspended = currentAdminState === "suspendido";
+  const observaciones = item.observaciones ?? [];
+
   return (
     <section aria-labelledby="admin-review-title" style={{ display: "grid", gap: 18 }}>
       <p style={{ margin: 0 }}>
         <a
           href="/admin/establecimientos"
           className="text-link"
-          onClick={(e) => { e.preventDefault(); onNavigate("/admin/establecimientos"); }}
+          onClick={(e) => {
+            e.preventDefault();
+            onNavigate("/admin/establecimientos");
+          }}
         >
           ← Volver a la bandeja administrativa
         </a>
@@ -238,37 +473,130 @@ export function AdminReviewDetailPage({
 
       <div className="m02-page-head">
         <div>
-          <h1 id="admin-review-title" className="m02-page-title">{item.nombrePublico}</h1>
+          <h1 id="admin-review-title" className="m02-page-title">
+            {item.nombrePublico}
+          </h1>
           <p className="m02-page-subtitle">
             {formatM02Categoria(item.categoria)} · ID: <code>{item.establecimientoId}</code>
           </p>
         </div>
-        <EstablishmentStatusBadge estado={item.estadoPublicacion} />
+        <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
+          <EstablishmentStatusBadge estado={item.estadoPublicacion} />
+          <span className={isAdminSuspended ? "m02-badge is-retirado" : "m02-badge is-ok"}>
+            {isAdminSuspended ? "Suspendido administrativamente" : "Activo administrativamente"}
+          </span>
+        </div>
       </div>
 
-      {successMsg && <div className="m02-alert m02-alert-success" role="status">{successMsg}</div>}
-      {errorMsg && <div className="m02-alert m02-alert-error" role="alert">{errorMsg}</div>}
-      {uncertainMsg && <div className="m02-alert m02-alert-warn" role="alert">{uncertainMsg}</div>}
+      {successMsg && (
+        <div className="m02-alert m02-alert-success" role="status">
+          {successMsg}
+        </div>
+      )}
+      {errorMsg && (
+        <div className="m02-alert m02-alert-error" role="alert">
+          {errorMsg}
+        </div>
+      )}
+      {uncertainMsg && (
+        <div
+          className="m02-alert m02-alert-warn"
+          role="alert"
+          style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, flexWrap: "wrap" }}
+        >
+          <span>{uncertainMsg}</span>
+          <button
+            type="button"
+            className="m02-btn m02-btn-secondary"
+            onClick={() => {
+              setUncertainMsg(undefined);
+              setReloadTick((t) => t + 1);
+            }}
+          >
+            Volver a consultar
+          </button>
+        </div>
+      )}
 
       <div className="m02-two-col">
         <div className="m02-glass-card" style={{ display: "grid", gap: 10 }}>
           <h2 style={{ margin: 0, fontSize: "1.08rem" }}>Información general y ubicación</h2>
-          <p style={{ margin: 0 }}><strong>Descripción:</strong> {item.descripcionPublica ?? "Sin descripción"}</p>
-          <p style={{ margin: 0 }}><strong>Distrito:</strong> {formatM02Distrito(item.ubicacion.distrito)}</p>
-          <p style={{ margin: 0 }}><strong>Dirección:</strong> {item.ubicacion.direccionCivil}</p>
-          {item.ubicacion.referencia && <p style={{ margin: 0 }}><strong>Referencia:</strong> {item.ubicacion.referencia}</p>}
           <p style={{ margin: 0 }}>
-            <strong>Titularidad registrada:</strong>{" "}
-            {item.titularidadAcreditada ? "Sí" : "No"}
+            <strong>Descripción:</strong> {item.descripcionPublica ?? "Sin descripción"}
           </p>
+          <p style={{ margin: 0 }}>
+            <strong>Distrito:</strong> {formatM02Distrito(item.ubicacion.distrito)}
+          </p>
+          <p style={{ margin: 0 }}>
+            <strong>Dirección:</strong> {item.ubicacion.direccionCivil}
+          </p>
+          {item.ubicacion.referencia && (
+            <p style={{ margin: 0 }}>
+              <strong>Referencia:</strong> {item.ubicacion.referencia}
+            </p>
+          )}
+          <div style={{ paddingTop: 8, borderTop: "1px solid var(--m02-glass-border)", display: "grid", gap: 6 }}>
+            <h3 style={{ margin: 0, fontSize: "0.98rem" }}>Información del titular</h3>
+            {item.titular ? (
+              <>
+                <p style={{ margin: 0 }}>
+                  <strong>Correo del titular:</strong> {item.titular.correo}
+                </p>
+                {item.titular.estado && (
+                  <p style={{ margin: 0 }}>
+                    <strong>Estado de cuenta del titular:</strong>{" "}
+                    <span className={item.titular.estado === "suspendida" ? "m02-badge is-retirado" : "m02-badge is-ok"}>
+                      {item.titular.estado === "suspendida" ? "Suspendida" : "Habilitada"}
+                    </span>
+                  </p>
+                )}
+                {item.titular.usuarioId && (
+                  <div>
+                    <a
+                      href={`/admin/usuarios/${encodeURIComponent(item.titular.usuarioId)}`}
+                      className="text-link"
+                      onClick={(e) => {
+                        e.preventDefault();
+                        onNavigate(`/admin/usuarios/${encodeURIComponent(item.titular!.usuarioId!)}`);
+                      }}
+                    >
+                      Ver cuenta del titular →
+                    </a>
+                  </div>
+                )}
+              </>
+            ) : (
+              <p style={{ margin: 0 }}>
+                <strong>Titularidad registrada:</strong> {item.titularidadAcreditada ? "Sí" : "No"}
+              </p>
+            )}
+          </div>
         </div>
 
         <div className="m02-glass-card" style={{ display: "grid", gap: 10 }}>
-          <h2 style={{ margin: 0, fontSize: "1.08rem" }}>Vista previa y alcance público</h2>
-          {item.estadoPublicacion === "publicado" ? (
+          <h2 style={{ margin: 0, fontSize: "1.08rem" }}>Alcance público y estado administrativo</h2>
+          {isAdminSuspended ? (
+            <div className="m02-alert m02-alert-warn">
+              <strong>Establecimiento suspendido administrativamente</strong>
+              <p style={{ margin: "4px 0 0", fontWeight: 500 }}>
+                Mientras esté suspendido no aparece en el catálogo público ni admite nuevas reservas. Las reservas
+                confirmadas se mantienen y el propietario conserva el acceso a su panel y su agenda.
+              </p>
+              {item.administracion?.motivo && (
+                <p style={{ margin: "6px 0 0", fontWeight: 500 }}>
+                  <strong>Motivo:</strong> {item.administracion.motivo}
+                </p>
+              )}
+              {item.administracion?.desde && (
+                <p style={{ margin: "4px 0 0", fontSize: "0.85rem" }}>
+                  Desde el {formatearFechaHora(item.administracion.desde)}
+                </p>
+              )}
+            </div>
+          ) : item.estadoPublicacion === "publicado" ? (
             <>
               <p style={{ margin: 0, color: "var(--m02-muted)" }}>
-                El establecimiento está publicado y visible en el portal del cliente.
+                El establecimiento está publicado, activo administrativamente y visible en el portal del cliente.
               </p>
               <a
                 href={`/establecimientos/${encodeURIComponent(item.establecimientoId)}`}
@@ -292,46 +620,163 @@ export function AdminReviewDetailPage({
         </div>
       </div>
 
-      <div className="m02-glass-card" style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 12 }}>
-        <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-          <strong>Estado actual:</strong>
+      <div
+        className="m02-glass-card"
+        style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 12 }}
+      >
+        <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
+          <strong>Acciones administrativas:</strong>
           <EstablishmentStatusBadge estado={item.estadoPublicacion} />
+          <span className={isAdminSuspended ? "m02-badge is-retirado" : "m02-badge is-ok"}>
+            {isAdminSuspended ? "Suspendido" : "Activo"}
+          </span>
         </div>
+
         <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
           {item.estadoPublicacion === "borrador" && (
             <button
               type="button"
               className="m02-btn m02-btn-primary"
-              disabled={submitting || operationsSuspended}
+              disabled={submitting || operationsSuspended || isAdminSuspended}
+              title={isAdminSuspended ? "Reactiva el establecimiento antes de publicarlo" : undefined}
               onClick={() => setPublishOpen(true)}
             >
               <M02Icon kind="check" size={16} />
               <span>Publicar</span>
             </button>
           )}
+
+          {item.estadoPublicacion !== "retirado" && (
+            <button
+              type="button"
+              className={isAdminSuspended ? "m02-btn m02-btn-primary" : "m02-btn m02-btn-secondary"}
+              disabled={submitting || operationsSuspended}
+              onClick={() => {
+                setMotivo("");
+                setMotivoError(undefined);
+                setAdminStateModal(isAdminSuspended ? "activo" : "suspendido");
+              }}
+            >
+              <span>{isAdminSuspended ? "Reactivar establecimiento" : "Suspender establecimiento"}</span>
+            </button>
+          )}
+
           {item.estadoPublicacion === "publicado" && (
             <button
               type="button"
               className="m02-btn m02-btn-danger"
               disabled={submitting || operationsSuspended}
-              onClick={() => setRetireOpen(true)}
+              onClick={() => {
+                setMotivo("");
+                setMotivoError(undefined);
+                setRetireOpen(true);
+              }}
             >
               <M02Icon kind="ban" size={16} />
-              <span>Retirar</span>
+              <span>Retirar definitivamente</span>
             </button>
           )}
+
           {item.estadoPublicacion === "retirado" && (
-            <span className="m02-hint">Registro retirado: solo consulta (sin republicación).</span>
+            <span className="m02-hint">Registro retirado: solo consulta (sin republicación ni suspensión).</span>
           )}
         </div>
       </div>
 
+      <div className="m02-glass-card" style={{ display: "grid", gap: 14 }}>
+        <div>
+          <h2 style={{ margin: 0, fontSize: "1.08rem" }}>
+            Observaciones para el propietario ({observaciones.length})
+          </h2>
+          <p className="m02-hint" style={{ margin: "4px 0 0" }}>
+            {item.estadoPublicacion === "borrador"
+              ? "Indica al titular qué datos debe completar o corregir antes de publicar. Al publicar el establecimiento, las observaciones abiertas se marcan como atendidas."
+              : "Las observaciones nuevas solo se registran mientras el establecimiento está en borrador."}
+          </p>
+        </div>
+
+        {item.estadoPublicacion === "borrador" && (
+          <form onSubmit={(e) => void handleSubmitObservation(e)} style={{ display: "grid", gap: 10 }}>
+            <div className="m02-field">
+              <label className="m02-label" htmlFor="adm-obs-texto">
+                Nueva observación administrativa (1 a 1000 caracteres)
+              </label>
+              <textarea
+                id="adm-obs-texto"
+                rows={3}
+                className="m02-textarea"
+                placeholder="Ej. Precisa la referencia de ubicación para facilitar la llegada de los clientes…"
+                disabled={submitting || operationsSuspended}
+                value={obsText}
+                onChange={(e) => setObsText(e.target.value)}
+              />
+              <div style={{ display: "flex", justifyContent: "space-between", gap: 8 }}>
+                <span className="m02-hint">El propietario verá esta observación en su panel.</span>
+                <span className="m02-hint">{[...obsText.trim()].length} / 1000</span>
+              </div>
+              {obsError && (
+                <div className="m02-alert m02-alert-error" role="alert" style={{ margin: 0 }}>
+                  {obsError}
+                </div>
+              )}
+            </div>
+            <div>
+              <button
+                type="submit"
+                className="m02-btn m02-btn-secondary"
+                disabled={submitting || operationsSuspended}
+              >
+                {submitting ? "Registrando…" : "Enviar observación"}
+              </button>
+            </div>
+          </form>
+        )}
+
+        {observaciones.length === 0 ? (
+          <p className="m02-hint" style={{ margin: 0 }}>
+            No hay observaciones registradas para este establecimiento.
+          </p>
+        ) : (
+          <ul style={{ margin: 0, padding: 0, listStyle: "none", display: "grid", gap: 10 }}>
+            {observaciones.map((obs) => (
+              <li
+                key={obs.observacionId}
+                style={{
+                  padding: "12px 14px",
+                  borderRadius: 14,
+                  border: "1px solid var(--m02-glass-border)",
+                  background: "#ffffff",
+                  display: "grid",
+                  gap: 6,
+                }}
+              >
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+                  <span className="m02-hint">
+                    {formatearFechaHora(obs.creadaEn)} · Por {obs.autor.correo}
+                  </span>
+                  <span className={obs.estado === "abierta" ? "m02-badge is-warn" : "m02-badge is-ok"}>
+                    {obs.estado === "abierta" ? "Abierta" : "Atendida"}
+                  </span>
+                </div>
+                <p style={{ margin: 0, whiteSpace: "pre-wrap" }}>{obs.texto}</p>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+
       <ConfirmModal open={publishOpen} title="Confirmar publicación" onClose={() => setPublishOpen(false)}>
         <p style={{ margin: 0, color: "var(--m02-muted)" }}>
-          ¿Deseas publicar este establecimiento? Será visible en el portal público tras validar su elegibilidad en el servidor.
+          ¿Deseas publicar este establecimiento? Será visible en el portal público y se cerrarán las observaciones
+          abiertas que tuviera en borrador.
         </p>
         <div className="m02-modal-actions">
-          <button type="button" className="m02-btn m02-btn-secondary" disabled={submitting} onClick={() => setPublishOpen(false)}>
+          <button
+            type="button"
+            className="m02-btn m02-btn-secondary"
+            disabled={submitting}
+            onClick={() => setPublishOpen(false)}
+          >
             Cancelar
           </button>
           <button
@@ -345,12 +790,75 @@ export function AdminReviewDetailPage({
         </div>
       </ConfirmModal>
 
-      <ConfirmModal open={retireOpen} title="Confirmar retirada" onClose={() => setRetireOpen(false)}>
+      <ConfirmModal
+        open={adminStateModal !== null}
+        title={
+          adminStateModal === "suspendido"
+            ? "Confirmar suspensión del establecimiento"
+            : "Confirmar reactivación del establecimiento"
+        }
+        onClose={() => setAdminStateModal(null)}
+      >
         <p style={{ margin: 0, color: "var(--m02-muted)" }}>
-          ¿Deseas retirar este establecimiento? Dejará de mostrarse en el portal público.
+          {adminStateModal === "suspendido"
+            ? "¿Deseas suspender temporalmente este establecimiento? Dejará de aparecer en el catálogo público y no admitirá nuevas reservas mientras esté suspendido."
+            : "¿Deseas reactivar este establecimiento? Recuperará su estado administrativo activo."}
+        </p>
+        {adminStateModal === "suspendido" && (
+          <div className="m02-alert m02-alert-warn" role="note" style={{ margin: 0 }}>
+            <strong>Las reservas confirmadas se mantienen.</strong> El propietario conservará el acceso a su panel, su
+            historial y su agenda operativa. Si existen reservas o pagos en proceso de confirmación, la suspensión se
+            pospondrá hasta que concluyan.
+          </div>
+        )}
+        <div className="m02-field">
+          <label className="m02-label" htmlFor="admin-state-motivo">
+            Motivo {adminStateModal === "suspendido" ? "de suspensión" : "de reactivación"} (obligatorio, 1–500
+            caracteres) *
+          </label>
+          <textarea
+            id="admin-state-motivo"
+            rows={3}
+            className="m02-textarea"
+            value={motivo}
+            onChange={(e) => setMotivo(e.target.value)}
+          />
+          {motivoError && <span className="m02-alert m02-alert-error">{motivoError}</span>}
+        </div>
+        <div className="m02-modal-actions">
+          <button
+            type="button"
+            className="m02-btn m02-btn-secondary"
+            disabled={submitting}
+            onClick={() => setAdminStateModal(null)}
+          >
+            Cancelar
+          </button>
+          <button
+            type="button"
+            className={adminStateModal === "suspendido" ? "m02-btn m02-btn-danger-solid" : "m02-btn m02-btn-primary"}
+            disabled={submitting}
+            onClick={() => void executeAdminStateChange()}
+          >
+            {submitting
+              ? adminStateModal === "suspendido"
+                ? "Suspendiendo…"
+                : "Reactivando…"
+              : adminStateModal === "suspendido"
+                ? "Suspender establecimiento"
+                : "Reactivar establecimiento"}
+          </button>
+        </div>
+      </ConfirmModal>
+
+      <ConfirmModal open={retireOpen} title="Confirmar retirada definitiva" onClose={() => setRetireOpen(false)}>
+        <p style={{ margin: 0, color: "var(--m02-muted)" }}>
+          ¿Deseas retirar definitivamente este establecimiento? Esta acción es permanente y no admite republicación.
         </p>
         <div className="m02-field">
-          <label className="m02-label" htmlFor="retire-motivo">Motivo de retirada (obligatorio, 1–500 caracteres) *</label>
+          <label className="m02-label" htmlFor="retire-motivo">
+            Motivo de retirada (obligatorio, 1–500 caracteres) *
+          </label>
           <textarea
             id="retire-motivo"
             rows={3}
@@ -361,7 +869,12 @@ export function AdminReviewDetailPage({
           {motivoError && <span className="m02-alert m02-alert-error">{motivoError}</span>}
         </div>
         <div className="m02-modal-actions">
-          <button type="button" className="m02-btn m02-btn-secondary" disabled={submitting} onClick={() => setRetireOpen(false)}>
+          <button
+            type="button"
+            className="m02-btn m02-btn-secondary"
+            disabled={submitting}
+            onClick={() => setRetireOpen(false)}
+          >
             Cancelar
           </button>
           <button

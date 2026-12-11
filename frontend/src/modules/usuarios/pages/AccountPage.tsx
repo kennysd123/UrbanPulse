@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { loginRoute, registerRoute } from "../api/usuarios.api";
 import { AuthIcon } from "../components/AuthIcons";
 import { AuthLayout } from "../components/AuthLayout";
+import { OwnerRoleRequestSection } from "../components/OwnerRoleRequestSection";
 import { SessionStatusBanner } from "../components/SessionStatusBanner";
 import { useUserSession } from "../hooks/useUserSession";
 import type { UserRole } from "../types/session";
@@ -148,6 +149,8 @@ export function AccountPage({
           {renderRoleActions(principal.roles)}
         </div>
       )}
+
+      <OwnerRoleRequestSection />
 
       <div className="auth-form">
         <button
