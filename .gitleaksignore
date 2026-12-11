@@ -1,0 +1,28 @@
+# Gitleaks: falsos positivos verificados, uno por huella exacta (commit:archivo:regla:línea).
+# Se omite solo ese hallazgo en ese commit; las reglas y el resto del historial siguen escaneándose,
+# y cualquier aparición nueva del mismo texto en otro commit vuelve a detectarse.
+# Revisado en REPOSITORY-CLEANUP-CI-AUTHORSHIP-01 (2026-12-11) con gitleaks 8.30.1 sobre todo el historial.
+#
+# 1) Token de tarjeta de ejemplo de la documentación pública de Mercado Pago, usado solo en ejemplos OpenAPI
+#    y en pruebas con el proveedor simulado; no es una credencial.
+69811537e24aa7cde9dab41cf8d19f1a04b00430:backend/test-m08/e2e-m05-m08-pagos-simulados.test.ts:generic-api-key:33
+69811537e24aa7cde9dab41cf8d19f1a04b00430:backend/test-m08/pagos-api.test.ts:generic-api-key:12
+69811537e24aa7cde9dab41cf8d19f1a04b00430:backend/test-m08/checkout-pagos-api.test.ts:generic-api-key:46
+69811537e24aa7cde9dab41cf8d19f1a04b00430:frontend/tests/m08-payments.test.ts:generic-api-key:217
+69811537e24aa7cde9dab41cf8d19f1a04b00430:backend/src/pagos/presentacion/openapi-preferencias.ts:generic-api-key:20
+69811537e24aa7cde9dab41cf8d19f1a04b00430:backend/test-m08/pagos-http.test.ts:generic-api-key:22
+#
+# 2) Valores sintéticos de la cabecera Idempotency-Key en pruebas de integración (clave-…, idem-…); no son secretos.
+02bf1ac287b198df4f4f089f4343454a29c00b29:backend/test/integracion/incremento-b-m05-m08.test.ts:generic-api-key:572
+02bf1ac287b198df4f4f089f4343454a29c00b29:backend/test/integracion/incremento-b-m05-m08.test.ts:generic-api-key:1085
+435c3b90e58f83ac652fa25ea11de6aae74b6ddf:backend/test/integracion/inicio-comercial-gras-integrado.test.ts:generic-api-key:431
+435c3b90e58f83ac652fa25ea11de6aae74b6ddf:backend/test/integracion/inicio-comercial-gras-integrado.test.ts:generic-api-key:464
+435c3b90e58f83ac652fa25ea11de6aae74b6ddf:backend/test/integracion/inicio-comercial-gras-integrado.test.ts:generic-api-key:481
+435c3b90e58f83ac652fa25ea11de6aae74b6ddf:backend/test/integracion/inicio-comercial-gras-integrado.test.ts:generic-api-key:541
+435c3b90e58f83ac652fa25ea11de6aae74b6ddf:backend/test/integracion/inicio-comercial-gras-integrado.test.ts:generic-api-key:771
+435c3b90e58f83ac652fa25ea11de6aae74b6ddf:backend/test/integracion/inicio-comercial-gras-integrado.test.ts:generic-api-key:784
+435c3b90e58f83ac652fa25ea11de6aae74b6ddf:backend/test/reservas/inicio-operacion-gras.test.ts:generic-api-key:376
+435c3b90e58f83ac652fa25ea11de6aae74b6ddf:backend/test/reservas/inicio-operacion-gras.test.ts:generic-api-key:400
+435c3b90e58f83ac652fa25ea11de6aae74b6ddf:backend/test/reservas/inicio-operacion-gras.test.ts:generic-api-key:418
+435c3b90e58f83ac652fa25ea11de6aae74b6ddf:backend/test/reservas/inicio-operacion-gras.test.ts:generic-api-key:1112
+435c3b90e58f83ac652fa25ea11de6aae74b6ddf:backend/test/reservas/inicio-operacion-gras.test.ts:generic-api-key:1133

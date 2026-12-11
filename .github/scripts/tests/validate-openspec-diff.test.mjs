@@ -155,3 +155,78 @@ test("reports inherited diagnostics as visible and fails on a newly introduced s
     rmSync(root, { recursive: true, force: true });
   }
 });
+
+function openSpecReport(issuesById) {
+  return {
+    items: Object.entries(issuesById).map(([id, issues]) => ({ id, type: "spec", valid: true, issues })),
+    summary: { totals: { items: Object.keys(issuesById).length } },
+    version: "1.0",
+  };
+}
+
+function gitRepositoryWithSpecChange() {
+  const root = mkdtempSync(join(tmpdir(), "urbanpulse-openspec-levels-"));
+  execFileSync("git", ["init", "-q"], { cwd: root });
+  execFileSync("git", ["config", "user.email", "ci@example.test"], { cwd: root });
+  execFileSync("git", ["config", "user.name", "CI Test"], { cwd: root });
+  const specRoot = join(root, "openspec", "specs", "spec-a");
+  mkdirSync(specRoot, { recursive: true });
+  writeFileSync(join(specRoot, "spec.md"), "base spec\n");
+  execFileSync("git", ["add", "openspec"], { cwd: root });
+  execFileSync("git", ["commit", "-qm", "base"], { cwd: root });
+  const baseSha = execFileSync("git", ["rev-parse", "HEAD"], { cwd: root, encoding: "utf8" }).trim();
+  writeFileSync(join(specRoot, "spec.md"), "updated spec\n");
+  execFileSync("git", ["add", "openspec"], { cwd: root });
+  execFileSync("git", ["commit", "-qm", "head"], { cwd: root });
+  const headSha = execFileSync("git", ["rev-parse", "HEAD"], { cwd: root, encoding: "utf8" }).trim();
+  return { root, baseSha, headSha };
+}
+
+test("keys findings by OpenSpec item so an existing note in one spec cannot mask a finding in another", () => {
+  const base = [{ item: "spec:spec-a", code: null, severity: "WARNING", path: "requirements[0]", message: "same" }];
+  const current = [
+    { item: "spec:spec-a", code: null, severity: "WARNING", path: "requirements[0]", message: "same" },
+    { item: "spec:spec-b", code: null, severity: "WARNING", path: "requirements[0]", message: "same" },
+  ];
+  const result = compareFindings(base, current);
+  assert.equal(result.inherited.length, 1);
+  assert.equal(result.regressions.length, 1);
+  assert.equal(result.regressions[0].item, "spec:spec-b");
+});
+
+test("reads OpenSpec levels: new INFO notes stay visible as advisories, new WARNING findings still fail", async () => {
+  const { root, baseSha, headSha } = gitRepositoryWithSpecChange();
+  try {
+    const note = { level: "INFO", path: "requirements[3]", message: "Requirement text is very long (>500 characters). Consider breaking it down." };
+    const warning = { level: "WARNING", path: "requirements[4]", message: "Requirement must contain SHALL or MUST" };
+    const event = { before: baseSha, after: headSha };
+    const run = (currentIssues) => validateOpenSpecDiff({
+      root,
+      eventName: "push",
+      event,
+      testedSha: headSha,
+      runner: (command, args, options) => {
+        if (command !== "npm") return spawnSync(command, args, options);
+        const report = options.cwd === root
+          ? openSpecReport({ "spec-a": currentIssues })
+          : openSpecReport({ "spec-a": [] });
+        return { status: 0, stdout: JSON.stringify(report), stderr: "" };
+      },
+    });
+
+    const advisoryOnly = await run([note]);
+    assert.equal(advisoryOnly.status, "pass");
+    assert.equal(advisoryOnly.regressions.length, 0);
+    assert.equal(advisoryOnly.advisories.length, 1);
+    assert.equal(advisoryOnly.advisories[0].item, "spec:spec-a");
+    assert.equal(advisoryOnly.advisories[0].severity, "INFO");
+
+    const withWarning = await run([note, warning]);
+    assert.equal(withWarning.status, "fail");
+    assert.equal(withWarning.regressions.length, 1);
+    assert.equal(withWarning.regressions[0].severity, "WARNING");
+    assert.equal(withWarning.regressions[0].item, "spec:spec-a");
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});

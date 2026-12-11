@@ -148,8 +148,18 @@ export function analyzeOpenSpecPaths(changes) {
   };
 }
 
+// OpenSpec emits ERROR, WARNING and INFO levels. `--strict` fails only on ERROR and WARNING; INFO entries are
+// advisory notes (for example "Requirement text is very long") and stay visible without being treated as
+// strict findings or regressions.
+export function isAdvisoryFinding(finding) {
+  return typeof finding.severity === "string" && finding.severity.toUpperCase() === "INFO";
+}
+
 export function compareFindings(baseFindings, currentFindings) {
+  // The validated item (spec or change id) is part of the identity: the same path in another spec is a different
+  // finding, so an existing note in one spec cannot mask a new finding in another.
   const signature = (finding) => JSON.stringify({
+    item: finding.item ?? null,
     code: finding.code ?? null,
     severity: finding.severity ?? null,
     path: finding.path ?? finding.file ?? null,
@@ -165,26 +175,32 @@ export function compareFindings(baseFindings, currentFindings) {
 function diagnosticItems(value) {
   const output = [];
   const diagnosticKeys = new Set(["diagnostics", "errors", "warnings", "findings", "issues", "problems"]);
-  function visit(item, parentKey = "") {
+  function visit(item, parentKey = "", owner = null) {
     if (Array.isArray(item)) {
-      for (const entry of item) visit(entry, parentKey);
+      for (const entry of item) visit(entry, parentKey, owner);
       return;
     }
     if (!item || typeof item !== "object") {
-      if (diagnosticKeys.has(parentKey) && typeof item === "string") output.push({ message: item });
+      if (diagnosticKeys.has(parentKey) && typeof item === "string") output.push({ item: owner, message: item });
       return;
     }
-    const hasMessage = typeof item.message === "string" || typeof item.code === "string" || typeof item.severity === "string";
+    const hasMessage = typeof item.message === "string" || typeof item.code === "string"
+      || typeof item.severity === "string" || typeof item.level === "string";
     if (hasMessage && diagnosticKeys.has(parentKey)) {
       output.push({
+        item: owner,
         code: item.code ?? item.id ?? null,
-        severity: item.severity ?? null,
+        severity: item.severity ?? item.level ?? null,
         path: item.path ?? item.file ?? item.location ?? null,
         message: item.message ?? item.title ?? JSON.stringify(item),
       });
       return;
     }
-    for (const [key, child] of Object.entries(item)) visit(child, key);
+    // An OpenSpec report item ({ id, type, issues }) owns the diagnostics nested under it.
+    const nextOwner = typeof item.id === "string" && Array.isArray(item.issues)
+      ? (typeof item.type === "string" ? `${item.type}:${item.id}` : item.id)
+      : owner;
+    for (const [key, child] of Object.entries(item)) visit(child, key, nextOwner);
   }
   visit(value);
   return output;
@@ -223,7 +239,8 @@ function baseSnapshot(baseSha, root, runner) {
   const archivePath = join(temp, "base.tar");
   writeFileSync(archivePath, archive.stdout);
   mkdirSync(join(temp, "root"), { recursive: true });
-  const unpack = runner("tar", ["-xf", archivePath, "-C", join(temp, "root")], { encoding: "utf8" });
+  // Relative paths: GNU tar reads a Windows drive prefix ("D:\...") as a remote host.
+  const unpack = runner("tar", ["-xf", join("..", "base.tar")], { cwd: join(temp, "root"), encoding: "utf8" });
   if (unpack.error || unpack.status !== 0) {
     rmSync(temp, { recursive: true, force: true });
     throw new Error("could not prepare OpenSpec comparison base");
@@ -268,6 +285,7 @@ export async function validateOpenSpecDiff({ root, eventName, event, testedSha, 
     validations: [],
     inheritedFindings: [],
     regressions: [],
+    advisories: [],
     errors: [],
   };
   if (paths.deletionErrors.length) {
@@ -281,7 +299,15 @@ export async function validateOpenSpecDiff({ root, eventName, event, testedSha, 
     if (comparison.comparisonBaseSha && scopes.length) snapshot = baseSnapshot(comparison.comparisonBaseSha, root, runner);
     for (const args of scopes) {
       const current = invokeOpenSpec(root, args, runner);
-      const record = { args, currentExitCode: current.exitCode, currentFindings: current.findings };
+      const currentAdvisories = current.findings.filter(isAdvisoryFinding);
+      const currentStrict = current.findings.filter((finding) => !isAdvisoryFinding(finding));
+      const record = {
+        args,
+        currentExitCode: current.exitCode,
+        currentFindings: currentStrict,
+        currentAdvisories,
+      };
+      result.advisories.push(...currentAdvisories.map((finding) => ({ scope: args.join(" "), ...finding })));
       let baseline;
       if (snapshot) {
         const baseArgs = [...args];
@@ -295,7 +321,7 @@ export async function validateOpenSpecDiff({ root, eventName, event, testedSha, 
         } else {
           baseline = invokeOpenSpec(snapshot.root, baseArgs, runner);
         }
-        const compared = compareFindings(baseline.findings, current.findings);
+        const compared = compareFindings(baseline.findings.filter((finding) => !isAdvisoryFinding(finding)), currentStrict);
         record.baseExitCode = baseline.exitCode;
         record.inheritedFindings = compared.inherited;
         record.regressions = compared.regressions;
@@ -338,6 +364,9 @@ export async function validateOpenSpecDiff({ root, eventName, event, testedSha, 
     }
   } else {
     console.log(`OpenSpec diff validation passed (${result.validations.length} strict scope(s)).`);
+  }
+  if (result.advisories.length) {
+    console.log(`OpenSpec reported ${result.advisories.length} INFO advisory note(s); they are recorded in the evidence and are not strict findings.`);
   }
   return result;
 }
