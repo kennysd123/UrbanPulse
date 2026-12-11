@@ -148,8 +148,11 @@ export function OwnerEstablishmentSelector({
       </div>
 
       {activeItem && (
-        <div className="up-owner-context-badges">
+        <div className="up-owner-context-badges" style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }}>
           <EstablishmentStatusBadge estado={activeItem.estadoPublicacion} />
+          {activeItem.estadoAdministrativo === "suspendido" && (
+            <span className="m02-badge is-retirado">Suspendido</span>
+          )}
         </div>
       )}
     </div>

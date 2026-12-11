@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { ApiError } from "../../../shared/api/httpClient";
 import { Loading } from "../../../shared/components/States";
+import { formatearFechaHora } from "../../../shared/format/fechaHora";
 import { loginRoute } from "../../usuarios";
 import {
   createOwnerEstablishmentHttps,
@@ -13,6 +14,7 @@ import {
   EstablishmentStatusBadge,
   M02Icon,
 } from "../components/M02Ui";
+import { useOptionalOwnerEstablishmentContext } from "../context/OwnerEstablishmentContext";
 import { useIdentityIsolation } from "../hooks/useIdentityIsolation";
 import {
   formatM02Categoria,
@@ -70,8 +72,11 @@ function fromPropia(p: M02Propia): FormDraftState {
   };
 }
 
-function validateForm(form: FormDraftState): string | undefined {
+function validateForm(form: FormDraftState, isPublishedEdit: boolean): string | undefined {
   if (!form.nombrePublico.trim()) return "El nombre del establecimiento es obligatorio.";
+  if (isPublishedEdit) {
+    return undefined;
+  }
   if (!form.direccionCivil.trim()) return "La dirección civil es obligatoria.";
   const hasLat = form.latitud.trim() !== "";
   const hasLng = form.longitud.trim() !== "";
@@ -99,7 +104,7 @@ function validateForm(form: FormDraftState): string | undefined {
   return undefined;
 }
 
-function buildEditDiff(initial: M02Propia, form: FormDraftState): M02Edicion {
+export function buildOwnerEditDiff(initial: M02Propia, form: FormDraftState): M02Edicion {
   const patch: M02Edicion = {};
   const cleanName = form.nombrePublico.trim();
   if (cleanName !== initial.nombrePublico) patch.nombrePublico = cleanName;
@@ -110,13 +115,22 @@ function buildEditDiff(initial: M02Propia, form: FormDraftState): M02Edicion {
     patch.descripcionPublica = cleanDesc ? cleanDesc : null;
   }
 
+  const cleanRef = form.referencia.trim();
+  const prevRef = initial.ubicacion.referencia ?? "";
+
+  // D-12 (ADM01): en una ficha publicada solo se admiten nombrePublico, descripcionPublica y ubicacion.referencia.
+  if (initial.estadoPublicacion === "publicado") {
+    if (cleanRef !== prevRef) {
+      patch.ubicacion = { referencia: cleanRef ? cleanRef : null };
+    }
+    return patch;
+  }
+
   const ubicPatch: NonNullable<M02Edicion["ubicacion"]> = {};
   if (form.distrito !== initial.ubicacion.distrito) ubicPatch.distrito = form.distrito;
   const cleanDir = form.direccionCivil.trim();
   if (cleanDir !== initial.ubicacion.direccionCivil) ubicPatch.direccionCivil = cleanDir;
 
-  const cleanRef = form.referencia.trim();
-  const prevRef = initial.ubicacion.referencia ?? "";
   if (cleanRef !== prevRef) {
     ubicPatch.referencia = cleanRef ? cleanRef : null;
   }
@@ -167,6 +181,7 @@ export function OwnerHttpsFormPage({
     beginRequest,
     handleAuthError,
   } = useIdentityIsolation("propietario");
+  const ownerCtx = useOptionalOwnerEstablishmentContext();
 
   const [step, setStep] = useState(0);
   const [form, setForm] = useState<FormDraftState>(() => emptyDraft());
@@ -178,6 +193,7 @@ export function OwnerHttpsFormPage({
   const [uncertainMsg, setUncertainMsg] = useState<string>();
   const [savedModalOpen, setSavedModalOpen] = useState(false);
   const [leaveModalOpen, setLeaveModalOpen] = useState(false);
+  const [reloadTick, setReloadTick] = useState(0);
   const lockRef = useRef(false);
 
   useEffect(() => {
@@ -227,11 +243,11 @@ export function OwnerHttpsFormPage({
         if (err instanceof ApiError && (err.status === 404 || err.status === 400)) {
           setNotFound(true);
         } else {
-          setErrorMsg("No se pudo cargar el borrador.");
+          setErrorMsg("No se pudo cargar la ficha del establecimiento.");
         }
       })
       .finally(() => req.finish());
-  }, [mode, establecimientoId, status, isAuthorized, operationsSuspended, identityKey, beginRequest, handleAuthError]);
+  }, [mode, establecimientoId, status, isAuthorized, operationsSuspended, identityKey, reloadTick, beginRequest, handleAuthError]);
 
   if (status === "loading" || loading) return <Loading text="Cargando formulario…" />;
 
@@ -243,7 +259,14 @@ export function OwnerHttpsFormPage({
           Inicia sesión con tu cuenta de propietario para continuar.
         </p>
         <div>
-          <a href={loginRoute} className="m02-btn m02-btn-primary" onClick={(e) => { e.preventDefault(); onNavigate(loginRoute); }}>
+          <a
+            href={loginRoute}
+            className="m02-btn m02-btn-primary"
+            onClick={(e) => {
+              e.preventDefault();
+              onNavigate(loginRoute);
+            }}
+          >
             Iniciar sesión
           </a>
         </div>
@@ -252,7 +275,11 @@ export function OwnerHttpsFormPage({
   }
 
   if (!isAuthorized) {
-    return <div className="m02-alert m02-alert-error" role="alert">Acceso denegado: se requiere rol de propietario.</div>;
+    return (
+      <div className="m02-alert m02-alert-error" role="alert">
+        Acceso denegado: se requiere rol de propietario.
+      </div>
+    );
   }
 
   if (notFound) {
@@ -261,7 +288,14 @@ export function OwnerHttpsFormPage({
         <h1 className="m02-page-title">Recurso no disponible</h1>
         <p style={{ margin: 0, color: "var(--m02-muted)" }}>El establecimiento solicitado no está disponible para tu cuenta.</p>
         <div>
-          <a href="/cuenta/establecimientos" className="m02-btn m02-btn-secondary" onClick={(e) => { e.preventDefault(); onNavigate("/cuenta/establecimientos"); }}>
+          <a
+            href="/cuenta/establecimientos"
+            className="m02-btn m02-btn-secondary"
+            onClick={(e) => {
+              e.preventDefault();
+              onNavigate("/cuenta/establecimientos");
+            }}
+          >
             Volver a mis establecimientos
           </a>
         </div>
@@ -269,7 +303,7 @@ export function OwnerHttpsFormPage({
     );
   }
 
-  if (mode === "edit" && initial && initial.estadoPublicacion !== "borrador") {
+  if (mode === "edit" && initial && initial.estadoPublicacion === "retirado") {
     return (
       <div className="m02-glass-card" style={{ display: "grid", gap: 12 }}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10 }}>
@@ -277,13 +311,16 @@ export function OwnerHttpsFormPage({
           <EstablishmentStatusBadge estado={initial.estadoPublicacion} />
         </div>
         <p style={{ margin: 0, color: "var(--m02-muted)" }}>
-          Solo los establecimientos en estado <strong>borrador</strong> admiten edición general.
+          Este establecimiento se encuentra <strong>retirado</strong> y solo admite consulta privada.
         </p>
         <div>
           <a
             href={`/cuenta/establecimientos/${encodeURIComponent(initial.establecimientoId)}`}
             className="m02-btn m02-btn-primary"
-            onClick={(e) => { e.preventDefault(); onNavigate(`/cuenta/establecimientos/${encodeURIComponent(initial.establecimientoId)}`); }}
+            onClick={(e) => {
+              e.preventDefault();
+              onNavigate(`/cuenta/establecimientos/${encodeURIComponent(initial.establecimientoId)}`);
+            }}
           >
             Ir al detalle del establecimiento
           </a>
@@ -292,9 +329,12 @@ export function OwnerHttpsFormPage({
     );
   }
 
+  const isPublishedEdit = mode === "edit" && initial?.estadoPublicacion === "publicado";
+  const openObservations = (initial?.observaciones ?? []).filter((o) => o.estado === "abierta");
+
   async function handleSubmit() {
     if (lockRef.current || saving || operationsSuspended) return;
-    const validationError = validateForm(form);
+    const validationError = validateForm(form, isPublishedEdit);
     if (validationError) {
       setErrorMsg(validationError);
       return;
@@ -327,15 +367,20 @@ export function OwnerHttpsFormPage({
       try {
         const created = await createOwnerEstablishmentHttps(payload, req.signal);
         if (!req.isCurrent()) return;
+        ownerCtx?.upsertEstablishment(created, true);
         onNavigate(`/cuenta/establecimientos/${encodeURIComponent(created.establecimientoId)}`);
       } catch (err) {
         if (!req.isCurrent()) return;
         if (handleAuthError(err, req.isCurrent)) return;
         if (err instanceof ApiError && [400, 403, 413, 415].includes(err.status)) {
-          setErrorMsg(err.status === 400 ? "Datos inválidos: revisa los campos ingresados." : `Error HTTP ${err.status} al registrar el borrador.`);
+          setErrorMsg(
+            err.status === 400
+              ? "Datos inválidos: revisa los campos ingresados."
+              : "No se pudo registrar el establecimiento con los datos enviados.",
+          );
         } else {
           setUncertainMsg(
-            "No pudimos confirmar si el borrador fue creado por el servidor. Para evitar duplicados, no reenviamos la solicitud automáticamente. Consulta tu listado antes de intentar nuevamente.",
+            "No pudimos confirmar si el establecimiento fue creado por el servidor. Para evitar duplicados, no reenviamos la solicitud automáticamente. Consulta tu listado antes de intentar nuevamente.",
           );
         }
       } finally {
@@ -347,7 +392,7 @@ export function OwnerHttpsFormPage({
     }
 
     if (!initial) return;
-    const diff = buildEditDiff(initial, form);
+    const diff = buildOwnerEditDiff(initial, form);
     if (Object.keys(diff).length === 0) {
       setErrorMsg("No hay cambios pendientes para guardar.");
       return;
@@ -359,8 +404,12 @@ export function OwnerHttpsFormPage({
     try {
       const updated = await patchOwnerEstablishmentHttps(initial.establecimientoId, diff, req.signal);
       if (!req.isCurrent()) return;
-      setInitial(updated);
-      setForm(fromPropia(updated));
+      const fresh = await getOwnerEstablishmentHttps(initial.establecimientoId, req.signal).catch(() => null);
+      if (!req.isCurrent()) return;
+      const effective = fresh ?? updated;
+      setInitial(effective);
+      setForm(fromPropia(effective));
+      ownerCtx?.upsertEstablishment(effective, false);
       setSavedModalOpen(true);
     } catch (err) {
       if (!req.isCurrent()) return;
@@ -372,14 +421,14 @@ export function OwnerHttpsFormPage({
           setInitial(fresh);
           setForm(fromPropia(fresh));
           setErrorMsg(
-            `El estado del establecimiento cambió a "${fresh.estadoPublicacion}" (409). Se actualizó la vista vigente.`,
+            `El estado del establecimiento cambió a «${fresh.estadoPublicacion}» o alguno de los campos ya no es editable. Se actualizó la vista vigente.`,
           );
         } catch {
           if (!req.isCurrent()) return;
-          setUncertainMsg("Ocurrió un conflicto 409 y no se pudo reconsultar el estado vigente.");
+          setUncertainMsg("No pudimos confirmar el estado actual del establecimiento tras el conflicto.");
         }
       } else if (err instanceof ApiError && [400, 403, 404, 413, 415].includes(err.status)) {
-        setErrorMsg(`No se pudo guardar (HTTP ${err.status}). Revisa los datos o permisos.`);
+        setErrorMsg("No se pudieron guardar los cambios. Revisa que los datos ingresados sean válidos.");
       } else {
         try {
           const observed = await getOwnerEstablishmentHttps(initial.establecimientoId, req.signal);
@@ -387,12 +436,12 @@ export function OwnerHttpsFormPage({
           setInitial(observed);
           setForm(fromPropia(observed));
           setUncertainMsg(
-            `La respuesta de guardado se perdió. Estado observado actualmente en el servidor: "${observed.estadoPublicacion}". Verifica los campos mostrados antes de decidir una nueva edición.`,
+            "No pudimos confirmar la respuesta de guardado. Mostramos los datos observados actualmente en el servidor para que verifiques si el cambio se aplicó.",
           );
         } catch {
           if (!req.isCurrent()) return;
           setUncertainMsg(
-            "La respuesta de guardado se perdió y la reconsulta falló. El resultado permanece incierto; no reenviamos automáticamente.",
+            "No pudimos confirmar el resultado del guardado ni volver a consultar la ficha. No reenviamos automáticamente.",
           );
         }
       }
@@ -408,41 +457,90 @@ export function OwnerHttpsFormPage({
       <div className="m02-page-head">
         <div>
           <h1 id="form-page-title" className="m02-page-title">
-            {mode === "create" ? "Registrar establecimiento" : "Editar establecimiento"}
+            {mode === "create"
+              ? "Registrar establecimiento"
+              : isPublishedEdit
+                ? "Editar información pública"
+                : "Editar establecimiento"}
           </h1>
           <p className="m02-page-subtitle">
             {mode === "create"
               ? "Completa los pasos para registrar tu establecimiento."
-              : "Actualiza los datos permitidos de tu borrador. La categoría no se puede cambiar."}
+              : isPublishedEdit
+                ? "Actualiza el nombre público, la descripción y la referencia de ubicación sin afectar tus reservas existentes."
+                : "Actualiza los datos permitidos de tu borrador. La categoría no se puede cambiar."}
           </p>
         </div>
         {initial && <EstablishmentStatusBadge estado={initial.estadoPublicacion} />}
       </div>
 
-      <EstablishmentFormStepper currentStep={step} onSelectStep={setStep} />
+      {isPublishedEdit && (
+        <div className="m02-alert m02-alert-info" role="note" data-testid="owner-published-edit-notice">
+          <strong>Edición de establecimiento publicado:</strong> puedes actualizar el nombre, la descripción pública y
+          la referencia de llegada. El distrito, la dirección, las coordenadas y el número de WhatsApp permanecen
+          protegidos.
+        </div>
+      )}
 
-      {errorMsg && <div className="m02-alert m02-alert-error" role="alert">{errorMsg}</div>}
+      {openObservations.length > 0 && (
+        <div className="m02-alert m02-alert-warn" role="note" style={{ display: "grid", gap: 6 }}>
+          <strong>Observaciones abiertas del administrador:</strong>
+          <ul style={{ margin: 0, paddingLeft: 18, display: "grid", gap: 4 }}>
+            {openObservations.map((obs) => (
+              <li key={obs.observacionId}>
+                {obs.texto} <span style={{ fontWeight: 400 }}>({formatearFechaHora(obs.creadaEn)})</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+
+      {!isPublishedEdit && <EstablishmentFormStepper currentStep={step} onSelectStep={setStep} />}
+
+      {errorMsg && (
+        <div className="m02-alert m02-alert-error" role="alert">
+          {errorMsg}
+        </div>
+      )}
       {uncertainMsg && (
         <div className="m02-alert m02-alert-warn" role="alert" style={{ display: "grid", gap: 10 }}>
           <span>{uncertainMsg}</span>
-          <div>
-            <a
-              href="/cuenta/establecimientos"
-              className="m02-btn m02-btn-secondary"
-              onClick={(e) => { e.preventDefault(); onNavigate("/cuenta/establecimientos"); }}
-            >
-              Consultar mis establecimientos
-            </a>
+          <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+            {mode === "edit" ? (
+              <button
+                type="button"
+                className="m02-btn m02-btn-secondary"
+                onClick={() => {
+                  setUncertainMsg(undefined);
+                  setReloadTick((t) => t + 1);
+                }}
+              >
+                Volver a consultar ficha
+              </button>
+            ) : (
+              <a
+                href="/cuenta/establecimientos"
+                className="m02-btn m02-btn-secondary"
+                onClick={(e) => {
+                  e.preventDefault();
+                  onNavigate("/cuenta/establecimientos");
+                }}
+              >
+                Consultar mis establecimientos
+              </a>
+            )}
           </div>
         </div>
       )}
 
       <div className="m02-two-col">
         <div className="m02-glass-card" style={{ display: "grid", gap: 16 }}>
-          {step === 0 && (
+          {isPublishedEdit ? (
             <div className="m02-form-grid">
-              <div className="m02-field">
-                <label className="m02-label" htmlFor="f-nombre">Nombre del establecimiento *</label>
+              <div className="m02-field is-full">
+                <label className="m02-label" htmlFor="f-nombre">
+                  Nombre público del establecimiento *
+                </label>
                 <input
                   id="f-nombre"
                   className="m02-input"
@@ -450,23 +548,11 @@ export function OwnerHttpsFormPage({
                   onChange={(e) => setForm((f) => ({ ...f, nombrePublico: e.target.value }))}
                 />
               </div>
-              <div className="m02-field">
-                <label className="m02-label" htmlFor="f-categoria">Categoría *</label>
-                <select
-                  id="f-categoria"
-                  className="m02-select"
-                  disabled={mode === "edit"}
-                  value={form.categoria}
-                  onChange={(e) => setForm((f) => ({ ...f, categoria: e.target.value as M02Categoria }))}
-                >
-                  {M02_CATEGORIAS.map((c) => (
-                    <option key={c.value} value={c.value}>{c.label}</option>
-                  ))}
-                </select>
-                {mode === "edit" && <span className="m02-hint">La categoría es inmutable durante edición.</span>}
-              </div>
+
               <div className="m02-field is-full">
-                <label className="m02-label" htmlFor="f-desc">Descripción pública (opcional)</label>
+                <label className="m02-label" htmlFor="f-desc">
+                  Descripción pública (opcional)
+                </label>
                 <textarea
                   id="f-desc"
                   rows={4}
@@ -474,46 +560,12 @@ export function OwnerHttpsFormPage({
                   value={form.descripcionPublica}
                   onChange={(e) => setForm((f) => ({ ...f, descripcionPublica: e.target.value }))}
                 />
-                {mode === "edit" && form.descripcionPublica && (
-                  <button
-                    type="button"
-                    className="m02-btn m02-btn-secondary"
-                    style={{ justifySelf: "start" }}
-                    onClick={() => setForm((f) => ({ ...f, descripcionPublica: "" }))}
-                  >
-                    Limpiar descripción (enviar null)
-                  </button>
-                )}
               </div>
-            </div>
-          )}
 
-          {step === 1 && (
-            <div className="m02-form-grid">
-              <div className="m02-field">
-                <label className="m02-label" htmlFor="f-distrito">Distrito *</label>
-                <select
-                  id="f-distrito"
-                  className="m02-select"
-                  value={form.distrito}
-                  onChange={(e) => setForm((f) => ({ ...f, distrito: e.target.value as M02Distrito }))}
-                >
-                  {M02_DISTRITOS.map((d) => (
-                    <option key={d.value} value={d.value}>{d.label}</option>
-                  ))}
-                </select>
-              </div>
-              <div className="m02-field">
-                <label className="m02-label" htmlFor="f-dir">Dirección *</label>
-                <input
-                  id="f-dir"
-                  className="m02-input"
-                  value={form.direccionCivil}
-                  onChange={(e) => setForm((f) => ({ ...f, direccionCivil: e.target.value }))}
-                />
-              </div>
               <div className="m02-field is-full">
-                <label className="m02-label" htmlFor="f-ref">Referencia (opcional)</label>
+                <label className="m02-label" htmlFor="f-ref">
+                  Referencia de ubicación (opcional)
+                </label>
                 <input
                   id="f-ref"
                   className="m02-input"
@@ -521,108 +573,258 @@ export function OwnerHttpsFormPage({
                   onChange={(e) => setForm((f) => ({ ...f, referencia: e.target.value }))}
                 />
               </div>
+
               <div className="m02-field">
-                <label className="m02-label" htmlFor="f-lat">Latitud (opcional, par)</label>
+                <label className="m02-label" htmlFor="f-distrito-locked">
+                  Distrito (bloqueado en ficha publicada)
+                </label>
                 <input
-                  id="f-lat"
+                  id="f-distrito-locked"
                   className="m02-input"
-                  placeholder="-13.1631"
-                  value={form.latitud}
-                  onChange={(e) => setForm((f) => ({ ...f, latitud: e.target.value }))}
+                  disabled
+                  value={formatM02Distrito(form.distrito)}
                 />
               </div>
+
               <div className="m02-field">
-                <label className="m02-label" htmlFor="f-lng">Longitud (opcional, par)</label>
+                <label className="m02-label" htmlFor="f-dir-locked">
+                  Dirección (bloqueada en ficha publicada)
+                </label>
                 <input
-                  id="f-lng"
+                  id="f-dir-locked"
                   className="m02-input"
-                  placeholder="-74.2236"
-                  value={form.longitud}
-                  onChange={(e) => setForm((f) => ({ ...f, longitud: e.target.value }))}
+                  disabled
+                  value={form.direccionCivil}
                 />
               </div>
             </div>
-          )}
-
-          {step === 2 && (
-            <div className="m02-form-grid">
-              <div className="m02-field is-full">
-                <label className="m02-label" htmlFor="f-wa">Número de WhatsApp (opcional, formato +51...)</label>
-                <input
-                  id="f-wa"
-                  className="m02-input"
-                  placeholder="+51987654321"
-                  value={form.numeroWhatsApp}
-                  onChange={(e) => setForm((f) => ({ ...f, numeroWhatsApp: e.target.value }))}
-                />
-                <span className="m02-hint">Tras normalizar: prefijo +, 8 a 15 dígitos, primera cifra distinta de cero.</span>
-              </div>
-              <div className="m02-field is-full">
-                <label style={{ display: "flex", alignItems: "center", gap: 8, fontWeight: 600 }}>
-                  <input
-                    type="checkbox"
-                    checked={form.autorizarPublicacion}
-                    onChange={(e) => setForm((f) => ({ ...f, autorizarPublicacion: e.target.checked }))}
-                  />
-                  <span>Autorizar exposición pública del enlace WhatsApp cuando el establecimiento esté publicado</span>
-                </label>
-              </div>
-              {mode === "edit" && form.numeroWhatsApp && (
-                <div className="m02-field is-full">
-                  <button
-                    type="button"
-                    className="m02-btn m02-btn-secondary"
-                    style={{ justifySelf: "start" }}
-                    onClick={() => setForm((f) => ({ ...f, numeroWhatsApp: "", autorizarPublicacion: false }))}
-                  >
-                    Eliminar contacto del borrador (enviar null)
-                  </button>
+          ) : (
+            <>
+              {step === 0 && (
+                <div className="m02-form-grid">
+                  <div className="m02-field">
+                    <label className="m02-label" htmlFor="f-nombre">
+                      Nombre del establecimiento *
+                    </label>
+                    <input
+                      id="f-nombre"
+                      className="m02-input"
+                      value={form.nombrePublico}
+                      onChange={(e) => setForm((f) => ({ ...f, nombrePublico: e.target.value }))}
+                    />
+                  </div>
+                  <div className="m02-field">
+                    <label className="m02-label" htmlFor="f-categoria">
+                      Categoría *
+                    </label>
+                    <select
+                      id="f-categoria"
+                      className="m02-select"
+                      disabled={mode === "edit"}
+                      value={form.categoria}
+                      onChange={(e) => setForm((f) => ({ ...f, categoria: e.target.value as M02Categoria }))}
+                    >
+                      {M02_CATEGORIAS.map((c) => (
+                        <option key={c.value} value={c.value}>
+                          {c.label}
+                        </option>
+                      ))}
+                    </select>
+                    {mode === "edit" && <span className="m02-hint">La categoría no cambia durante la edición.</span>}
+                  </div>
+                  <div className="m02-field is-full">
+                    <label className="m02-label" htmlFor="f-desc">
+                      Descripción pública (opcional)
+                    </label>
+                    <textarea
+                      id="f-desc"
+                      rows={4}
+                      className="m02-textarea"
+                      value={form.descripcionPublica}
+                      onChange={(e) => setForm((f) => ({ ...f, descripcionPublica: e.target.value }))}
+                    />
+                    {mode === "edit" && form.descripcionPublica && (
+                      <button
+                        type="button"
+                        className="m02-btn m02-btn-secondary"
+                        style={{ justifySelf: "start" }}
+                        onClick={() => setForm((f) => ({ ...f, descripcionPublica: "" }))}
+                      >
+                        Quitar descripción
+                      </button>
+                    )}
+                  </div>
                 </div>
               )}
-            </div>
+
+              {step === 1 && (
+                <div className="m02-form-grid">
+                  <div className="m02-field">
+                    <label className="m02-label" htmlFor="f-distrito">
+                      Distrito *
+                    </label>
+                    <select
+                      id="f-distrito"
+                      className="m02-select"
+                      value={form.distrito}
+                      onChange={(e) => setForm((f) => ({ ...f, distrito: e.target.value as M02Distrito }))}
+                    >
+                      {M02_DISTRITOS.map((d) => (
+                        <option key={d.value} value={d.value}>
+                          {d.label}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div className="m02-field">
+                    <label className="m02-label" htmlFor="f-dir">
+                      Dirección *
+                    </label>
+                    <input
+                      id="f-dir"
+                      className="m02-input"
+                      value={form.direccionCivil}
+                      onChange={(e) => setForm((f) => ({ ...f, direccionCivil: e.target.value }))}
+                    />
+                  </div>
+                  <div className="m02-field is-full">
+                    <label className="m02-label" htmlFor="f-ref">
+                      Referencia (opcional)
+                    </label>
+                    <input
+                      id="f-ref"
+                      className="m02-input"
+                      value={form.referencia}
+                      onChange={(e) => setForm((f) => ({ ...f, referencia: e.target.value }))}
+                    />
+                  </div>
+                  <div className="m02-field">
+                    <label className="m02-label" htmlFor="f-lat">
+                      Latitud (opcional, en par)
+                    </label>
+                    <input
+                      id="f-lat"
+                      className="m02-input"
+                      placeholder="-13.1631"
+                      value={form.latitud}
+                      onChange={(e) => setForm((f) => ({ ...f, latitud: e.target.value }))}
+                    />
+                  </div>
+                  <div className="m02-field">
+                    <label className="m02-label" htmlFor="f-lng">
+                      Longitud (opcional, en par)
+                    </label>
+                    <input
+                      id="f-lng"
+                      className="m02-input"
+                      placeholder="-74.2236"
+                      value={form.longitud}
+                      onChange={(e) => setForm((f) => ({ ...f, longitud: e.target.value }))}
+                    />
+                  </div>
+                </div>
+              )}
+
+              {step === 2 && (
+                <div className="m02-form-grid">
+                  <div className="m02-field is-full">
+                    <label className="m02-label" htmlFor="f-wa">
+                      Número de WhatsApp (opcional, formato +51…)
+                    </label>
+                    <input
+                      id="f-wa"
+                      className="m02-input"
+                      placeholder="+51987654321"
+                      value={form.numeroWhatsApp}
+                      onChange={(e) => setForm((f) => ({ ...f, numeroWhatsApp: e.target.value }))}
+                    />
+                    <span className="m02-hint">Incluye el código de país, por ejemplo +51 966 123 456.</span>
+                  </div>
+                  <div className="m02-field is-full">
+                    <label style={{ display: "flex", alignItems: "center", gap: 8, fontWeight: 600 }}>
+                      <input
+                        type="checkbox"
+                        checked={form.autorizarPublicacion}
+                        onChange={(e) => setForm((f) => ({ ...f, autorizarPublicacion: e.target.checked }))}
+                      />
+                      <span>Autorizar mostrar el enlace de WhatsApp cuando el establecimiento esté publicado</span>
+                    </label>
+                  </div>
+                  {mode === "edit" && form.numeroWhatsApp && (
+                    <div className="m02-field is-full">
+                      <button
+                        type="button"
+                        className="m02-btn m02-btn-secondary"
+                        style={{ justifySelf: "start" }}
+                        onClick={() => setForm((f) => ({ ...f, numeroWhatsApp: "", autorizarPublicacion: false }))}
+                      >
+                        Quitar contacto del borrador
+                      </button>
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {step === 3 && (
+                <div style={{ display: "grid", gap: 10 }}>
+                  <h2 style={{ margin: 0, fontSize: "1.08rem" }}>Vista previa</h2>
+                  <p style={{ margin: 0 }}>
+                    <strong>Nombre:</strong> {form.nombrePublico || "—"}
+                  </p>
+                  <p style={{ margin: 0 }}>
+                    <strong>Categoría:</strong> {formatM02Categoria(form.categoria)}
+                  </p>
+                  <p style={{ margin: 0 }}>
+                    <strong>Descripción:</strong> {form.descripcionPublica || "Sin descripción"}
+                  </p>
+                  <p style={{ margin: 0 }}>
+                    <strong>Ubicación:</strong> {form.direccionCivil || "—"} · {formatM02Distrito(form.distrito)}
+                    {form.referencia ? ` (${form.referencia})` : ""}
+                  </p>
+                  <p style={{ margin: 0 }}>
+                    <strong>Contacto:</strong>{" "}
+                    {form.numeroWhatsApp
+                      ? `${form.numeroWhatsApp} (${
+                          form.autorizarPublicacion ? "autorizado al publicar" : "no visible públicamente"
+                        })`
+                      : "Sin contacto"}
+                  </p>
+                </div>
+              )}
+
+              {step === 4 && (
+                <div style={{ display: "grid", gap: 10 }}>
+                  <h2 style={{ margin: 0, fontSize: "1.08rem" }}>Confirmación de guardado</h2>
+                  <p style={{ margin: 0, color: "var(--m02-muted)" }}>
+                    {mode === "create"
+                      ? "Al confirmar se registrará tu establecimiento en estado borrador para su revisión."
+                      : "Al confirmar se guardarán los cambios realizados en tu borrador."}
+                  </p>
+                </div>
+              )}
+            </>
           )}
 
-          {step === 3 && (
-            <div style={{ display: "grid", gap: 10 }}>
-              <h2 style={{ margin: 0, fontSize: "1.08rem" }}>Vista previa en memoria (borrador)</h2>
-              <p style={{ margin: 0 }}><strong>Nombre:</strong> {form.nombrePublico || "—"}</p>
-              <p style={{ margin: 0 }}><strong>Categoría:</strong> {formatM02Categoria(form.categoria)}</p>
-              <p style={{ margin: 0 }}><strong>Descripción:</strong> {form.descripcionPublica || "Sin descripción"}</p>
-              <p style={{ margin: 0 }}>
-                <strong>Ubicación:</strong> {form.direccionCivil || "—"} · {formatM02Distrito(form.distrito)}
-                {form.referencia ? ` (${form.referencia})` : ""}
-              </p>
-              <p style={{ margin: 0 }}>
-                <strong>Contacto:</strong>{" "}
-                {form.numeroWhatsApp
-                  ? `${form.numeroWhatsApp} (${form.autorizarPublicacion ? "autorizado al publicar" : "no autorizado públicamente"})`
-                  : "Sin contacto"}
-              </p>
-            </div>
-          )}
-
-          {step === 4 && (
-            <div style={{ display: "grid", gap: 10 }}>
-              <h2 style={{ margin: 0, fontSize: "1.08rem" }}>Confirmación de envío</h2>
-              <p style={{ margin: 0, color: "var(--m02-muted)" }}>
-                {mode === "create"
-                  ? "Al confirmar se enviará una única petición POST y el establecimiento quedará en estado borrador."
-                  : "Al confirmar se enviará una única petición PATCH con los campos modificados de tu borrador."}
-              </p>
-            </div>
-          )}
-
-          <div style={{ display: "flex", justifyContent: "space-between", flexWrap: "wrap", gap: 10, paddingTop: 10, borderTop: "1px solid var(--m02-glass-border)" }}>
+          <div
+            style={{
+              display: "flex",
+              justifyContent: "space-between",
+              flexWrap: "wrap",
+              gap: 10,
+              paddingTop: 10,
+              borderTop: "1px solid var(--m02-glass-border)",
+            }}
+          >
             <button type="button" className="m02-btn m02-btn-secondary" onClick={() => setLeaveModalOpen(true)}>
               Cancelar
             </button>
             <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-              {step > 0 && (
+              {!isPublishedEdit && step > 0 && (
                 <button type="button" className="m02-btn m02-btn-secondary" onClick={() => setStep((s) => s - 1)}>
                   ← Anterior
                 </button>
               )}
-              {step < 4 ? (
+              {!isPublishedEdit && step < 4 ? (
                 <button type="button" className="m02-btn m02-btn-primary" onClick={() => setStep((s) => s + 1)}>
                   Siguiente →
                 </button>
@@ -634,7 +836,7 @@ export function OwnerHttpsFormPage({
                   onClick={() => void handleSubmit()}
                 >
                   <M02Icon kind="check" size={16} />
-                  <span>{saving ? "Enviando…" : mode === "create" ? "Guardar borrador" : "Guardar cambios"}</span>
+                  <span>{saving ? "Guardando…" : mode === "create" ? "Guardar borrador" : "Guardar cambios"}</span>
                 </button>
               )}
             </div>
@@ -643,24 +845,40 @@ export function OwnerHttpsFormPage({
 
         <aside className="m02-glass-card" style={{ display: "grid", gap: 12 }}>
           <h2 style={{ margin: 0, fontSize: "1.06rem", color: "var(--m02-violet-deep)" }}>
-            {mode === "create" ? "Registro en borrador" : "Resumen del borrador"}
+            {mode === "create"
+              ? "Registro en borrador"
+              : isPublishedEdit
+                ? "Edición en ficha publicada"
+                : "Resumen del borrador"}
           </h2>
           <p className="m02-hint" style={{ margin: 0 }}>
             {mode === "create"
-              ? "Revisa cada paso con calma; el registro se enviará al confirmar el último paso."
-              : "Puedes navegar entre los pasos para actualizar los datos antes de guardar."}
+              ? "Revisa cada paso con calma; el registro se guardará al confirmar el último paso."
+              : isPublishedEdit
+                ? "Los cambios permitidos se reflejan de inmediato sin alterar horarios, canchas ni reservas confirmadas."
+                : "Puedes navegar entre los pasos para actualizar los datos antes de guardar."}
           </p>
           <ul style={{ margin: 0, paddingLeft: 18, fontSize: "0.88rem", color: "var(--m02-muted)", display: "grid", gap: 6 }}>
-            <li>Estado inicial: borrador (no visible en el portal público).</li>
-            <li>La publicación requiere revisión administrativa posterior.</li>
-            {mode === "edit" && <li>Los campos que no modifiques conservarán su valor actual.</li>}
+            {isPublishedEdit ? (
+              <>
+                <li>Campos editables: nombre público, descripción y referencia.</li>
+                <li>Para ocultar tu WhatsApp publicado, usa «Revocar contacto» en el detalle.</li>
+                <li>Las reservas existentes no se ven afectadas.</li>
+              </>
+            ) : (
+              <>
+                <li>Estado inicial: borrador (no visible en el portal público).</li>
+                <li>La publicación requiere revisión administrativa posterior.</li>
+                {mode === "edit" && <li>Los campos que no modifiques conservarán su valor actual.</li>}
+              </>
+            )}
           </ul>
         </aside>
       </div>
 
       <ConfirmModal open={leaveModalOpen} title="Cambios sin guardar" onClose={() => setLeaveModalOpen(false)}>
         <p style={{ margin: 0, color: "var(--m02-muted)" }}>
-          ¿Deseas salir del formulario? Los cambios no confirmados en el servidor se descartarán.
+          ¿Deseas salir del formulario? Los cambios no guardados se descartarán.
         </p>
         <div className="m02-modal-actions">
           <button type="button" className="m02-btn m02-btn-secondary" onClick={() => setLeaveModalOpen(false)}>
@@ -671,7 +889,11 @@ export function OwnerHttpsFormPage({
             className="m02-btn m02-btn-primary"
             onClick={() => {
               setLeaveModalOpen(false);
-              onNavigate(initial ? `/cuenta/establecimientos/${encodeURIComponent(initial.establecimientoId)}` : "/cuenta/establecimientos");
+              onNavigate(
+                initial
+                  ? `/cuenta/establecimientos/${encodeURIComponent(initial.establecimientoId)}`
+                  : "/cuenta/establecimientos",
+              );
             }}
           >
             Salir sin guardar
@@ -681,7 +903,7 @@ export function OwnerHttpsFormPage({
 
       <ConfirmModal open={savedModalOpen} title="Cambios guardados" onClose={() => setSavedModalOpen(false)}>
         <p style={{ margin: 0, color: "var(--m02-muted)" }}>
-          La información del borrador se actualizó correctamente en el servidor.
+          La información del establecimiento se actualizó correctamente.
         </p>
         <div className="m02-modal-actions">
           <button

@@ -259,7 +259,7 @@ export function OwnerResourcesHttpsListPage({
       >
         <div style={{ display: "grid", gap: 6, maxWidth: 620, zIndex: 1 }}>
           <span style={{ fontSize: "0.78rem", fontWeight: 700, letterSpacing: "0.04em", opacity: 0.9 }}>
-            GESTIÓN PRIVADA DE RECURSOS · M03
+            GESTIÓN DE RECURSOS
           </span>
           <h1 id="res-list-title" style={{ margin: 0, fontSize: "clamp(1.4rem, 2.5vw, 1.95rem)", fontWeight: 800 }}>
             Inventario de recursos
@@ -321,6 +321,18 @@ export function OwnerResourcesHttpsListPage({
           >
             Ver establecimiento
           </a>
+          {establishment?.categoria === "cancha" && (
+            <a
+              href={`/cuenta/establecimientos/${encodeURIComponent(establecimientoId)}/espacio`}
+              className="m02-btn m02-btn-secondary"
+              onClick={(e) => {
+                e.preventDefault();
+                onNavigate(`/cuenta/establecimientos/${encodeURIComponent(establecimientoId)}/espacio`);
+              }}
+            >
+              Configuración de canchas
+            </a>
+          )}
           {!isRetired && (
             <a
               href={ownerResourceNewHttpsRoute(establecimientoId)}

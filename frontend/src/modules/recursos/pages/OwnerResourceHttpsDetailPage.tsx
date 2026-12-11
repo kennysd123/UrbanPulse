@@ -410,37 +410,47 @@ export function OwnerResourceHttpsDetailPage({
                     Desactivar recurso
                   </button>
                 </>
+              ) : resource.modalidad === "gras_sintetico" ? (
+                <a
+                  href={`/cuenta/establecimientos/${encodeURIComponent(establecimientoId)}/espacio`}
+                  className="m02-btn m02-btn-secondary"
+                  onClick={(e) => {
+                    e.preventDefault();
+                    onNavigate(`/cuenta/establecimientos/${encodeURIComponent(establecimientoId)}/espacio`);
+                  }}
+                >
+                  Reorganizar o retirar en Configuración de canchas
+                </a>
               ) : (
                 <button
                   type="button"
                   className="m02-btn m02-btn-secondary"
                   aria-disabled="true"
                   disabled
-                  title="Desactivación restringida en R1 hasta acreditar ausencia de compromisos"
                 >
-                  Desactivar recurso (restringido en R1)
+                  Recurso activo
                 </button>
               )}
             </div>
           )}
         </div>
 
-        {/* Nota de actividad conservadora */}
+        {/* Orientación operativa en lenguaje natural */}
         <div
-          className="m02-alert m02-alert-warn"
+          className="m02-alert m02-alert-info"
           role="note"
           style={{ margin: 0, display: "grid", gap: 4 }}
         >
-          <strong>Política de actividad en esta versión del piloto (M03-R1):</strong>
+          <strong>Disponibilidad y reorganización:</strong>
           <span>
             {resource.activo
-              ? "Este recurso se encuentra activo. En esta versión del piloto no es posible desactivar un recurso activo mientras no exista una fuente autoritativa completa que acredite la ausencia de compromisos (HTTP 409 compromisos_no_acreditados). La activación no genera disponibilidad ni habilita reservas automáticamente."
-              : "La activación es explícita. En esta versión del piloto, una vez activado, el recurso no podrá desactivarse mientras no se pueda acreditar la ausencia de compromisos. Activar no garantiza disponibilidad ni habilita reservas automáticamente."}
+              ? "Esta cancha o unidad se encuentra activa. Para combinar canchas, separar una cancha divisible o retirar una cancha conservando su historial de reservas, utiliza la sección «Configuración de canchas»."
+              : "La activación habilita el recurso en tu inventario. Recuerda configurar también tus horarios y tarifas para que pueda recibir reservas."}
           </span>
         </div>
       </div>
 
-      {/* Modal Confirmar activación con advertencia obligatoria */}
+      {/* Modal Confirmar activación */}
       <ConfirmModal
         open={activateModalOpen}
         title="Confirmar activación"
@@ -449,9 +459,9 @@ export function OwnerResourceHttpsDetailPage({
         <p style={{ margin: 0 }}>
           ¿Deseas activar el recurso <strong>{resource.nombre}</strong>?
         </p>
-        <div className="m02-alert m02-alert-warn" role="alert" style={{ margin: 0 }}>
-          En esta versión del piloto, una vez activado, el recurso no podrá desactivarse mientras no se pueda acreditar
-          la ausencia de compromisos. Activar el recurso no garantiza disponibilidad ni habilita reservas automáticamente.
+        <div className="m02-alert m02-alert-info" role="note" style={{ margin: 0 }}>
+          Activar el recurso lo incorpora a tu operación. Asegúrate de contar con horarios de atención y tarifas
+          configuradas para recibir reservas.
         </div>
         <div className="m02-modal-actions">
           <button
