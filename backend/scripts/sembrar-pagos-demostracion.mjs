@@ -1,13 +1,13 @@
 import { randomUUID } from "node:crypto";
 import { writeFileSync } from "node:fs";
-import { abrirBaseHttps, MIGRACIONES_HTTPS_V8 } from "../dist/pagos-demostracion/src/piloto/infraestructura/base-https.js";
-import { AccesoUsuarios } from "../dist/pagos-demostracion/src/usuarios/aplicacion/acceso-usuarios.js";
-import { RepositorioAccesoSql } from "../dist/pagos-demostracion/src/usuarios/infraestructura/repositorio-acceso-sql.js";
-import { SecretosUsuarios } from "../dist/pagos-demostracion/src/usuarios/infraestructura/secretos-acceso.js";
-import { AutoridadPilotoM04 } from "../dist/pagos-demostracion/src/disponibilidad/infraestructura/autoridad-piloto-m04.js";
-import { huellaComposicionPiloto, principalOperativo } from "../dist/pagos-demostracion/src/disponibilidad/infraestructura/politica-operativa-piloto.js";
-import { huellaJson } from "../dist/pagos-demostracion/src/disponibilidad/infraestructura/identidad-base-disponibilidad.js";
-import { revisionTitularDe } from "../dist/pagos-demostracion/src/establecimientos/infraestructura/repositorio-politica-comercial-gras-sql.js";
+import { abrirBaseHttps, MIGRACIONES_HTTPS_V8 } from "../dist/urbanpulse/src/piloto/infraestructura/base-https.js";
+import { AccesoUsuarios } from "../dist/urbanpulse/src/usuarios/aplicacion/acceso-usuarios.js";
+import { RepositorioAccesoSql } from "../dist/urbanpulse/src/usuarios/infraestructura/repositorio-acceso-sql.js";
+import { SecretosUsuarios } from "../dist/urbanpulse/src/usuarios/infraestructura/secretos-acceso.js";
+import { AutoridadPilotoM04 } from "../dist/urbanpulse/src/disponibilidad/infraestructura/autoridad-piloto-m04.js";
+import { huellaComposicionPiloto, principalOperativo } from "../dist/urbanpulse/src/disponibilidad/infraestructura/politica-operativa-piloto.js";
+import { huellaJson } from "../dist/urbanpulse/src/disponibilidad/infraestructura/identidad-base-disponibilidad.js";
+import { revisionTitularDe } from "../dist/urbanpulse/src/establecimientos/infraestructura/repositorio-politica-comercial-gras-sql.js";
 
 const ruta = process.env.URBANPULSE_USUARIOS_SQLITE;
 // UX02: decisión explícita del operador de la demostración (manifiesto OBS01). Por defecto se conserva `false`.

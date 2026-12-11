@@ -166,6 +166,8 @@
     "test/ux02/horarios-reservas-ux02.test.ts",
     "test/ux02/rango-civil-reservas.test.ts",
     "test/ux02/agenda-reservas-ux02.test.ts",
-    "test/ux02/reserva-consecutiva-m05-ux02.test.ts"
+    "test/ux02/reserva-consecutiva-m05-ux02.test.ts",
+    "src/main.ts",
+    "test/integracion/composicion-oficial.test.ts"
   ]
 }

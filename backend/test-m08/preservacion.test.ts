@@ -91,7 +91,8 @@ test("fronteras M08 sin ciclos, dependencias ajenas ni dobles en el runtime HTTP
   const fuente = resolve(backend, "src");
   const pagos = resolve(fuente, "pagos");
   const accesosR2B = new Map([
-    [resolve(fuente, "app-usuarios.ts"), [resolve(pagos, "presentacion", "openapi-preferencias.ts")]],
+    // MAIN-CONSOLIDATION-UNIFIED-STARTUP-01: la composición oficial pasó de app-usuarios.ts (ahora adaptador) a app.ts.
+    [resolve(fuente, "app.ts"), [resolve(pagos, "presentacion", "openapi-preferencias.ts")]],
     [resolve(fuente, "piloto", "infraestructura", "base-https.ts"), [resolve(pagos, "infraestructura", "migracion-preferencias.ts")]],
     [resolve(fuente, "piloto", "infraestructura", "composicion-pagos-https.ts"), [
       resolve(pagos, "aplicacion", "puertos.ts"), resolve(pagos, "infraestructura", "composicion-preferencias.ts"),

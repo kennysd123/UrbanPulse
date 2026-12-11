@@ -150,11 +150,11 @@ export async function fixtureUx02(t: TestContext,
   const configuracion = new ConfiguracionCanchasCf01(gestionCf01, espacio, autoridadCf01, preparacion, preparacion, randomUUID);
   const atenderConfiguracion = crearHttpConfiguracionCanchas(gestionCf01, configuracion, ORIGEN_UX02);
   const atenderCf01 = crearHttpCf01(gestionCf01, ORIGEN_UX02);
-  // UX02 R3: agenda operativa centralizada, compuesta como en app-usuarios.ts.
+  // UX02 R3: agenda operativa centralizada, compuesta como en app.ts (composición oficial).
   const atenderAgenda = crearHttpAgendaOperativa(new ConsultarAgendaOperativa(gestionCf01, espacio, ocupaciones,
     id => repoRec.listar(id, 500, 0).map(r => ({ recursoId: r.recursoId, nombre: r.nombre, activo: r.activo })),
     crearLecturaAgendaComercial(db)));
-  // Rutas del titular que completan el recorrido (como en app-usuarios.ts): horario M04, recursos M03 y política M02.
+  // Rutas del titular que completan el recorrido (como en app.ts): horario M04, recursos M03 y política M02.
   const guardas = crearGuardasCompromisosComerciales(db);
   const atenderHorarios = crearHttpDisponibilidad(new GestionHorarioM04(acceso, repoEst, repoRec, new RepositorioHorariosM04(db),
     (id, a) => !ocupaciones.compromete(id, a) && !guardas.compromete(id, a, a) && autoridadM04.autorizarEfecto(id, a), randomUUID,
