@@ -64,6 +64,14 @@ import {
 import {
   AccountPage,
   accountRoute,
+  adminHomeRoute,
+  AdminOwnerRequestDetailPage,
+  adminOwnerRequestsRoute,
+  AdminOwnerRequestsPage,
+  AdminSummaryPage,
+  AdminUserDetailPage,
+  adminUsersRoute,
+  AdminUsersPage,
   LoginPage,
   loginRoute,
   RegisterPage,
@@ -391,7 +399,7 @@ export function App() {
           <OwnerSpatialEntryPage onNavigate={navigate} />
         </EntradaEstablecimientoActivo>
       );
-      breadcrumb = "Propietario / Configuración espacial";
+      breadcrumb = "Propietario / Configuración de canchas";
     } else if (spatialDetailMatch) {
       ownerPage = (
         <OwnerSpatialConfigHttpsPage
@@ -399,7 +407,7 @@ export function App() {
           onNavigate={navigate}
         />
       );
-      breadcrumb = "Propietario / Configuración espacial / Revisión y asignaciones";
+      breadcrumb = "Propietario / Configuración de canchas";
     } else if (isOccupationsEntry) {
       ownerPage = (
         <EntradaEstablecimientoActivo rutaDe={ownerOccupationsHttpsRoute} onReplace={replaceNavigate}>
@@ -527,17 +535,35 @@ export function App() {
     );
   }
 
-  // Administrador HTTPS (/admin/**) — compuesto en app/ sin 9.º módulo
-  if (path === "/admin" || path.startsWith("/admin/")) {
+  // Administrador HTTPS (/admin/**) — compuesto en app/ sin 9.º módulo (ADR-001)
+  if (path === adminHomeRoute || path.startsWith("/admin/")) {
+    const adminUserDetailMatch = path.match(/^\/admin\/usuarios\/([^/]+)$/);
+    const adminOwnerReqDetailMatch = path.match(/^\/admin\/solicitudes\/([^/]+)$/);
     const adminDetailMatch = path.match(/^\/admin\/establecimientos\/([^/]+)$/);
     const adminNav: PortalNavItem[] = [
       {
-        id: "admin-dashboard",
-        label: "Dashboard",
-        mobileLabel: "Dashboard",
-        href: "/admin",
-        active: path === "/admin",
+        id: "admin-home",
+        label: "Inicio",
+        mobileLabel: "Inicio",
+        href: adminHomeRoute,
+        active: path === adminHomeRoute,
         icon: <M02Icon kind="dashboard" size={18} />,
+      },
+      {
+        id: "admin-users",
+        label: "Usuarios",
+        mobileLabel: "Usuarios",
+        href: adminUsersRoute,
+        active: path === adminUsersRoute || Boolean(adminUserDetailMatch),
+        icon: <M02Icon kind="account" size={18} />,
+      },
+      {
+        id: "admin-owner-requests",
+        label: "Solicitudes de propietarios",
+        mobileLabel: "Solicitudes",
+        href: adminOwnerRequestsRoute,
+        active: path === adminOwnerRequestsRoute || Boolean(adminOwnerReqDetailMatch),
+        icon: <M02Icon kind="check" size={18} />,
       },
       {
         id: "admin-inbox",
@@ -557,27 +583,41 @@ export function App() {
       },
     ];
 
-    let adminPage = <AdminEstablishmentsPage mode="dashboard" onNavigate={navigate} />;
-    let breadcrumb = "Administrador / Dashboard";
-    if (path === "/admin/establecimientos") {
+    let adminPage = <AdminSummaryPage onNavigate={navigate} />;
+    let breadcrumb = "Administrador / Inicio";
+    if (path === adminUsersRoute) {
+      adminPage = <AdminUsersPage onNavigate={navigate} />;
+      breadcrumb = "Administrador / Usuarios";
+    } else if (adminUserDetailMatch) {
+      adminPage = <AdminUserDetailPage usuarioId={segment(adminUserDetailMatch[1])} onNavigate={navigate} />;
+      breadcrumb = "Administrador / Usuarios / Detalle de cuenta";
+    } else if (path === adminOwnerRequestsRoute) {
+      adminPage = <AdminOwnerRequestsPage onNavigate={navigate} />;
+      breadcrumb = "Administrador / Solicitudes de propietarios";
+    } else if (adminOwnerReqDetailMatch) {
+      adminPage = (
+        <AdminOwnerRequestDetailPage solicitudId={segment(adminOwnerReqDetailMatch[1])} onNavigate={navigate} />
+      );
+      breadcrumb = "Administrador / Solicitudes de propietarios / Revisión";
+    } else if (path === "/admin/establecimientos") {
       adminPage = <AdminEstablishmentsPage mode="inbox" onNavigate={navigate} />;
       breadcrumb = "Administrador / Establecimientos";
     } else if (adminDetailMatch) {
       adminPage = <AdminReviewDetailPage establecimientoId={segment(adminDetailMatch[1])} onNavigate={navigate} />;
       breadcrumb = "Administrador / Establecimientos / Revisión y detalle";
-    } else if (path !== "/admin") {
+    } else if (path !== adminHomeRoute) {
       adminPage = (
         <div className="m02-glass-card">
           <h1>Página no encontrada</h1>
           <a
-            href="/admin"
+            href={adminHomeRoute}
             className="text-link"
             onClick={(e) => {
               e.preventDefault();
-              navigate("/admin");
+              navigate(adminHomeRoute);
             }}
           >
-            Volver al dashboard administrativo
+            Volver al inicio administrativo
           </a>
         </div>
       );
