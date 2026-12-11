@@ -63,6 +63,28 @@ function siguienteDiaCivil(iso: string): string {
   return new Date(Date.UTC(y, m - 1, d + 1)).toISOString().slice(0, 10);
 }
 
+/** Horas de atención de la semana como «día|hora desde la apertura del día» (0–47; el cruce de medianoche suma 24). */
+function horasSemana(dias: readonly M04Dia[]): Set<string> {
+  const horas = new Set<string>();
+  for (const dia of dias) {
+    for (const intervalo of dia.intervalos) {
+      const inicio = Number(intervalo.horaApertura.slice(0, 2));
+      const fin = Number(intervalo.horaCierre.slice(0, 2)) + (intervalo.diaSiguiente ? 24 : 0);
+      for (let h = inicio; h < fin; h++) horas.add(`${dia.diaSemana}|${h}`);
+    }
+  }
+  return horas;
+}
+
+/**
+ * ADM01 (D-07): las horas que abre un cambio de horario no quedan cubiertas por la manifestación anterior del
+ * propietario; se informa para que la renueve en «Configuración de canchas» antes de esperar reservas en ellas.
+ */
+function abreHorasNuevas(anterior: readonly M04Dia[], nuevo: readonly M04Dia[]): boolean {
+  const previas = horasSemana(anterior);
+  return [...horasSemana(nuevo)].some((hora) => !previas.has(hora));
+}
+
 /**
  * UX02 R3 (OBS-VP-02): fecha mínima de vigencia que acepta M04. Sin horario, desde hoy; con un horario registrado,
  * desde mañana y nunca antes de una programación futura ya registrada (regla vigente de `gestion-horario-m04`).
@@ -245,6 +267,10 @@ export function OwnerScheduleHttpsPage({
       if (!guard.isCurrent()) return;
       setConfirmOpen(false);
       const updated = res.data;
+      const horasNuevas =
+        serverSchedule.estadoHorario === "registrado" &&
+        updated.cambioAplicado &&
+        abreHorasNuevas(serverSchedule.dias, updated.dias);
       setServerSchedule({
         establecimientoId: updated.establecimientoId,
         referenciaTemporal: updated.referenciaTemporal,
@@ -260,7 +286,10 @@ export function OwnerScheduleHttpsPage({
       setFeedback({
         kind: "ok",
         text: updated.cambioAplicado
-          ? `Horario semanal ${res.status === 201 ? "registrado" : "actualizado"}, vigente desde ${formatearFecha(updated.vigenteDesde)}.`
+          ? `Horario semanal ${res.status === 201 ? "registrado" : "actualizado"}, vigente desde ${formatearFecha(updated.vigenteDesde)}.` +
+            (horasNuevas
+              ? " El cambio abre horas nuevas: renueva tu manifestación de compromisos externos en «Configuración de canchas» para que esas horas puedan reservarse."
+              : "")
           : "El horario ya era igual al registrado; no hubo cambios.",
       });
     } catch (err) {

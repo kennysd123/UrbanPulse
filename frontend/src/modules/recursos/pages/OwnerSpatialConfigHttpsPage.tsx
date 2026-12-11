@@ -688,7 +688,7 @@ export function OwnerSpatialConfigHttpsPage({
     }
   }
 
-  async function handleEmitirDeclaracion() {
+  async function handleEmitirDeclaracion(tipo: UX02DeclaracionTipo = declaracionTipo, renovacion = false) {
     const rev = estadoCanchas?.revisionEspacial ?? espacio?.revisionUltima;
     if (rev === null || rev === undefined) {
       setUx02ActionError("Primero configura al menos una cancha antes de registrar la declaración.");
@@ -700,10 +700,14 @@ export function OwnerSpatialConfigHttpsPage({
     try {
       await postDeclaracionCompromisosHttps(
         establecimientoId,
-        { tipo: declaracionTipo, revisionEspacial: rev },
+        { tipo, revisionEspacial: rev },
         createIdempotencyKey(),
       );
-      setUx02ActionMsg("Manifestación del propietario registrada.");
+      setUx02ActionMsg(
+        renovacion
+          ? "Manifestación renovada: cubre tu horario de atención actual, incluidas las horas añadidas recientemente."
+          : "Manifestación del propietario registrada.",
+      );
       setReloadTick((t) => t + 1);
     } catch (err) {
       setUx02ActionError(describeOwnerCanchasError(err));
@@ -1424,18 +1428,38 @@ export function OwnerSpatialConfigHttpsPage({
                       Vigencia: {formatLimaHuman(estadoCanchas.declaracion.ventana.inicio)} –{" "}
                       {formatLimaHuman(estadoCanchas.declaracion.ventana.fin)}
                     </span>
-                    <button
-                      type="button"
-                      className="m02-btn m02-btn-secondary m02-btn-sm"
-                      disabled={ux02Submitting}
-                      onClick={() => {
-                        if (estadoCanchas.declaracion.estado === "vigente") {
-                          void handleRevocarDeclaracion(estadoCanchas.declaracion.declaracionId);
-                        }
-                      }}
-                    >
-                      Revocar manifestación
-                    </button>
+                    <span style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+                      {/* ADM01 (D-07): renovar cubre las horas que haya abierto un cambio de horario posterior. */}
+                      <button
+                        type="button"
+                        className="m02-btn m02-btn-secondary m02-btn-sm"
+                        disabled={ux02Submitting}
+                        onClick={() => {
+                          const vigente = estadoCanchas.declaracion;
+                          if (vigente.estado === "vigente" && vigente.tipo !== "requiere_revision") {
+                            void handleEmitirDeclaracion(vigente.tipo, true);
+                          }
+                        }}
+                      >
+                        Renovar manifestación
+                      </button>
+                      <button
+                        type="button"
+                        className="m02-btn m02-btn-secondary m02-btn-sm"
+                        disabled={ux02Submitting}
+                        onClick={() => {
+                          if (estadoCanchas.declaracion.estado === "vigente") {
+                            void handleRevocarDeclaracion(estadoCanchas.declaracion.declaracionId);
+                          }
+                        }}
+                      >
+                        Revocar manifestación
+                      </button>
+                    </span>
+                    <span className="m02-hint" style={{ flexBasis: "100%" }}>
+                      Si amplías tu horario de atención, renueva la manifestación: las horas nuevas no quedan cubiertas
+                      por una manifestación anterior.
+                    </span>
                   </div>
                 ) : (
                   <div style={{ display: "flex", gap: 10, flexWrap: "wrap", alignItems: "end" }}>
