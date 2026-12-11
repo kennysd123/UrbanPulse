@@ -1,0 +1,19 @@
+{
+  "name": "urbanpulse",
+  "version": "0.1.0",
+  "private": true,
+  "description": "UrbanPulse: comandos oficiales de ejecución, compilación y pruebas desde la raíz del repositorio.",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "dev": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/urbanpulse.ps1 iniciar",
+    "stop": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/urbanpulse.ps1 detener",
+    "status": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/urbanpulse.ps1 estado",
+    "certificados": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/urbanpulse.ps1 certificados",
+    "configuracion": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/urbanpulse.ps1 configuracion",
+    "instalar": "npm --prefix backend ci && npm --prefix frontend ci",
+    "build": "node scripts/tareas.mjs build",
+    "test": "node scripts/tareas.mjs test"
+  }
+}

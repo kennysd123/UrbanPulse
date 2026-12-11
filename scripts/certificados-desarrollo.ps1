@@ -10,7 +10,9 @@ param(
     [Parameter(ParameterSetName = 'Instalar', Mandatory)]
     [Parameter(ParameterSetName = 'Desinstalar', Mandatory)][string]$HuellaSha256,
     # Carpeta fuera del repositorio; contiene las claves privadas de la CA y de la hoja.
-    [string]$Directorio = 'D:/UrbanPulse-Worktrees/_runtime/UX02/tls-desarrollo',
+    # Por defecto, junto al repositorio (_runtime/UrbanPulse/tls-desarrollo); el lanzador oficial pasa la carpeta
+    # configurada en urbanpulse.local.json («tls»).
+    [string]$Directorio = (Join-Path (Split-Path -Parent (Split-Path -Parent $PSScriptRoot)) '_runtime/UrbanPulse/tls-desarrollo'),
     [ValidateRange(1, 90)][int]$DiasCa = 90,
     [ValidateRange(1, 30)][int]$DiasHoja = 30
 )
@@ -193,7 +195,7 @@ try {
 
 if ($PSCmdlet.ParameterSetName -in @('Generar', 'Renovar')) {
     Write-Output ''
-    Write-Output 'Siguiente paso (sin instalar nada): ./scripts/demo-ux02.ps1'
+    Write-Output 'Siguiente paso (sin instalar nada): npm run dev'
     Write-Output 'Confianza en el navegador: requiere la confirmación expresa del responsable para la huella mostrada:'
     Write-Output '  ./scripts/certificados-desarrollo.ps1 -Instalar -HuellaSha256 <huella SHA-256 de la CA>'
 }

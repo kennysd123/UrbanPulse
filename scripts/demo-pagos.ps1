@@ -10,7 +10,14 @@ param(
     [string]$ClaveHoja,
     [string]$CaDesarrollo,
     # OBS01 de la demostración con inclusión explícita de recursos nuevos (decisión del operador).
-    [switch]$IncluirNuevosRecursos
+    [switch]$IncluirNuevosRecursos,
+    # MAIN-CONSOLIDATION-UNIFIED-STARTUP-01: supervisor de procesos del lanzador oficial (scripts/urbanpulse.ps1).
+    # demostracion: base de demostracion sembrada y proveedor de pagos de demostracion; desarrollo: base propia sin
+    # pagos ni sembrado. Ninguno habilita pagos reales.
+    [ValidateSet('demostracion', 'desarrollo')][string]$Entorno = 'demostracion',
+    [ValidateSet('0', '1')][string]$Swagger = '1',
+    [ValidateRange(1, 1440)][int]$SesionMinutos = 60,
+    [switch]$Estado
 )
 $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $false
@@ -33,8 +40,15 @@ $senalDetener = Join-Path $runtime 'detener'
 # OBS-VP-13: registro de los procesos de esta demo (PID, instante de inicio, linea de ordenes y puertos). Permite
 # detenerla desde otra consola aunque el lanzador original haya desaparecido sin ejecutar su bloque finally.
 $registroProcesos = Join-Path $runtime 'demo-procesos.json'
-$patronApi = 'dist/pagos-demostracion/src/app-usuarios.js'
+# Punto de entrada oficial del backend; el patron historico identifica demos iniciadas antes de la consolidacion.
+$salidaBackend = 'dist/urbanpulse'
+$patronApi = "$salidaBackend/src/main.js"
+$patronesApi = @($patronApi, 'dist/pagos-demostracion/src/app-usuarios.js')
 $patronWeb = 'node_modules/vite/bin/vite.js'
+function Test-PatronApi([string]$Linea) {
+    foreach ($p in $patronesApi) { if ($Linea.IndexOf($p, [StringComparison]::OrdinalIgnoreCase) -ge 0) { return $true } }
+    return $false
+}
 $bloqueosVite = Join-Path $frontend 'node_modules/.vite/lock'
 
 function Get-InicioUtc([int]$Id) {
@@ -95,8 +109,12 @@ function Find-DemoSinRegistro([int]$PApi, [int]$PWeb) {
     if ($web) {
         foreach ($e in Get-Escuchas @($PApi)) {
             $cim = Get-CimInstance Win32_Process -Filter "ProcessId=$($e.OwningProcess)" -ErrorAction SilentlyContinue
-            if ($cim -and $cim.ParentProcessId -eq $web.ParentProcessId -and (Test-ProcesoDemo $e.OwningProcess $null 'node.exe' $patronApi)) {
-                $hallados += [pscustomobject]@{ rol = 'api'; pid = [int]$e.OwningProcess; inicio = (Get-InicioUtc $e.OwningProcess); patron = $patronApi }
+            if (!$cim -or $cim.ParentProcessId -ne $web.ParentProcessId) { continue }
+            foreach ($patron in $patronesApi) {
+                if (Test-ProcesoDemo $e.OwningProcess $null 'node.exe' $patron) {
+                    $hallados += [pscustomobject]@{ rol = 'api'; pid = [int]$e.OwningProcess; inicio = (Get-InicioUtc $e.OwningProcess); patron = $patron }
+                    break
+                }
             }
         }
     }
@@ -121,9 +139,12 @@ function Stop-DemoRuntime {
         Wait-Process -Id ([int]$registro.lanzador.pid) -Timeout 20 -ErrorAction SilentlyContinue
     }
 
-    # 2. Procesos de este entorno que sigan vivos, con identidad verificada.
+    # 2. Procesos de este entorno que sigan vivos, con identidad verificada. El backend oficial vigila la misma senal
+    # y cierra de forma ordenada (conexiones y base SQLite); se le concede un plazo antes de forzar su detencion.
     $objetivos = @()
     if ($registro) {
+        $api = @(Get-ProcesosVivos $registro | Where-Object { $_.rol -eq 'api' })
+        if ($api.Count) { Wait-Process -Id @($api | ForEach-Object { [int]$_.pid }) -Timeout 10 -ErrorAction SilentlyContinue }
         $objetivos = Get-ProcesosVivos $registro
         foreach ($p in @($registro.procesos)) {
             if ((Get-Process -Id $p.pid -ErrorAction SilentlyContinue) -and !(@($objetivos) | Where-Object { $_.pid -eq $p.pid })) {
@@ -150,7 +171,7 @@ function Stop-DemoRuntime {
         $cim = Get-CimInstance Win32_Process -Filter "ProcessId=$($e.OwningProcess)" -ErrorAction SilentlyContinue
         $linea = if ($cim) { "$($cim.Name) $($cim.CommandLine)".Trim() } else { 'proceso no visible' }
         $texto = "puerto $($e.LocalPort): PID $($e.OwningProcess) ($linea)"
-        $esDemo = $cim -and $cim.Name -eq 'node.exe' -and (([string]$cim.CommandLine).Contains($patronApi) -or ([string]$cim.CommandLine).Contains($patronWeb))
+        $esDemo = $cim -and $cim.Name -eq 'node.exe' -and ((Test-PatronApi ([string]$cim.CommandLine)) -or ([string]$cim.CommandLine).Contains($patronWeb))
         if ($esDemo) { $sinVerificar += $texto } else { $ajenos += $texto }
     }
     if ($vivos.Count -or $sinVerificar.Count) {
@@ -179,7 +200,67 @@ function Stop-DemoRuntime {
     if ($puertos.Count -and !$ajenos.Count) { Write-Output ("Puertos libres: " + ($puertos -join ', ') + ".") }
 }
 
+$sondaTls = "const [u,a]=process.argv.slice(1);require('https').get(u,{ca:require('fs').readFileSync(a),timeout:1000}," +
+    "r=>{r.resume();process.exit(r.statusCode<400?0:1)}).on('timeout',function(){this.destroy()}).on('error',()=>process.exit(1))"
+function Test-Https([string]$Url) {
+    if (!(Test-Path -LiteralPath $ancla)) { return $false }
+    & $node -e $sondaTls $Url $ancla
+    return ($LASTEXITCODE -eq 0)
+}
+
+# Estado de solo lectura: registro de procesos, identidad verificada, puertos, respuesta HTTPS y base SQLite.
+function Show-EstadoRuntime {
+    $registro = Read-RegistroProcesos
+    $puertos = if ($registro) { @([int]$registro.puertoApi, [int]$registro.puertoWeb) } else { @($PuertoApi, $PuertoWeb) }
+    $vivos = if ($registro) { @(Get-ProcesosVivos $registro) } else { @() }
+    $escuchas = @(Get-Escuchas $puertos)
+    $base = Join-Path $runtime 'urbanpulse.sqlite'
+    Write-Output "Carpeta de ejecucion: $runtime"
+    if ($registro) {
+        foreach ($p in @($registro.procesos)) {
+            $vivo = [bool](@($vivos) | Where-Object { $_.pid -eq $p.pid })
+            Write-Output ("  {0}: PID {1} {2}" -f $p.rol, $p.pid, $(if ($vivo) { 'en ejecucion' } else { 'detenido' }))
+        }
+    } else {
+        Write-Output '  Sin procesos registrados.'
+    }
+    foreach ($puerto in $puertos) {
+        $e = @($escuchas | Where-Object { $_.LocalPort -eq $puerto })
+        $propio = $e.Count -and (@($vivos) | Where-Object { $_.pid -eq $e[0].OwningProcess })
+        $texto = if (!$e.Count) { 'libre' } elseif ($propio) { "en uso por UrbanPulse (PID $($e[0].OwningProcess))" } else { "OCUPADO por otro proceso (PID $($e[0].OwningProcess))" }
+        Write-Output "  Puerto ${puerto}: $texto"
+    }
+    $apiOk = $false
+    $webOk = $false
+    if ($vivos.Count) {
+        $apiOk = Test-Https "https://127.0.0.1:$($puertos[0])/openapi.json"
+        $webOk = Test-Https "https://127.0.0.1:$($puertos[1])/"
+        Write-Output "  Backend HTTPS: $(if ($apiOk) { 'responde' } else { 'no responde' })"
+        Write-Output "  Frontend HTTPS: $(if ($webOk) { 'responde' } else { 'no responde' })"
+    }
+    if (Test-Path -LiteralPath $base) {
+        $info = Get-Item -LiteralPath $base
+        Write-Output ("  Base SQLite: {0} ({1:N0} bytes, modificada {2:yyyy-MM-dd HH:mm:ss})" -f $base, $info.Length, $info.LastWriteTime)
+    } else {
+        Write-Output "  Base SQLite: aun no creada ($base)"
+    }
+    if ($vivos.Count -and $apiOk -and $webOk) {
+        Write-Output "Estado: EN EJECUCION"
+        Write-Output "  Web:     https://127.0.0.1:$($puertos[1])"
+        Write-Output "  API:     https://127.0.0.1:$($puertos[0])/api/v1"
+        Write-Output "  Swagger: https://127.0.0.1:$($puertos[0])/docs"
+    } elseif ($vivos.Count) {
+        Write-Output 'Estado: PARCIAL (algun proceso no responde; consulte los logs de la carpeta de ejecucion o ejecute la detencion)'
+    } else {
+        Write-Output 'Estado: DETENIDO'
+    }
+}
+
 $script:PuertosExplicitos = $PSBoundParameters.ContainsKey('PuertoApi') -or $PSBoundParameters.ContainsKey('PuertoWeb')
+if ($Estado) {
+    Show-EstadoRuntime
+    return
+}
 if ($Detener) {
     Stop-DemoRuntime
     return
@@ -189,9 +270,18 @@ $previo = Read-RegistroProcesos
 if ($previo) {
     $activos = Get-ProcesosVivos $previo
     if ($activos.Count) {
-        throw "La demo de $runtime ya esta en marcha (PID $(($activos | ForEach-Object { $_.pid }) -join ', ')). Detenla con -Detener."
+        throw "La demo de $runtime ya esta en marcha (PID $(($activos | ForEach-Object { $_.pid }) -join ', ')). Detengala con npm run stop (o con -Detener)."
     }
     Remove-Item -LiteralPath $registroProcesos
+}
+# Puertos libres antes de compilar o sembrar: un puerto ocupado por otro proceso no se libera desde aqui.
+$ocupados = @(Get-Escuchas @($puertoApi, $puertoWeb))
+if ($ocupados.Count) {
+    $detalle = @($ocupados | ForEach-Object {
+        $cim = Get-CimInstance Win32_Process -Filter "ProcessId=$($_.OwningProcess)" -ErrorAction SilentlyContinue
+        "puerto $($_.LocalPort): PID $($_.OwningProcess) $(if ($cim) { $cim.Name } else { '' })"
+    })
+    throw ("Puertos en uso: " + ($detalle -join '; ') + ". Detenga ese proceso o configure otros puertos.")
 }
 if (Test-Path -LiteralPath $senalDetener) { Remove-Item -LiteralPath $senalDetener }
 
@@ -199,8 +289,6 @@ function EjecutarNode {
     & $node @args
     if ($LASTEXITCODE -ne 0) { throw "Node termino con salida $LASTEXITCODE." }
 }
-$sondaTls = "const [u,a]=process.argv.slice(1);require('https').get(u,{ca:require('fs').readFileSync(a),timeout:1000}," +
-    "r=>{r.resume();process.exit(r.statusCode<400?0:1)}).on('timeout',function(){this.destroy()}).on('error',()=>process.exit(1))"
 function EsperarServidor($url, $procesos) {
     for ($i = 0; $i -lt 80; $i++) {
         if (@($procesos | Where-Object HasExited).Count) { throw "Un servidor se detuvo. Consulta los logs en $runtime." }
@@ -229,11 +317,14 @@ if ($usarHoja) {
 
 $variables = @{
     URBANPULSE_USUARIOS_SQLITE = Join-Path $runtime 'urbanpulse.sqlite'
-    URBANPULSE_PAGOS_MODO = 'demostracion'
+    URBANPULSE_ENTORNO = $Entorno
+    URBANPULSE_PAGOS_MODO = $(if ($Entorno -eq 'demostracion') { 'demostracion' } else { 'deshabilitado' })
+    URBANPULSE_SENAL_DETENER = $senalDetener
+    URBANPULSE_USUARIOS_SESION_MIN = "$SesionMinutos"
     URBANPULSE_USUARIOS_ORIGIN = $web
     URBANPULSE_USUARIOS_ORIGEN = $web
     URBANPULSE_USUARIOS_PUERTO = "$puertoApi"
-    URBANPULSE_USUARIOS_DOCS = '1'
+    URBANPULSE_USUARIOS_DOCS = $Swagger
     URBANPULSE_USUARIOS_TLS_CLAVE = $clave
     URBANPULSE_USUARIOS_TLS_CERT = $cert
     URBANPULSE_WEB_TLS_CLAVE = $clave
@@ -241,21 +332,31 @@ $variables = @{
     URBANPULSE_API_TLS_CA = $ancla
     URBANPULSE_PROPIETARIO_PERFIL = 'https'
     URBANPULSE_API_HTTPS_TARGET = $api
-    VITE_URBANPULSE_M08_PAYMENTS_ENABLED = 'true'
+    VITE_URBANPULSE_M08_PAYMENTS_ENABLED = $(if ($Entorno -eq 'demostracion') { 'true' } else { 'false' })
 }
 $previas = @{}
 $procesos = @()
+$ctrlCPrevio = $null
 try {
     foreach ($nombre in $variables.Keys) {
         $previas[$nombre] = [Environment]::GetEnvironmentVariable($nombre, 'Process')
         [Environment]::SetEnvironmentVariable($nombre, $variables[$nombre], 'Process')
     }
-    EjecutarNode (Join-Path $backend 'node_modules/typescript/bin/tsc') -p (Join-Path $backend 'tsconfig.json') --outDir (Join-Path $backend 'dist/pagos-demostracion')
-    $argumentosSembrado = @((Join-Path $backend 'scripts/sembrar-pagos-demostracion.mjs'))
-    if ($IncluirNuevosRecursos) { $argumentosSembrado += '--incluir-nuevos-recursos' }
-    EjecutarNode @argumentosSembrado
+    Write-Output "Compilando el backend oficial ($salidaBackend)..."
+    EjecutarNode (Join-Path $backend 'node_modules/typescript/bin/tsc') -p (Join-Path $backend 'tsconfig.json') --outDir (Join-Path $backend $salidaBackend)
+    # Solo la demostracion siembra datos sinteticos, y unicamente en una base vacia: una base existente se conserva
+    # (el sembrador solo vuelve a emitir la acreditacion OBS01 de la demostracion).
+    if ($Entorno -eq 'demostracion') {
+        $argumentosSembrado = @((Join-Path $backend 'scripts/sembrar-pagos-demostracion.mjs'))
+        if ($IncluirNuevosRecursos) { $argumentosSembrado += '--incluir-nuevos-recursos' }
+        EjecutarNode @argumentosSembrado
+    }
 
-    $procesos += Start-Process -FilePath $node -ArgumentList '"dist/pagos-demostracion/src/app-usuarios.js"' -WorkingDirectory $backend -PassThru -WindowStyle Hidden -RedirectStandardOutput (Join-Path $runtime 'api.log') -RedirectStandardError (Join-Path $runtime 'api.err.log')
+    # Los hijos reciben una entrada vacia: si heredaran la consola, Vite la leeria como TTY (atajos de teclado) y
+    # consumiria Enter y Ctrl+C antes que este lanzador.
+    $entradaVacia = Join-Path $runtime 'entrada-vacia.txt'
+    [IO.File]::WriteAllText($entradaVacia, '')
+    $procesos += Start-Process -FilePath $node -ArgumentList "`"$patronApi`"" -WorkingDirectory $backend -PassThru -WindowStyle Hidden -RedirectStandardInput $entradaVacia -RedirectStandardOutput (Join-Path $runtime 'api.log') -RedirectStandardError (Join-Path $runtime 'api.err.log')
     $registro = [ordered]@{
         version = 1; runtime = [IO.Path]::GetFullPath($runtime); raiz = $raiz; puertoApi = $puertoApi; puertoWeb = $puertoWeb
         lanzador = [ordered]@{ pid = $PID; inicio = "$(Get-InicioUtc $PID)" }
@@ -264,21 +365,39 @@ try {
     Write-RegistroProcesos $registro
     EsperarServidor "$api/openapi.json" $procesos
     # Vite recibe el destino real por la variable dedicada del proxy.
-    $procesos += Start-Process -FilePath $node -ArgumentList @('"node_modules/vite/bin/vite.js"', '--port', "$puertoWeb") -WorkingDirectory $frontend -PassThru -WindowStyle Hidden -RedirectStandardOutput (Join-Path $runtime 'web.log') -RedirectStandardError (Join-Path $runtime 'web.err.log')
+    $procesos += Start-Process -FilePath $node -ArgumentList @('"node_modules/vite/bin/vite.js"', '--port', "$puertoWeb") -WorkingDirectory $frontend -PassThru -WindowStyle Hidden -RedirectStandardInput $entradaVacia -RedirectStandardOutput (Join-Path $runtime 'web.log') -RedirectStandardError (Join-Path $runtime 'web.err.log')
     $registro.procesos += [ordered]@{ rol = 'web'; pid = $procesos[1].Id; inicio = "$(Get-InicioUtc $procesos[1].Id)"; patron = $patronWeb }
     Write-RegistroProcesos $registro
     EsperarServidor $web $procesos
-    Write-Output "UrbanPulse $web"
-    Write-Output "Swagger $api/docs"
-    Write-Output "Enter para detener. Desde otra consola: ./scripts/demo-pagos.ps1 -Detener -Runtime '$runtime'"
+    Write-Output "UrbanPulse ($Entorno) en ejecucion"
+    Write-Output "  Web:     $web"
+    Write-Output "  API:     $api/api/v1"
+    Write-Output "  Swagger: $(if ($Swagger -eq '1') { "$api/docs" } else { 'deshabilitado' })"
+    Write-Output "  Base:    $(Join-Path $runtime 'urbanpulse.sqlite')"
+    Write-Output "Enter o Ctrl+C para detener. Desde otra consola: npm run stop"
     Write-Output "Procesos: API PID $($procesos[0].Id), web PID $($procesos[1].Id) (registro en $registroProcesos)."
+    # Ctrl+C se lee como tecla (igual que Enter) mientras se espera: asi la detencion la hace este lanzador, con su
+    # cierre ordenado, y no depende de como reparta la consola la senal entre npm, cmd y PowerShell.
+    if (![Console]::IsInputRedirected) {
+        try { $ctrlCPrevio = [Console]::TreatControlCAsInput; [Console]::TreatControlCAsInput = $true } catch { $ctrlCPrevio = $null }
+    }
     while (!(Test-Path -LiteralPath $senalDetener) -and !@($procesos | Where-Object HasExited).Count) {
         if (![Console]::IsInputRedirected -and [Console]::KeyAvailable) {
-            if ([Console]::ReadKey($true).Key -eq [ConsoleKey]::Enter) { break }
+            $tecla = [Console]::ReadKey($true)
+            if ($tecla.Key -eq [ConsoleKey]::Enter -or ($tecla.Key -eq [ConsoleKey]::C -and ($tecla.Modifiers -band [ConsoleModifiers]::Control))) {
+                Write-Output 'Deteniendo UrbanPulse...'
+                break
+            }
         }
         Start-Sleep -Milliseconds 250
     }
 } finally {
+    # Cierre ordenado: la senal la vigila el backend oficial, que cierra conexiones y base antes de terminar.
+    $apiProceso = if ($procesos.Count) { $procesos[0] } else { $null }
+    if ($apiProceso -and !$apiProceso.HasExited) {
+        if (Test-Path -LiteralPath $runtime) { New-Item -Path $senalDetener -ItemType File -Force | Out-Null }
+        $apiProceso | Wait-Process -Timeout 10 -ErrorAction SilentlyContinue
+    }
     $procesos | Where-Object { !$_.HasExited } | Stop-Process
     $procesos | Where-Object { !$_.HasExited } | Wait-Process -Timeout 15 -ErrorAction SilentlyContinue
     # El registro solo se retira si todos sus procesos terminaron; si no, -Detener podra completarlos despues.
@@ -286,6 +405,7 @@ try {
         Remove-Item -LiteralPath $registroProcesos
     }
     if (Test-Path -LiteralPath $senalDetener) { Remove-Item -LiteralPath $senalDetener }
+    if ($null -ne $ctrlCPrevio) { try { [Console]::TreatControlCAsInput = $ctrlCPrevio } catch { } }
     foreach ($nombre in $previas.Keys) {
         [Environment]::SetEnvironmentVariable($nombre, $previas[$nombre], 'Process')
     }

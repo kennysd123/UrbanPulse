@@ -12,11 +12,14 @@ param(
     # Desactivado por defecto, como en demo-pagos.ps1; útil para probar reservas simultáneas con varias cuentas.
     [switch]$RegistroClientes
 )
+# OBSOLETO desde MAIN-CONSOLIDATION-UNIFIED-STARTUP-01: el arranque oficial es `npm run dev` (scripts/urbanpulse.ps1),
+# con la configuración centralizada en urbanpulse.local.json. Se conserva por compatibilidad con los worktrees UX02.
 # Demostración UX02: compone demo-pagos.ps1 con puertos, base y certificados propios.
 # El manifiesto OBS01 que emite el sembrador incluye los recursos nuevos (decisión 3 de approval.md, opción
 # explícita del contrato del operador). Así el titular puede crear canchas sin que el operador vuelva a acreditar.
 # No instala certificados, no desactiva TLS y no realiza operaciones financieras externas (proveedor de demostración).
 $ErrorActionPreference = 'Stop'
+Write-Warning 'demo-ux02.ps1 esta obsoleto: use npm run dev / npm run stop / npm run status desde la raiz.'
 $raiz = Split-Path -Parent $PSScriptRoot
 $base = Join-Path (Split-Path -Parent $raiz) '_runtime/UX02'
 if (!$Runtime) { $Runtime = Join-Path $base ('demo-' + (Split-Path -Leaf $raiz)) }

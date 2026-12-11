@@ -1,0 +1,152 @@
+[CmdletBinding()]
+param(
+    [Parameter(Position = 0)][ValidateSet('iniciar', 'detener', 'estado', 'certificados', 'configuracion')][string]$Accion = 'estado'
+)
+# Lanzador oficial de UrbanPulse (npm run dev | stop | status | certificados desde la raiz del repositorio).
+#
+# - Lee la configuracion centralizada: valores por defecto + urbanpulse.local.json (local, ignorado por Git) o el
+#   archivo indicado en URBANPULSE_CONFIG. Las rutas relativas se resuelven desde la raiz del repositorio.
+# - Valida requisitos (Node, dependencias, certificados, puertos) y delega el arranque, la supervision y la
+#   detencion de procesos en scripts/demo-pagos.ps1 (registro de procesos con identidad verificada).
+# - Inicia un solo backend (backend/src/main.ts) y un solo frontend (Vite con proxy HTTPS) sobre la base SQLite
+#   del entorno elegido. No reinicializa datos, no instala certificados y no habilita pagos reales.
+# Compatible con Windows PowerShell 5.1 y PowerShell 7. Mensajes en ASCII (archivo sin BOM).
+$ErrorActionPreference = 'Stop'
+$PSNativeCommandUseErrorActionPreference = $false
+$raiz = Split-Path -Parent $PSScriptRoot
+$padre = Split-Path -Parent $raiz
+
+function Resolve-Ruta([string]$Valor) {
+    if ([string]::IsNullOrWhiteSpace($Valor)) { return $null }
+    if ([IO.Path]::IsPathRooted($Valor)) { return [IO.Path]::GetFullPath($Valor) }
+    return [IO.Path]::GetFullPath((Join-Path $raiz $Valor))
+}
+
+function Get-Configuracion {
+    $c = [ordered]@{
+        entorno = 'demostracion'
+        puertoApi = 5643
+        puertoWeb = 5388
+        runtime = $null
+        tls = (Join-Path $padre '_runtime/UrbanPulse/tls-desarrollo')
+        node = $null
+        registroClientes = $false
+        swagger = $true
+        sesionMinutos = 60
+    }
+    $archivo = if ($env:URBANPULSE_CONFIG) { Resolve-Ruta $env:URBANPULSE_CONFIG } else { Join-Path $raiz 'urbanpulse.local.json' }
+    $origen = 'valores por defecto'
+    if (Test-Path -LiteralPath $archivo) {
+        try { $local = Get-Content -LiteralPath $archivo -Raw | ConvertFrom-Json }
+        catch { throw "El archivo de configuracion $archivo no es JSON valido." }
+        foreach ($p in $local.PSObject.Properties) {
+            if ($p.Name.StartsWith('_')) { continue }
+            if (!$c.Contains($p.Name)) { throw "Clave desconocida en ${archivo}: $($p.Name)." }
+            $c[$p.Name] = $p.Value
+        }
+        $origen = $archivo
+    } elseif ($env:URBANPULSE_CONFIG) {
+        throw "No existe el archivo de configuracion indicado en URBANPULSE_CONFIG: $archivo."
+    }
+    if ($c.entorno -notin @('demostracion', 'desarrollo')) {
+        throw "entorno '$($c.entorno)' no admitido por el lanzador (demostracion | desarrollo). Sandbox y produccion no se inician desde aqui."
+    }
+    foreach ($nombre in @('puertoApi', 'puertoWeb')) {
+        $v = 0
+        if (![int]::TryParse("$($c[$nombre])", [ref]$v) -or $v -lt 1024 -or $v -gt 65535) { throw "$nombre debe ser un entero entre 1024 y 65535." }
+        $c[$nombre] = $v
+    }
+    if ($c.puertoApi -eq $c.puertoWeb) { throw 'puertoApi y puertoWeb deben ser distintos.' }
+    $min = 0
+    if (![int]::TryParse("$($c.sesionMinutos)", [ref]$min) -or $min -lt 1 -or $min -gt 1440) { throw 'sesionMinutos debe estar entre 1 y 1440.' }
+    $c.sesionMinutos = $min
+    foreach ($nombre in @('registroClientes', 'swagger')) {
+        if ($c[$nombre] -isnot [bool]) { throw "$nombre debe ser true o false." }
+    }
+    if (!$c.runtime) { $c.runtime = Join-Path $padre ('_runtime/UrbanPulse/' + $c.entorno) }
+    $c.runtime = Resolve-Ruta $c.runtime
+    $c.tls = Resolve-Ruta $c.tls
+    $c.node = Resolve-Ruta $c.node
+    foreach ($nombre in @('runtime', 'tls')) {
+        if ($c[$nombre].StartsWith($raiz.TrimEnd('\') + '\', [StringComparison]::OrdinalIgnoreCase) -or $c[$nombre] -eq $raiz) {
+            throw "La carpeta '$nombre' ($($c[$nombre])) debe estar fuera del repositorio: contiene la base SQLite o claves privadas."
+        }
+    }
+    $c.origen = $origen
+    return [pscustomobject]$c
+}
+
+function Use-Node($Config) {
+    $portable = if ($Config.node) { $Config.node } else { Join-Path $padre '_runtime/A4/toolchain/node-v24.22.3-win-x64' }
+    if (Test-Path -LiteralPath (Join-Path $portable 'node.exe')) { $env:Path = "$portable;$env:Path" }
+    elseif ($Config.node) { throw "No existe node.exe en la carpeta configurada: $($Config.node)." }
+    $comando = Get-Command node.exe -ErrorAction SilentlyContinue
+    if (!$comando) { throw 'No se encontro Node.js. Instale Node 24.22.3 o configure "node" en urbanpulse.local.json.' }
+    $version = (& $comando.Source --version).Trim()
+    if ($version -notmatch '^v(\d+)\.') { throw "Version de Node no reconocida: $version." }
+    if ([int]$Matches[1] -lt 24) { throw "Se requiere Node 24 (recomendado v24.22.3); se encontro $version." }
+    if ($version -ne 'v24.22.3') { Write-Warning "Node ${version}: la version acreditada del proyecto es v24.22.3." }
+    return $version
+}
+
+function Get-Tls($Config) {
+    return [pscustomobject]@{
+        hoja = Join-Path $Config.tls 'ux02-localhost.cert.pem'
+        clave = Join-Path $Config.tls 'ux02-localhost.key.pem'
+        ca = Join-Path $Config.tls 'ux02-ca.cert.pem'
+    }
+}
+
+$demo = Join-Path $PSScriptRoot 'demo-pagos.ps1'
+try {
+    $config = Get-Configuracion
+    $tls = Get-Tls $config
+    switch ($Accion) {
+        'configuracion' {
+            Write-Output "Configuracion ($($config.origen)):"
+            $config | Select-Object entorno, puertoApi, puertoWeb, runtime, tls, node, registroClientes, swagger, sesionMinutos | Format-List
+        }
+        'certificados' {
+            $script = Join-Path $PSScriptRoot 'certificados-desarrollo.ps1'
+            if ((Test-Path -LiteralPath $tls.hoja) -and (Test-Path -LiteralPath $tls.ca)) { & $script -Verificar -Directorio $config.tls }
+            else { & $script -Generar -Directorio $config.tls }
+        }
+        'estado' {
+            [void](Use-Node $config)
+            Write-Output "UrbanPulse - entorno $($config.entorno) (configuracion: $($config.origen))"
+            & $demo -Estado -Runtime $config.runtime -PuertoApi $config.puertoApi -PuertoWeb $config.puertoWeb `
+                -CertificadoHoja $tls.hoja -ClaveHoja $tls.clave -CaDesarrollo $tls.ca
+        }
+        'detener' {
+            [void](Use-Node $config)
+            & $demo -Detener -Runtime $config.runtime -PuertoApi $config.puertoApi -PuertoWeb $config.puertoWeb
+        }
+        'iniciar' {
+            $version = Use-Node $config
+            foreach ($dep in @('backend/node_modules/typescript/bin/tsc', 'frontend/node_modules/vite/bin/vite.js')) {
+                if (!(Test-Path -LiteralPath (Join-Path $raiz $dep))) { throw "Faltan dependencias ($dep). Ejecute: npm run instalar" }
+            }
+            foreach ($archivo in @($tls.hoja, $tls.clave, $tls.ca)) {
+                if (!(Test-Path -LiteralPath $archivo)) { throw "No existe $archivo. Genere los certificados locales con: npm run certificados" }
+            }
+            Write-Output "UrbanPulse - entorno $($config.entorno), Node $version (configuracion: $($config.origen))"
+            $registroPrevio = $env:URBANPULSE_USUARIOS_REGISTRO
+            if ($config.registroClientes) { $env:URBANPULSE_USUARIOS_REGISTRO = '1' } else { Remove-Item Env:URBANPULSE_USUARIOS_REGISTRO -ErrorAction SilentlyContinue }
+            try {
+                $argumentos = @{
+                    PuertoApi = $config.puertoApi; PuertoWeb = $config.puertoWeb; Runtime = $config.runtime
+                    CertificadoHoja = $tls.hoja; ClaveHoja = $tls.clave; CaDesarrollo = $tls.ca
+                    Entorno = $config.entorno; Swagger = $(if ($config.swagger) { '1' } else { '0' }); SesionMinutos = $config.sesionMinutos
+                }
+                # Decision 3 de UX02: en la demostracion, la acreditacion OBS01 incluye los recursos nuevos del titular.
+                if ($config.entorno -eq 'demostracion') { $argumentos.IncluirNuevosRecursos = $true }
+                & $demo @argumentos
+            } finally {
+                if ($null -eq $registroPrevio) { Remove-Item Env:URBANPULSE_USUARIOS_REGISTRO -ErrorAction SilentlyContinue } else { $env:URBANPULSE_USUARIOS_REGISTRO = $registroPrevio }
+            }
+        }
+    }
+} catch {
+    Write-Host "ERROR: $($_.Exception.Message)" -ForegroundColor Red
+    exit 1
+}

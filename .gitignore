@@ -56,3 +56,6 @@ coverage/
 /Doc/04-modelo-c4/08-informe-validacion-visual-c4.md
 /Doc/diagramas/INVENTARIO-PENDIENTES.md
 /Doc/03-diseño-software/diseño-interno/.gitkeep
+
+# Configuración local del lanzador oficial (rutas de esta máquina); el ejemplo sí se versiona
+/urbanpulse.local.json

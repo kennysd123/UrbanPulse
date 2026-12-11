@@ -1,0 +1,12 @@
+{
+  "_descripcion": "Copiar como urbanpulse.local.json (ignorado por Git) y ajustar. Rutas relativas a la raíz del repositorio. Sin secretos.",
+  "entorno": "demostracion",
+  "puertoApi": 5643,
+  "puertoWeb": 5388,
+  "runtime": "../_runtime/UrbanPulse/demostracion",
+  "tls": "../_runtime/UrbanPulse/tls-desarrollo",
+  "node": null,
+  "registroClientes": false,
+  "swagger": true,
+  "sesionMinutos": 60
+}
