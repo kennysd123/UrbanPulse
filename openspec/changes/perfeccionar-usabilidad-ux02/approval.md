@@ -154,3 +154,9 @@ Mandato `URBANPULSE — SPRINT03 — UX02 — FINAL-REMEDIATION-M05-01`, recibid
   - **Arranque:** `npm run dev`, `stop`, `status`, `build` y `test` desde la raíz, reutilizando el supervisor `demo-pagos.ps1`.
   - **Límites:** sin Sync ni Archive. Las tareas [A] 1.8, 2.4, 3.3, 4.3 y 5.3 siguen sin marcar: su frontend está integrado y verificado por las suites, pero su aceptación formal corresponde a su titular o al responsable. La sección 7 sigue abierta por definición.
   - **Abiertos:** PC-05, RF13, ADR-012, M08 2.21/2.26, DH-UX02-06, B6, la reversión de divisiones y el cambio de horario con compromisos futuros.
+
+- **2026-12-11 (America/Lima), limpieza técnica y corrección de CI.**
+  - **Mandato:** `REPOSITORY-CLEANUP-CI-AUTHORSHIP-01`, con Claude Code como único agente.
+  - **Alcance:** retirada de archivos obsoletos sin consumidores, corrección de los dos pasos fallidos de CI, derivación de la huella CF01 en `npm test` como en CI y directriz de autoría sin atribución automática de agentes. Detalle y evidencias en `tasks.md`, sección 11.
+  - **Límites:** sin funcionalidades nuevas, sin cambios de esquema ni de reglas financieras, sin Sync ni Archive. Socket.IO y las solicitudes del Sprint 02 siguen pendientes de integración.
+  - **Abiertos:** PC-05, RF13, ADR-012, M08 2.21/2.26, DH-UX02-06, B6, la reversión de divisiones y el cambio de horario con compromisos futuros.

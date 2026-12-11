@@ -109,7 +109,7 @@ Las rutas relativas se resuelven desde la raíz del repositorio; no hay rutas ab
 | `npm run stop` | Detiene solo los procesos registrados por el lanzador (verifica PID, hora de inicio y línea de órdenes), con cierre ordenado del backend; comprueba que los puertos quedan libres. Repetirlo es seguro. Nunca toca la base de datos. |
 | `npm run status` | Muestra procesos, puertos, sondas HTTPS, base de datos y URLs: `EN EJECUCION`, `PARCIAL` o `DETENIDO`. |
 | `npm run build` | Compila el backend y el frontend (comprobación de tipos y paquete de producción de Vite). |
-| `npm test` | Ejecuta las suites automatizadas (backend, M05-B, M08, fronteras, UX02, CF01, M08 frontend, A5.2, Incremento B) y muestra un resumen. M08 necesita `URBANPULSE_CF01_HUELLA_PREVIA` (64 hex); sin ella se informa como omitida. `npm test -- --estricto` convierte la omisión en fallo. |
+| `npm test` | Ejecuta las suites automatizadas (backend, M05-B, M08, fronteras, UX02, CF01, M08 frontend, A5.2, Incremento B y paginación de disponibilidad) y muestra un resumen. M08 necesita la huella CF01 previa: se toma de `URBANPULSE_CF01_HUELLA_PREVIA` (64 hex) o, si no existe, se deriva como en CI compilando el commit de referencia `CF01_REFERENCE_SHA` de `.github/workflows/ci.yml`. Si no puede obtenerse, M08 se informa como omitida; `npm test -- --estricto` convierte la omisión en fallo. |
 
 ### URLs (configuración por defecto)
 
@@ -146,15 +146,26 @@ node scripts/e2e/e2e-api-ux02.mjs <ca.pem> https://127.0.0.1:5388   # requiere u
 
 El primero admite `--persistencia <archivo.json>` (con `URBANPULSE_E2E_SALIDA` en la primera ejecución) para comprobar tras un reinicio que las Reservas siguen confirmadas.
 
-### Puntos de entrada históricos
+### Estructura del repositorio
 
-Se conservan porque los usan pruebas o herramientas, pero **no son la forma de ejecutar UrbanPulse**:
+| Ruta | Función |
+|---|---|
+| `backend/src/main.ts`, `app.ts`, `configuracion.ts` | Backend oficial: proceso, composición modular (una sola OpenAPI/Swagger) y configuración. |
+| `backend/src/<módulo>/` | Módulos funcionales (`usuarios`, `establecimientos`, `recursos`, `disponibilidad`, `reservas`, `pagos`, `solicitudes`) con sus capas. `piloto/` contiene infraestructura compartida en uso (base SQLite v8, coordinadores y composición HTTPS de pagos), no código de prueba. |
+| `backend/test`, `test-m05b`, `test-m08` | Suites del backend que ejecuta `npm test`. `test-runtime/` prueba la persistencia de la demo pública y requiere compilar antes `tsconfig.demo-publica.json`. |
+| `frontend/src/app/main.tsx` + `App.tsx` | Raíz oficial del frontend; `src/modules/` y `src/shared/` contienen los módulos y piezas comunes. |
+| `scripts/` | `urbanpulse.ps1` (comandos `npm run …`), `demo-pagos.ps1` (supervisor interno de procesos), `tareas.mjs` (build/test), `certificados-desarrollo.ps1`, `e2e/` y las herramientas SDD (`start-session`, `sync-context`, `new-handoff`, `check-sdd`). |
+| `.github/` | CI (backend, frontend, OpenSpec, auditorías y secretos). |
+| `Dockerfile`, `fly.toml` | Candidato de despliegue de la demo pública de solo lectura (`app-demo-publica.ts`); no se usa en la ejecución local. |
 
-- `backend/src/app-usuarios.ts`: adaptador obsoleto que delega en `main.ts`.
-- `backend/src/app-demo*.ts` y `sembrar-entorno-funcional-demo.ts`: demos HTTP del Sprint 02 (incluido el piloto de notificaciones de agenda descrito abajo), con su propia base y credenciales temporales.
-- `backend/src/app-demo-publica.ts`: demo pública de solo lectura.
-- `backend/src/app-acreditaciones-m04.ts`: herramienta de operador.
-- `scripts/demo-ux02.ps1`: obsoleto; use `npm run dev` / `stop` / `status`. `scripts/demo-pagos.ps1` es el supervisor interno que invoca `scripts/urbanpulse.ps1`.
+### Puntos de entrada no oficiales que se conservan
+
+No son la forma de ejecutar UrbanPulse y no forman parte de `npm run dev`:
+
+- **Pendientes de integración** (única implementación de esas capacidades; no es código muerto): `backend/src/app-demo.ts` y `app-demo-establecimientos.ts` con `sembrar-entorno-funcional-demo.ts` sirven las solicitudes de evento del Sprint 02 y el piloto de notificaciones de agenda con Socket.IO (ADR-013), descrito abajo. Dependen de `solicitudes/`, de los sembradores `*-demo.ts` de cada módulo, de `socket.io` en el backend y de `socket.io-client` en el frontend, y los cubren las pruebas de `backend/test/solicitudes` y `backend/test/integracion`. `app-demo.ts` también exporta utilidades (`validarRutaSqlite`) que usan esos sembradores.
+- **Despliegue**: `backend/src/app-demo-publica.ts` con `backend/src/runtime/`, `backend/src/demo-publica/`, `frontend/src/app/demo-publica.tsx` y `backend/scripts/demo-sqlite*.mjs`: demo pública de solo lectura que construye el `Dockerfile`.
+- **Herramienta de operador**: `backend/src/app-acreditaciones-m04.ts`.
+- **Herramientas de M08**: `scripts/pagos-entorno.ps1`, `scripts/test-cf01-m08-r1.ps1` (suite M08 de CI) y `scripts/verificar-salida-runner-m08.ps1` (comprueba que ese runner falla ante pruebas fallidas).
 
 ### Limitaciones y pendientes
 

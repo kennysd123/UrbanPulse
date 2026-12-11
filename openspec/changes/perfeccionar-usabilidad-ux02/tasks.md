@@ -219,3 +219,39 @@ Claude Code como único agente. Sin Sync ni Archive: las tareas [A] y la secció
   | Arranque, doble arranque, estado, detención doble, Enter y Ctrl+C en consola real | correctos, con cierre ordenado y puertos libres |
   | `openspec validate --all --strict` | 52/52 |
   | Base del responsable | sin modificar; `integrity_check` ok, `user_version` 8; copia de seguridad consistente fuera del repositorio |
+
+## 11. Limpieza técnica del repositorio y corrección de CI (`REPOSITORY-CLEANUP-CI-AUTHORSHIP-01`)
+
+Claude Code como único agente, en la rama `maintenance/repository-cleanup` sobre `7f5d0e7`. Sin funcionalidades nuevas, sin cambios de esquema (SQLite v8) ni de reglas. Sin Sync ni Archive: las tareas [A] y la sección 7 siguen abiertas.
+
+- [x] 11.1 [C] CI del commit `7f5d0e7` (run 48716850448, job Backend Linux Verify): dos pasos fallidos, ambos reproducidos localmente y corregidos sin desactivar gates; el detalle está en `automatizar-integracion-continua-urbanpulse/approval.md`.
+  - **Validate OpenSpec diff:** se leen los niveles de OpenSpec (`INFO` es aviso visible y no regresión) y la firma incluye la spec.
+  - **Secretos:** 19 falsos positivos verificados, registrados por huella exacta en `.gitleaksignore`.
+- [x] 11.2 [C] Inventario con evidencia (tsc `--listFilesOnly` de los cuatro tsconfig, grafo de imports del frontend desde `main.tsx`, `demo-publica.tsx`, pruebas y runners, y referencias en scripts, Dockerfile, CI y documentación). Se retiraron solo archivos sin consumidores vigentes:
+  - `backend/src/app-usuarios.ts`: adaptador obsoleto; sus cuatro pruebas HTTPS y el supervisor usan ya `main.ts`;
+  - `backend/src/app-demo-coleccion.ts`: subconjunto exacto de `app-demo-establecimientos.ts`, sin importadores ni pruebas;
+  - `frontend/src/modules/disponibilidad/components/ComercialGrasSelectorPanel.tsx` y `PublicAgendaBlocksGrid.tsx`: sin consumidores desde `d452b13` (UX02 F2);
+  - `frontend/src/assets/huamanga-futbol.webp`: sin consumidores desde UI/UX V1;
+  - `frontend/scripts/e2e-incremento-b-https.mjs`: arnés sin consumidores, con composición propia, esquema V7 y rutas absolutas de otra máquina; lo sustituye `scripts/e2e/e2e-composicion-oficial.mjs`;
+  - `scripts/demo-ux02.ps1`: obsoleto, sustituido por `npm run dev|stop|status`.
+- [x] 11.3 [C] Se conservan, documentados en el README, los puntos de entrada pendientes de integración (solicitudes del Sprint 02 y piloto Socket.IO de ADR-013), la demo pública del Dockerfile, la herramienta de operador M04 y las herramientas M08.
+- [x] 11.4 [C] `npm test` deriva la huella CF01 previa como CI (`CF01_REFERENCE_SHA`) si no recibe `URBANPULSE_CF01_HUELLA_PREVIA`, e incorpora la prueba de paginación de disponibilidad, que no ejecutaba ningún comando.
+- [x] 11.5 [C] Autoría: `.claude/settings.json` desactiva la atribución automática en commits y `AGENTS.md` registra la directriz; `.gitignore` cubre bases SQLite locales y `dist-demo-publica/`.
+- [x] 11.6 [Verify] Resultados (2026-12-11, Node 24.22.3, `TZ=UTC`):
+
+  | Verificación | Resultado |
+  |---|---|
+  | `npm run build` | correcto |
+  | Backend global | 1893 pruebas: 1889 aprobadas, 0 fallos, 4 omitidas |
+  | M05B / M08 (huella CF01 derivada de `d592f6d`) | 30/30 / 133/133 |
+  | Frontend UX02 / CF01 / M08 / A52 / Incremento B / paginación | 35/35 / 6/6 / 5/5 / 2/2 / 4/4 / 7/7 |
+  | Fronteras de módulos / pruebas de los scripts de CI | 0 violaciones / 34/34 |
+  | E2E composición oficial / persistencia tras reinicio / E2E API UX02 (base aislada) | 28/28 / 5/5 / 37/37 |
+  | OpenAPI y Swagger | 56 operaciones en 42 rutas, OpenAPI 3.1.0; `/docs` 200 |
+  | `npm run dev`, doble arranque, `status`, `stop` doble y reinicio | correctos, con cierre ordenado y puertos libres |
+  | Demo pública: `tsc` de `tsconfig.demo-publica.json`, `test-runtime` y build web | correcto; 9/9 |
+  | `openspec validate --all --strict` | 52/52 |
+  | gitleaks 8.30.1 sobre todo el historial | 0 hallazgos |
+  | Base del responsable | sin abrir ni modificar (hash y fecha idénticos); copia: `integrity_check` ok, `user_version` 8 |
+
+  La huella de composición cambia con cualquier cambio del backend: el próximo `npm run dev` del responsable volverá a emitir la acreditación OBS01 de la demostración, como en cada cambio anterior.
