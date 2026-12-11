@@ -4,6 +4,7 @@ import { copyFileSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
 import { join, resolve } from "node:path";
+import { tmpdir } from "node:os";
 import { DatabaseSync } from "node:sqlite";
 import { describe, it } from "node:test";
 import { AccesoUsuarios } from "../../src/usuarios/aplicacion/acceso-usuarios.js";
@@ -46,7 +47,8 @@ import {
 import { componerInicioComercialGras } from "../../src/reservas/infraestructura/composicion-inicio-gras.js";
 import type { Bloque, Oferta } from "../../src/reservas/aplicacion/puertos-inicio-gras.js";
 
-const DIR_DB = "D:\\UrbanPulse-Worktrees\\_runtime\\A4\\db";
+// Bases temporales fuera del checkout; URBANPULSE_TEST_DB_DIR fija otra carpeta (antes, ruta fija de una máquina).
+const DIR_DB = join(process.env.URBANPULSE_TEST_DB_DIR ?? join(tmpdir(), "urbanpulse-tests"), "A4");
 const RUTA_FIXTURE_CANON = resolve(process.cwd(), "test/fixtures/canon-v2-vectores.json");
 const AHORA_INICIAL = Date.UTC(2026, 11, 5, 18, 0, 0); // 13:00 Lima 2026-12-05
 

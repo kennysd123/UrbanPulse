@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { mkdirSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
+import { tmpdir } from "node:os";
 import { DatabaseSync } from "node:sqlite";
 import { describe, it } from "node:test";
 import {
@@ -32,7 +33,8 @@ import { resolve } from "node:path";
 import { cargarFixtureCanonV2 } from "../../src/reservas/aplicacion/canon-gras-v2.js";
 
 const VECTORES_RUTA = resolve(process.cwd(), "test/fixtures/canon-v2-vectores.json");
-const RUNTIME_DB_DIR = "D:\\UrbanPulse-Worktrees\\_runtime\\A2\\db";
+// Bases temporales fuera del checkout; URBANPULSE_TEST_DB_DIR fija otra carpeta (antes, ruta fija de una máquina).
+const RUNTIME_DB_DIR = join(process.env.URBANPULSE_TEST_DB_DIR ?? join(tmpdir(), "urbanpulse-tests"), "A2");
 
 function crearCanonReferencia(): CanonGrasV2 {
   const version = 2;

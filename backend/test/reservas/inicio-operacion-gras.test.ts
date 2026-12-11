@@ -4,6 +4,7 @@ import { mkdirSync, rmSync } from "node:fs";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { join } from "node:path";
+import { tmpdir } from "node:os";
 import { DatabaseSync } from "node:sqlite";
 import { describe, it } from "node:test";
 import {
@@ -43,7 +44,8 @@ import {
 import { crearHttpOperacionesGras } from "../../src/reservas/presentacion/http-operaciones-gras.js";
 import { COOKIE_SESION } from "../../src/usuarios/presentacion/http-usuarios.js";
 
-const RUNTIME_DB_DIR = "D:\\UrbanPulse-Worktrees\\_runtime\\A2\\db";
+// Bases temporales fuera del checkout; URBANPULSE_TEST_DB_DIR fija otra carpeta (antes, ruta fija de una máquina).
+const RUNTIME_DB_DIR = join(process.env.URBANPULSE_TEST_DB_DIR ?? join(tmpdir(), "urbanpulse-tests"), "A2");
 
 function crearCanonReferencia(): CanonGrasV2 {
   const version = 2;
