@@ -23,7 +23,7 @@ const MENSAJES_ERROR_INICIO: Readonly<Record<ErrorInicio, string>> = {
   COBERTURA_INSUFICIENTE: "La disponibilidad del recurso no está acreditada o fue ocupada.",
   CLAVE_IDEMPOTENTE_INCONGRUENTE:
     "La clave Idempotency-Key ya fue utilizada con una solicitud distinta.",
-  RETENCION_ACTIVA_EXISTENTE: "Ya existe una retención activa para este cliente.",
+  RETENCION_ACTIVA_EXISTENTE: "Ya existe una operación pendiente para este cliente (retención vigente sin Reserva confirmada).",
   LIMITE_INICIOS_EXCEDIDO: "Se excedió el límite de inicios permitidos en la ventana.",
   CONTENCION_TEMPORAL: "Contención temporal al procesar la solicitud. Reintente.",
   RESULTADO_INCIERTO: "No se pudo confirmar el resultado de la operación. Reintente.",

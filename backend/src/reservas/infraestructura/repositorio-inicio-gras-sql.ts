@@ -102,18 +102,18 @@ export function crearRepositorioInicioGrasSql(
       };
     },
 
-    tieneRetencionActivaCliente(corte: Corte, clienteId: Id, ahoraMs: MsUtc): boolean {
+    procesosConRetencionActivaCliente(corte: Corte, clienteId: Id, ahoraMs: MsUtc): readonly Id[] {
       const db = resolverDb(corte, false);
-      const fila = db
+      const filas = db
         .prepare(
-          `SELECT 1 AS activa
+          `SELECT i.proceso_id
            FROM m05_a_inicios_gras i
            JOIN m05_a_retenciones_gras r ON r.proceso_id = i.proceso_id
            WHERE i.cliente_id = ? AND r.vence_en_ms > ?
-           LIMIT 1`,
+           ORDER BY r.adquirida_en_ms ASC, i.proceso_id ASC`,
         )
-        .get(clienteId, ahoraMs);
-      return fila !== undefined;
+        .all(clienteId, ahoraMs) as Array<{ proceso_id: string }>;
+      return filas.map((f) => f.proceso_id);
     },
 
     adquisicionesRecientesCliente(

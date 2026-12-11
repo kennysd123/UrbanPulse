@@ -481,6 +481,11 @@ export function componerInicioComercialGras(deps: DependenciasComposicionInicioG
         nuevaRetencionId: ids.nuevaRetencionId,
       },
       autorizacion: revalidacionM01,
+      // UX02 FINAL-REMEDIATION-M05-01: solo la Reserva confirmada y persistida por M05-B deja de contar en el límite.
+      ...(tieneReservasB
+        ? { confirmaciones: { reservaConfirmada: (corte: never, procesoId: string) =>
+            repoReservas.reservaPorProceso(corte, procesoId) !== null } }
+        : {}),
     }),
     ...crearConsultarOperacionGras({
       ambito: coordinador as never,
@@ -606,6 +611,31 @@ export function componerInicioComercialGras(deps: DependenciasComposicionInicioG
         continuidadM08.resumen(corte as unknown as Parameters<typeof continuidadM08.resumen>[0], sujeto),
     },
     referenciaCliente: crearReferenciaOpacaClienteHmac(deps.claveReferenciaOpaca ?? randomBytes(32)),
+    // UX02 R3 (OBS-VP-09): cancha y establecimiento actuales de la Reserva, en el mismo corte de lectura.
+    identificacion: {
+      identificacion(corte, establecimientoId, recursoId) {
+        const dbCorte = resolverDb(corte as unknown as object, false);
+        const r = dbCorte.prepare("SELECT nombre, activo FROM recursos WHERE id = ? AND establecimiento_id = ?")
+          .get(recursoId, establecimientoId);
+        const e = dbCorte.prepare(
+          "SELECT nombre, distrito, direccion, referencia, latitud, longitud FROM establecimientos WHERE id = ?",
+        ).get(establecimientoId);
+        return {
+          fuente: "datos_actuales",
+          recurso: r && typeof r.nombre === "string" ? { nombre: r.nombre, activo: r.activo === 1 } : null,
+          establecimiento: e && typeof e.nombre === "string"
+            ? {
+                nombre: e.nombre,
+                distrito: String(e.distrito),
+                direccion: String(e.direccion),
+                referencia: typeof e.referencia === "string" ? e.referencia : null,
+                coordenadas: typeof e.latitud === "number" && typeof e.longitud === "number"
+                  ? { latitud: e.latitud, longitud: e.longitud } : null,
+              }
+            : null,
+        };
+      },
+    },
   });
 
   return {
@@ -735,6 +765,50 @@ export function crearGuardasCompromisosComerciales(db: DatabaseSync) {
         if (fin !== null && fin !== undefined) fines.push(Number(fin));
       }
       return fines.length ? Math.max(...fines) : undefined;
+    },
+  };
+}
+
+/**
+ * UX02 R3 (OBS-VP-10): compromisos comerciales M05 para la agenda operativa del propietario, leídos en el corte
+ * abierto por la consulta. Reservas confirmadas y retenciones vigentes que aún no son Reserva; sin datos del cliente.
+ */
+export function crearLecturaAgendaComercial(db: DatabaseSync) {
+  const existe = (tabla: string): boolean =>
+    db.prepare("SELECT 1 FROM sqlite_schema WHERE type = 'table' AND name = ?").get(tabla) !== undefined;
+  return {
+    compromisos(establecimientoId: string, inicioMs: number, finMs: number, ahoraMs: number) {
+      const salida: Array<{ origen: "reserva" | "retencion"; recursoId: string; inicioMs: number; finMs: number;
+        reservaId?: string; venceEnMs?: number }> = [];
+      const conReservas = existe("m05_b_reservas_gras");
+      if (conReservas) {
+        for (const f of db.prepare(
+          `SELECT rv.reserva_id, ini.recurso_id, ret.inicio_uso_ms, ret.fin_uso_ms FROM m05_b_reservas_gras rv
+           JOIN m05_a_retenciones_gras ret ON ret.proceso_id = rv.proceso_id AND ret.retencion_id = rv.retencion_id
+           JOIN m05_a_inicios_gras ini ON ini.proceso_id = rv.proceso_id
+           WHERE rv.establecimiento_id = ? AND ret.inicio_uso_ms < ? AND ret.fin_uso_ms > ?
+           ORDER BY ret.inicio_uso_ms, rv.reserva_id`,
+        ).all(establecimientoId, finMs, inicioMs)) {
+          salida.push({ origen: "reserva", reservaId: String(f.reserva_id), recursoId: String(f.recurso_id),
+            inicioMs: Number(f.inicio_uso_ms), finMs: Number(f.fin_uso_ms) });
+        }
+      }
+      if (existe("m05_a_retenciones_gras")) {
+        const sinReserva = conReservas
+          ? "AND NOT EXISTS (SELECT 1 FROM m05_b_reservas_gras rv WHERE rv.proceso_id = ret.proceso_id)" : "";
+        for (const f of db.prepare(
+          `SELECT ini.recurso_id, ret.inicio_uso_ms, ret.fin_uso_ms, ret.vence_en_ms FROM m05_a_retenciones_gras ret
+           JOIN m05_a_inicios_gras ini ON ini.proceso_id = ret.proceso_id
+           JOIN m05_a_resultados_inicio r ON r.proceso_id = ret.proceso_id
+           WHERE ini.establecimiento_id = ? AND ret.vence_en_ms > ? AND ret.inicio_uso_ms < ? AND ret.fin_uso_ms > ?
+             ${sinReserva}
+           ORDER BY ret.inicio_uso_ms, ret.proceso_id`,
+        ).all(establecimientoId, ahoraMs, finMs, inicioMs)) {
+          salida.push({ origen: "retencion", recursoId: String(f.recurso_id), inicioMs: Number(f.inicio_uso_ms),
+            finMs: Number(f.fin_uso_ms), venceEnMs: Number(f.vence_en_ms) });
+        }
+      }
+      return salida;
     },
   };
 }

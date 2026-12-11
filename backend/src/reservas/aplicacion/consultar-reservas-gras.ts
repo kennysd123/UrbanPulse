@@ -63,7 +63,28 @@ type BaseReservaDto = Readonly<{
   resumenFinanciero: ResumenFinancieroDto;
 }>;
 
-export type ReservaClienteDto = Readonly<BaseReservaDto & { procesoId: Id }>;
+/**
+ * UX02 R3 (OBS-VP-09): identificación de la cancha y del establecimiento de una Reserva del cliente.
+ * Son los datos actuales de M03/M02 leídos en el mismo corte, no una instantánea histórica (`fuente`);
+ * `null` si la ficha ya no es legible. La Reserva y sus importes no dependen de estos datos.
+ */
+export type IdentificacionReservaDto = Readonly<{
+  fuente: "datos_actuales";
+  recurso: Readonly<{ nombre: string; activo: boolean }> | null;
+  establecimiento: Readonly<{
+    nombre: string;
+    distrito: string;
+    direccion: string;
+    referencia: string | null;
+    coordenadas: Readonly<{ latitud: number; longitud: number }> | null;
+  }> | null;
+}>;
+
+export interface LecturaIdentificacionReservaM05 {
+  identificacion(corte: Corte, establecimientoId: Id, recursoId: Id): IdentificacionReservaDto;
+}
+
+export type ReservaClienteDto = Readonly<BaseReservaDto & { procesoId: Id; identificacion: IdentificacionReservaDto | null }>;
 export type ReservaPropietarioDto = Readonly<BaseReservaDto & { clienteRef: string }>;
 export type PaginaReservas<T> = Readonly<{ reservas: readonly T[]; siguienteCursor: string | null }>;
 
@@ -80,6 +101,8 @@ export type DependenciasConsultaReservasGras = Readonly<{
   autorizacion: RevalidacionSesionM01;
   resumenM08: ResumenFinancieroPuertoM08;
   referenciaCliente: ReferenciaOpacaClienteM05;
+  /** UX02 R3: opcional; sin él, `identificacion` es `null`. */
+  identificacion?: LecturaIdentificacionReservaM05;
 }>;
 
 export const LIMITE_PAGINA_RESERVAS_DEFECTO = 20;
@@ -140,7 +163,7 @@ function esImporteNulable(valor: unknown): valor is Centimos | null {
 }
 
 export function crearConsultasReservasGras(deps: DependenciasConsultaReservasGras): ConsultasReservasGras {
-  const { ambito, repoInicio, repoReservas, m02, autorizacion, resumenM08, referenciaCliente } = deps;
+  const { ambito, repoInicio, repoReservas, m02, autorizacion, resumenM08, referenciaCliente, identificacion } = deps;
 
   function resumenDe(corte: Corte, reserva: ReservaPersistida): ResumenFinancieroDto {
     try {
@@ -192,7 +215,14 @@ export function crearConsultasReservasGras(deps: DependenciasConsultaReservasGra
   }
 
   function comoCliente(corte: Corte, reserva: ReservaPersistida): ReservaClienteDto {
-    return { ...base(corte, reserva), procesoId: reserva.identidad.procesoId };
+    const ins = reserva.instantanea;
+    let lugar: IdentificacionReservaDto | null = null;
+    try {
+      lugar = identificacion?.identificacion(corte, ins.establecimientoId, ins.recursoId) ?? null;
+    } catch {
+      lugar = null;
+    }
+    return { ...base(corte, reserva), procesoId: reserva.identidad.procesoId, identificacion: lugar };
   }
 
   function enLecturaAutorizada<T>(

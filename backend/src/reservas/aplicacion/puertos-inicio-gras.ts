@@ -247,6 +247,14 @@ export type RegistroOperacionPersistidaM05 = Readonly<{
   operacionId: Id;
 }>;
 
+/**
+ * Lectura de la confirmación autoritativa y persistida de M05 (Reserva `confirmada` de M05-B) para un proceso,
+ * dentro del mismo ámbito transaccional del inicio. Un pago aprobado o aplicado sin Reserva no cuenta.
+ */
+export interface ConfirmacionPersistidaM05 {
+  reservaConfirmada(corte: Corte, procesoId: Id): boolean;
+}
+
 export type RetencionActivaM05 = Readonly<{
   retencionId: Id;
   unidades: readonly Id[];
@@ -261,7 +269,11 @@ export interface RepositorioInicioGras {
     actorId: Id,
     claveHttp: string,
   ): RegistroIdempotenciaM05 | null;
-  tieneRetencionActivaCliente(corte: Corte, clienteId: Id, ahoraMs: MsUtc): boolean;
+  /**
+   * Procesos del cliente cuya retención sigue vigente (`vence_en_ms > ahoraMs`), confirmados o no. La regla de
+   * `RETENCION_ACTIVA_EXISTENTE` la aplica el caso de uso (UX02 FINAL-REMEDIATION-M05-01).
+   */
+  procesosConRetencionActivaCliente(corte: Corte, clienteId: Id, ahoraMs: MsUtc): readonly Id[];
   adquisicionesRecientesCliente(
     corte: Corte,
     clienteId: Id,

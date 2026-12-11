@@ -33,7 +33,10 @@ import { RepositorioEspacioCf01 } from "../../src/recursos/infraestructura/repos
 import { GestionRecursosHttps } from "../../src/recursos/aplicacion/gestion-https.js";
 import { RepositorioRecursosHttps } from "../../src/recursos/infraestructura/repositorio-recursos-https.js";
 import { crearHttpRecursos } from "../../src/recursos/presentacion/http-recursos-https.js";
-import { componerInicioComercialGras, crearGuardasCompromisosComerciales } from "../../src/reservas/infraestructura/composicion-inicio-gras.js";
+import { componerInicioComercialGras, crearGuardasCompromisosComerciales, crearLecturaAgendaComercial }
+  from "../../src/reservas/infraestructura/composicion-inicio-gras.js";
+import { ConsultarAgendaOperativa } from "../../src/disponibilidad/aplicacion/consultar-agenda-operativa.js";
+import { crearHttpAgendaOperativa } from "../../src/disponibilidad/presentacion/http-agenda-operativa.js";
 import { AccesoUsuarios } from "../../src/usuarios/aplicacion/acceso-usuarios.js";
 import { RepositorioAccesoSql } from "../../src/usuarios/infraestructura/repositorio-acceso-sql.js";
 import { SecretosUsuarios } from "../../src/usuarios/infraestructura/secretos-acceso.js";
@@ -147,6 +150,10 @@ export async function fixtureUx02(t: TestContext,
   const configuracion = new ConfiguracionCanchasCf01(gestionCf01, espacio, autoridadCf01, preparacion, preparacion, randomUUID);
   const atenderConfiguracion = crearHttpConfiguracionCanchas(gestionCf01, configuracion, ORIGEN_UX02);
   const atenderCf01 = crearHttpCf01(gestionCf01, ORIGEN_UX02);
+  // UX02 R3: agenda operativa centralizada, compuesta como en app-usuarios.ts.
+  const atenderAgenda = crearHttpAgendaOperativa(new ConsultarAgendaOperativa(gestionCf01, espacio, ocupaciones,
+    id => repoRec.listar(id, 500, 0).map(r => ({ recursoId: r.recursoId, nombre: r.nombre, activo: r.activo })),
+    crearLecturaAgendaComercial(db)));
   // Rutas del titular que completan el recorrido (como en app-usuarios.ts): horario M04, recursos M03 y política M02.
   const guardas = crearGuardasCompromisosComerciales(db);
   const atenderHorarios = crearHttpDisponibilidad(new GestionHorarioM04(acceso, repoEst, repoRec, new RepositorioHorariosM04(db),
@@ -156,7 +163,7 @@ export async function fixtureUx02(t: TestContext,
 
   const servidor = createServer((req: IncomingMessage, res: ServerResponse) => {
     void (async () => {
-      if (!await atenderConfiguracion(req, res) && !await atenderCf01(req, res)
+      if (!atenderAgenda(req, res) && !await atenderConfiguracion(req, res) && !await atenderCf01(req, res)
         && !await atenderHorarios(req, res) && !await atenderRecursos(req, res)
         && !await comp.atenderPoliticaComercial(req, res) && !await comp.atenderConfiguracionComercial(req, res)
         && !comp.atenderHorariosTarifas(req, res) && !comp.atenderCondicionesGras(req, res)
@@ -201,6 +208,9 @@ export async function fixtureUx02(t: TestContext,
     revocacion: (declaracionId: string, id = "est-ux02") =>
       `/api/v1/propietario/establecimientos/${id}/declaraciones-compromisos/${declaracionId}/revocacion`,
     horarios: (recursoId: string, fecha: string) => `/api/v1/canchas/${recursoId}/horarios-tarifas?fecha=${fecha}`,
+    agenda: (desde: string, hasta: string, id = "est-ux02") =>
+      `/api/v1/propietario/establecimientos/${id}/agenda-operativa?desde=${desde}&hasta=${hasta}`,
+    ocupaciones: (id = "est-ux02") => `/api/v1/propietario/establecimientos/${id}/ocupaciones`,
     reservasPropietario: (consulta = "") => `/api/v1/establecimientos/est-ux02/reservas-gras${consulta ? "?" + consulta : ""}`,
   };
 

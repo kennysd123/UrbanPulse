@@ -42,7 +42,10 @@ import { huellaComposicionPiloto, leerPoliticaPiloto } from "./disponibilidad/in
 import { RepositorioHorariosM04 } from "./disponibilidad/infraestructura/repositorio-horarios-m04.js";
 import { crearHttpDisponibilidad } from "./disponibilidad/presentacion/http-disponibilidad-https.js";
 import { openapiDisponibilidadHttps } from "./disponibilidad/presentacion/openapi-disponibilidad-https.js";
-import { componerInicioComercialGras, crearGuardasCompromisosComerciales } from "./reservas/infraestructura/composicion-inicio-gras.js";
+import { componerInicioComercialGras, crearGuardasCompromisosComerciales, crearLecturaAgendaComercial }
+  from "./reservas/infraestructura/composicion-inicio-gras.js";
+import { ConsultarAgendaOperativa } from "./disponibilidad/aplicacion/consultar-agenda-operativa.js";
+import { crearHttpAgendaOperativa } from "./disponibilidad/presentacion/http-agenda-operativa.js";
 import { cabecerasComunes, openapiPoliticaComercialGras } from "./establecimientos/presentacion/openapi-politica-comercial-gras.js";
 import { openapiConfiguracionComercialGras } from "./recursos/presentacion/openapi-configuracion-comercial-gras.js";
 import { openapiCondicionesGras } from "./disponibilidad/presentacion/openapi-condiciones-gras.js";
@@ -175,6 +178,10 @@ async function iniciar(): Promise<void> {
       ocupaciones, (id, alcance, ahora) => autoridadCf01.autoriza(id, alcance, ahora), randomUUID,
       Date.now, () => true, compromisosComerciales);
     const atenderCf01 = crearHttpCf01(gestionCf01, origen);
+    // UX02 R3 (OBS-VP-10): agenda operativa centralizada en un único corte (CF01 + Reservas y retenciones M05).
+    const atenderAgendaOperativa = crearHttpAgendaOperativa(new ConsultarAgendaOperativa(gestionCf01, espacio, ocupaciones,
+      id => repoRecursos.listar(id, 500, 0).map(r => ({ recursoId: r.recursoId, nombre: r.nombre, activo: r.activo })),
+      crearLecturaAgendaComercial(db)));
     // DH-UX02-01/02: canchas independientes y divisibles con declaración del propietario, sobre CF01.
     const preparacionCanchas = new PreparacionCanchasSql(db, repoRecursos,
       (id, ahora) => autoridadM04.evaluarComercialGras(id, ahora).estado === "acreditado");
@@ -207,7 +214,7 @@ async function iniciar(): Promise<void> {
       cert: readFileSync(requerido("URBANPULSE_USUARIOS_TLS_CERT")),
       minVersion: "TLSv1.2", headersTimeout: 10_000, requestTimeout: 15_000, connectionsCheckingInterval: 1000,
     }, async (req, res) => {
-      if (!atenderAgendaGras(req, res) && !await atenderCf01(req, res) && !await atenderConfiguracionCanchas(req, res)
+      if (!atenderAgendaGras(req, res) && !atenderAgendaOperativa(req, res) && !await atenderCf01(req, res) && !await atenderConfiguracionCanchas(req, res)
         && !await atenderDisponibilidad(req, res)
         && !await atenderRecursos(req, res) && !await atenderEstablecimientos(req, res)
         && !await inicioComercialGras.atenderPoliticaComercial(req, res)

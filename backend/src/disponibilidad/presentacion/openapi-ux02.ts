@@ -9,6 +9,8 @@ import { ESTADOS_DECLARACION, TIPOS_DECLARACION, VENTANA_DECLARACION } from "../
 import { canalesCf01 } from "./dto-cf01.js";
 import { RUTAS_CONFIGURACION_CANCHAS } from "./http-configuracion-canchas.js";
 import { RUTA_HORARIOS_TARIFAS_GRAS } from "./http-horarios-tarifas-gras.js";
+import { RUTA_AGENDA_OPERATIVA } from "./http-agenda-operativa.js";
+import { LIMITES_AGENDA_OPERATIVA, ORIGENES_AGENDA, TIPOS_CANCHA_AGENDA } from "../aplicacion/consultar-agenda-operativa.js";
 
 /** Rutas documentadas por UX02 (prefijo `/api/v1` incluido), para inventarios y pruebas de correspondencia. */
 export const RUTAS_OPENAPI_UX02 = Object.freeze([
@@ -16,9 +18,13 @@ export const RUTAS_OPENAPI_UX02 = Object.freeze([
   RUTAS_CONFIGURACION_CANCHAS.declaraciones,
   RUTAS_CONFIGURACION_CANCHAS.revocacion,
   RUTA_HORARIOS_TARIFAS_GRAS,
+  RUTA_AGENDA_OPERATIVA,
 ]);
-/** Operaciones nuevas de UX02: GET/POST configuración, GET/POST declaraciones, POST revocación y GET horarios. */
-export const OPERACIONES_OPENAPI_UX02 = 6;
+/**
+ * Operaciones nuevas de UX02: GET/POST configuración, GET/POST declaraciones, POST revocación, GET horarios y
+ * (R3) GET agenda operativa.
+ */
+export const OPERACIONES_OPENAPI_UX02 = 7;
 
 const id = { type: "string", pattern: "^[A-Za-z0-9_-]{1,64}$" };
 const revision = { type: "integer", minimum: 1 };
@@ -121,6 +127,27 @@ const EJEMPLO_HORARIOS = {
   ],
 };
 
+const EJEMPLO_AGENDA = {
+  establecimientoId: "huamanga-demo",
+  periodo: { inicio: "2026-12-10T00:00:00", fin: "2026-12-11T00:00:00", zona: "America/Lima" },
+  consultadaEn: "2026-12-09T20:00:00.000Z",
+  canchas: [
+    { recursoId: "cancha-demo", nombre: "Cancha Principal", activo: true, tipo: "independiente" },
+    { recursoId: "cancha-grande", nombre: "Cancha Grande", activo: true, tipo: "completa", divisiones: ["cancha-grande-a", "cancha-grande-b"] },
+    { recursoId: "cancha-grande-a", nombre: "Cancha Grande A", activo: true, tipo: "division", completaId: "cancha-grande" },
+    { recursoId: "cancha-grande-b", nombre: "Cancha Grande B", activo: true, tipo: "division", completaId: "cancha-grande" },
+  ],
+  entradas: [
+    { origen: "reserva_urbanpulse", recursoId: "cancha-demo", reservaId: "47a7accf-38ab-4db1-96ed-ab59586c96d5",
+      periodo: { inicio: "2026-12-10T08:00:00", fin: "2026-12-10T09:00:00", zona: "America/Lima" }, canchasRelacionadas: [] },
+    { origen: "restriccion", recursoId: "cancha-grande-b", ocupacionId: "2c1f6a0e-8b9d-4c1e-9a77-0e5d3b2f1a10", revision: 1,
+      revisionEspacial: 3, categoria: "limpieza",
+      periodo: { inicio: "2026-12-10T13:00:00", fin: "2026-12-10T14:00:00", zona: "America/Lima" },
+      canchasRelacionadas: ["cancha-grande"] },
+  ],
+  compromisosFuturos: { total: 2, completo: true, proximos: [] },
+};
+
 const pendiente = { type: "string", enum: ["asignacion_espacial", "horario", "politica_comercial", "activacion",
   "declaracion_propietario", "validacion_tecnica", "vigencia_programada"] };
 const horaCivil = objeto({ fecha, hora: { type: "string", pattern: "^\\d{2}:\\d{2}$" } });
@@ -208,8 +235,65 @@ export function openapiUx02() {
           },
         },
       },
+      [RUTA_AGENDA_OPERATIVA]: {
+        parameters: [ambito],
+        get: {
+          tags: ["Agenda operativa"], security: [{ sesion: [] }], "x-urbanpulse-actor": "propietario",
+          operationId: "consultarAgendaOperativa",
+          summary: "Agenda centralizada: Reservas confirmadas, retenciones vigentes y ocupaciones CF01 por cancha",
+          description: "Solo lectura del titular (permiso `ocupacion:leer`), en un único corte de lectura. Proyecta lo que CF01 y "
+            + "M05 ya registran: no crea otra autoridad ni convierte retenciones en Reservas o compromisos externos en Reservas. "
+            + `Periodo civil de Lima de hasta ${LIMITES_AGENDA_OPERATIVA.periodoMaximoMs / 86_400_000} días; la respuesta es completa `
+            + `(hasta ${LIMITES_AGENDA_OPERATIVA.entradasMaximas} entradas) o 400, sin paginación parcial. Incluye todas las canchas `
+            + "de gras, también sin entradas; una cancha vacía no acredita disponibilidad comercial. `canchasRelacionadas` "
+            + "indica las canchas que comparten espacio con la de la entrada (cancha completa y divisiones) según la revisión "
+            + "espacial aplicable; no son entradas adicionales. Las retenciones no incluyen datos del cliente. "
+            + "`compromisosFuturos` resume los compromisos desde ahora, que impiden cambiar el horario de atención (M04).",
+          parameters: [
+            parametro("desde", "query", civil, true, "Inicio civil de Lima (incluido)."),
+            parametro("hasta", "query", civil, true, "Fin civil de Lima (excluido)."),
+            parametro("zona", "query", zona, false, "Solo `America/Lima` (valor por defecto)."),
+          ],
+          responses: {
+            200: respuesta("Agenda operativa del periodo", ref("AgendaOperativa"), { dia: EJEMPLO_AGENDA }),
+            400: respuesta("Identificador, periodo (máx. 7 días), consulta o volumen inválidos.", ref("Error")),
+            401: respuesta("Sesión ausente o inválida.", ref("Error")),
+            403: respuesta("Rol o permiso no autorizado.", ref("Error")),
+            404: respuesta("Establecimiento fuera del ámbito del titular (respuesta neutral).", ref("Error")),
+            405: respuesta("Método no admitido.", ref("Error")),
+            409: respuesta("Conflicto: modalidad_incompatible.", objeto({ error: { type: "string", enum: ["modalidad_incompatible"] },
+              mensaje: texto })),
+            503: respuesta("Fallo técnico o `contencion_temporal`; reintentar.", ref("Error")),
+          },
+        },
+      },
     },
     schemas: {
+      UX02CanchaAgenda: objeto({
+        recursoId: id, nombre: { type: "string" }, activo: { type: "boolean" },
+        tipo: { type: "string", enum: TIPOS_CANCHA_AGENDA },
+        completaId: { ...id, description: "Solo en `division`: cancha completa que la contiene." },
+        divisiones: { ...arreglo(id), description: "Solo en `completa`: divisiones contenidas." },
+      }, ["recursoId", "nombre", "activo", "tipo"]),
+      UX02EntradaAgenda: objeto({
+        origen: { type: "string", enum: ORIGENES_AGENDA },
+        recursoId: id, periodo: ref("Ventana"),
+        canchasRelacionadas: { ...arreglo(id), description: "Canchas que comparten espacio con la de la entrada." },
+        reservaId: { ...id, description: "Solo en `reserva_urbanpulse`." },
+        venceEn: { ...fechaUtc, description: "Solo en `retencion_temporal`: fin de la retención." },
+        ocupacionId: id, revision, revisionEspacial: revision,
+        categoria: { type: "string", description: "Restricción: mantenimiento, limpieza, reparacion, cierre_temporal u otra." },
+        canal: { type: "string", enum: canalesCf01 }, motivo: texto,
+      }, ["origen", "recursoId", "periodo", "canchasRelacionadas"]),
+      UX02AgendaOperativa: objeto({
+        establecimientoId: id, periodo: ref("Ventana"), consultadaEn: fechaUtc,
+        canchas: arreglo(ref("CanchaAgenda")),
+        entradas: arreglo(ref("EntradaAgenda"), { maxItems: LIMITES_AGENDA_OPERATIVA.entradasMaximas }),
+        compromisosFuturos: objeto({
+          total: { type: "integer", minimum: 0 }, completo: { type: "boolean" },
+          proximos: arreglo(ref("EntradaAgenda"), { maxItems: 5 }),
+        }),
+      }),
       UX02Error: objeto({ error: { type: "string" }, mensaje: { type: "string" } }),
       UX02Ventana: objeto({ inicio: civil, fin: civil, zona }),
       UX02Declaracion: objeto({

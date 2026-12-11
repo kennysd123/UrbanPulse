@@ -319,8 +319,77 @@ export const ESQUEMAS_OPENAPI_RESERVAS_GRAS = {
   IncrementoBGrasReservaCliente: {
     type: "object",
     additionalProperties: false,
-    required: [...REQUERIDOS_RESERVA, "procesoId"],
-    properties: { ...PROPIEDADES_RESERVA, procesoId: ID },
+    required: [...REQUERIDOS_RESERVA, "procesoId", "identificacion"],
+    properties: {
+      ...PROPIEDADES_RESERVA,
+      procesoId: ID,
+      identificacion: {
+        description:
+          "UX02 R3: cancha y establecimiento de la Reserva con los datos actuales de M03/M02 (no es una instantánea histórica). " +
+          "`null` cuando no son legibles; la Reserva y sus importes no dependen de ellos.",
+        anyOf: [{ $ref: "#/components/schemas/UX02IdentificacionReserva" }, { type: "null" }],
+      },
+    },
+  },
+  UX02IdentificacionReserva: {
+    type: "object",
+    additionalProperties: false,
+    required: ["fuente", "recurso", "establecimiento"],
+    properties: {
+      fuente: { type: "string", enum: ["datos_actuales"] },
+      recurso: {
+        anyOf: [
+          {
+            type: "object",
+            additionalProperties: false,
+            required: ["nombre", "activo"],
+            properties: { nombre: { type: "string", minLength: 1 }, activo: { type: "boolean" } },
+          },
+          { type: "null" },
+        ],
+      },
+      establecimiento: {
+        anyOf: [
+          {
+            type: "object",
+            additionalProperties: false,
+            required: ["nombre", "distrito", "direccion", "referencia", "coordenadas"],
+            properties: {
+              nombre: { type: "string", minLength: 1 },
+              distrito: {
+                type: "string",
+                enum: ["ayacucho", "san_juan_bautista", "carmen_alto", "jesus_nazareno", "quinua", "andres_avelino_caceres"],
+              },
+              direccion: { type: "string", minLength: 1 },
+              referencia: { type: ["string", "null"] },
+              coordenadas: {
+                anyOf: [
+                  {
+                    type: "object",
+                    additionalProperties: false,
+                    required: ["latitud", "longitud"],
+                    properties: { latitud: { type: "number" }, longitud: { type: "number" } },
+                  },
+                  { type: "null" },
+                ],
+              },
+            },
+          },
+          { type: "null" },
+        ],
+      },
+    },
+    example: {
+      fuente: "datos_actuales",
+      recurso: { nombre: "Cancha Principal", activo: true },
+      establecimiento: {
+        nombre: "Complejo Deportivo Huamanga",
+        distrito: "ayacucho",
+        direccion: "Jr. Lima 123",
+        referencia: "Frente a la plaza",
+        coordenadas: null,
+      },
+    },
   },
   IncrementoBGrasReservaPropietario: {
     type: "object",

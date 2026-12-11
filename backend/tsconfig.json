@@ -164,6 +164,8 @@
     "test/integracion/incremento-b-m05-m08.test.ts",
     "test/ux02/canchas-ux02.test.ts",
     "test/ux02/horarios-reservas-ux02.test.ts",
-    "test/ux02/rango-civil-reservas.test.ts"
+    "test/ux02/rango-civil-reservas.test.ts",
+    "test/ux02/agenda-reservas-ux02.test.ts",
+    "test/ux02/reserva-consecutiva-m05-ux02.test.ts"
   ]
 }

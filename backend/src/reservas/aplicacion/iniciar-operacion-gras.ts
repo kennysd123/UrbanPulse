@@ -15,6 +15,7 @@ import type {
   Actor,
   AmbitoInicioGras,
   CanonGrasV2,
+  ConfirmacionPersistidaM05,
   FuenteCondicionesCF02,
   GeneradorIdsInicioGras,
   InicioHttp,
@@ -38,6 +39,11 @@ export type DependenciasInicioGras = Readonly<{
   canon: CanonGrasV2;
   generadorIds: GeneradorIdsInicioGras;
   autorizacion?: RevalidacionAutorizacionM01;
+  /**
+   * UX02 FINAL-REMEDIATION-M05-01: confirmación persistida de M05-B. Sin ella (composición sin tramo M05-B no hay
+   * Reservas confirmadas), toda retención vigente cuenta, como en la regla anterior.
+   */
+  confirmaciones?: ConfirmacionPersistidaM05;
 }>;
 
 export function esErrorContencion(error: unknown): boolean {
@@ -54,7 +60,7 @@ export function esErrorContencion(error: unknown): boolean {
 export function crearIniciarOperacionGras(
   deps: DependenciasInicioGras,
 ): Pick<OperacionesM05, "iniciar"> {
-  const { ambito, repo, cf02, m02, m08, canon, generadorIds, autorizacion } = deps;
+  const { ambito, repo, cf02, m02, m08, canon, generadorIds, autorizacion, confirmaciones } = deps;
 
   return {
     iniciar(
@@ -122,7 +128,13 @@ export function crearIniciarOperacionGras(
             return { ok: false, error: "SELECCION_INCOMPATIBLE" };
           }
 
-          if (repo.tieneRetencionActivaCliente(scope, actor.id, ahoraMs)) {
+          // Una operación pendiente por cliente. Desde UX02 FINAL-REMEDIATION-M05-01, la retención de un proceso con
+          // Reserva confirmada y persistida por M05 ya no cuenta como pendiente: su ocupación la sostiene la Reserva.
+          // La lectura ocurre en el mismo ámbito de escritura que la nueva retención (atomicidad y concurrencia).
+          const pendientes = repo
+            .procesosConRetencionActivaCliente(scope, actor.id, ahoraMs)
+            .filter((procesoId) => !confirmaciones?.reservaConfirmada(scope, procesoId));
+          if (pendientes.length > 0) {
             return { ok: false, error: "RETENCION_ACTIVA_EXISTENTE" };
           }
 

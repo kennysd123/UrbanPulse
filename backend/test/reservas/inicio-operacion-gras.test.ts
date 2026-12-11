@@ -797,7 +797,7 @@ describe("M05 inicio-operacion-gras (tarea 2.1)", () => {
 
     const repoDoble: RepositorioInicioGras = {
       buscarIdempotencia: () => null,
-      tieneRetencionActivaCliente: () => false,
+      procesosConRetencionActivaCliente: () => [],
       adquisicionesRecientesCliente: (_corte, _cli, desdeExclusivoMs) =>
         adquisiciones.filter((t) => t > desdeExclusivoMs),
       retencionesActivasPorUnidades: () => [],

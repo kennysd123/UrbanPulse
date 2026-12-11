@@ -340,7 +340,11 @@ export const RESPUESTAS_OPENAPI_OPERACIONES_GRAS = {
   },
   IncrementoAGrasError409: {
     description:
-      "Conflicto distinguible: SELECCION_INCOMPATIBLE, REVISION_COMERCIAL_DESACTUALIZADA, COBERTURA_INSUFICIENTE, CLAVE_IDEMPOTENTE_INCONGRUENTE o RETENCION_ACTIVA_EXISTENTE.",
+      "Conflicto distinguible: SELECCION_INCOMPATIBLE, REVISION_COMERCIAL_DESACTUALIZADA, COBERTURA_INSUFICIENTE, CLAVE_IDEMPOTENTE_INCONGRUENTE o RETENCION_ACTIVA_EXISTENTE. " +
+      "RETENCION_ACTIVA_EXISTENTE: el cliente ya tiene una operación pendiente, es decir, una retención vigente cuyo proceso no tiene " +
+      "Reserva confirmada y persistida por M05 (con pago pendiente, en proceso, incierto o aprobado sin confirmar). Desde UX02 " +
+      "FINAL-REMEDIATION-M05-01, la retención de una Reserva ya confirmada no cuenta: el cliente puede iniciar otra reserva " +
+      "compatible sin esperar a su vencimiento, y la Reserva conserva su ocupación.",
     headers: HEADERS_COMUNES,
     content: {
       "application/json": {
