@@ -147,7 +147,11 @@ try {
             $inicio.RedirectStandardInput = $true
             $inicio.EnvironmentVariables['URBANPULSE_USUARIOS_SQLITE'] = $base
             $inicio.EnvironmentVariables['URBANPULSE_ENTORNO'] = $config.entorno
-            $proceso = [Diagnostics.Process]::Start($inicio)
+            # Con la consola en UTF-8, .NET Framework escribe el BOM en la entrada redirigida al crear el proceso
+            # (AutoFlush del StreamWriter) y la contrasena llegaria con U+FEFF delante: se usa UTF-8 sin preambulo.
+            $entradaPrevia = [Console]::InputEncoding
+            try { [Console]::InputEncoding = New-Object Text.UTF8Encoding($false) } catch { }
+            try { $proceso = [Diagnostics.Process]::Start($inicio) } finally { try { [Console]::InputEncoding = $entradaPrevia } catch { } }
             $entrada = New-Object IO.StreamWriter($proceso.StandardInput.BaseStream, (New-Object Text.UTF8Encoding($false)))
             $entrada.Write($clave)
             $entrada.Close()
