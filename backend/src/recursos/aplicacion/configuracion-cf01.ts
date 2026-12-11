@@ -21,8 +21,10 @@ export function canonizarPropuestaEspacial(propuesta: PropuestaEspacialCf01): st
 
 export function prepararRevisionEspacial(
   almacen: PuertoEspacioCf01, id: string, propuesta: PropuestaEspacialCf01, desde: number, nuevaUnidad: () => string,
+  /** D-08 (ADM01): canchas fuera de la distribución (retiradas o separadas); no se asignan y conservan su historial. */
+  fuera: ReadonlySet<string> = new Set(),
 ): { revision: RevisionFisica; altas: readonly string[] } | undefined {
-  const recursos = new Set(almacen.recursos(id).map(recurso => recurso.id));
+  const recursos = new Set(almacen.recursos(id).map(recurso => recurso.id).filter(recurso => !fuera.has(recurso)));
   const conocidas = new Set(almacen.unidades(id));
   const altas = new Map(propuesta.altasUnidades.map(alias => [alias, nuevaUnidad()]));
   if (altas.size !== propuesta.altasUnidades.length || [...altas.keys()].some(alias => conocidas.has(alias))) return;

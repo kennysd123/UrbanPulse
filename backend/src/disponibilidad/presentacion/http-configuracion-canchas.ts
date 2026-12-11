@@ -64,7 +64,7 @@ export function crearHttpConfiguracionCanchas(gestion: GestionOcupacionCf01, ser
       const estado = error instanceof ErrorCf01 || error instanceof ErrorM04 ? error.estado : 503;
       if (estado === 401) res.setHeader("WWW-Authenticate", DESAFIO_SESION);
       responder(res, estado, estado === 409 && error instanceof ErrorCf01
-        ? { error: error.codigo, mensaje: "No se cumplen las precondiciones de la operación." }
+        ? { error: error.codigo, mensaje: "No se cumplen las precondiciones de la operación.", ...error.detalle }
         : ERRORES_M04[estado as keyof typeof ERRORES_M04]);
     } finally {
       req.resume();

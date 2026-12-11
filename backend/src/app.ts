@@ -4,7 +4,7 @@
  * Solo ensambla los módulos: cada uno conserva su presentación, aplicación, dominio e infraestructura. No contiene
  * reglas de negocio. El proceso lo arranca `main.ts`, que es el único punto de entrada ejecutable.
  *
- * Capacidades montadas sobre una sola base SQLite v8 y un único documento OpenAPI/Swagger:
+ * Capacidades montadas sobre una sola base SQLite v9 y un único documento OpenAPI/Swagger:
  * identidad, sesión y autorización (M01); establecimientos (M02); recursos y configuración espacial (M03);
  * horarios, disponibilidad y agenda pública (M04); ocupación operativa, mantenimiento y compromisos externos (CF01);
  * configuración de canchas independientes y divisibles (UX02); agenda operativa centralizada (UX02 R3);
@@ -21,6 +21,13 @@ import { RepositorioAccesoSql } from "./usuarios/infraestructura/repositorio-acc
 import { SecretosUsuarios } from "./usuarios/infraestructura/secretos-acceso.js";
 import { crearHttpUsuarios } from "./usuarios/presentacion/http-usuarios.js";
 import { crearSwaggerUsuarios } from "./usuarios/presentacion/swagger-usuarios.js";
+import { AdministracionUsuarios } from "./usuarios/aplicacion/administracion-usuarios.js";
+import { RepositorioAdministracionUsuariosSql } from "./usuarios/infraestructura/repositorio-administracion-usuarios-sql.js";
+import { crearHttpAdministracionUsuarios } from "./usuarios/presentacion/http-administracion-usuarios.js";
+import { crearGuardaOperacionesEnCurso } from "./reservas/infraestructura/guarda-operaciones-en-curso.js";
+import { crearLecturaCompromisosOperativos } from "./reservas/infraestructura/lectura-compromisos-operativos.js";
+import { crearMaterializacionSalidas } from "./disponibilidad/infraestructura/materializacion-salidas-canchas.js";
+import { AMPLIACIONES_ADM01, EXTENSION_ADM01, openapiAdm01 } from "./usuarios/presentacion/openapi-adm01.js";
 
 import { componerPagosHttps, proveedorDemostracion } from "./piloto/infraestructura/composicion-pagos-https.js";
 import { openapiPreferenciasMp } from "./pagos/presentacion/openapi-preferencias.js";
@@ -113,6 +120,8 @@ export function crearDocumentacionOficial(registroClientes: boolean) {
     openapiReservasGras(),
     openapiPreferenciasMp().api,
     openapiPreferenciasMp().raiz,
+    // ADM01: once operaciones nuevas y ampliaciones descritas de las operaciones existentes (huellas históricas intactas).
+    { ...openapiAdm01(), ampliaciones: { clave: EXTENSION_ADM01, operaciones: AMPLIACIONES_ADM01 } },
   );
 }
 
@@ -142,6 +151,18 @@ export function componerAplicacion(db: DatabaseSync, config: OpcionesAplicacion)
   const politica = () => leerPoliticaPiloto(rutaBase);
   const autoridadM04 = new AutoridadPilotoM04(db, huellaComposicionPiloto(), politica);
   const autoridadCf01 = new AutoridadCf01(db, autoridadM04, politica);
+  // D-05/D-07 (ADM01): la acreditación de instancia exige la declaración vigente del propietario para cada periodo.
+  autoridadM04.vincularDeclaraciones((id, desde, hasta, ahora) => autoridadCf01.cubrePeriodo(id, desde, hasta, ahora));
+  // ADM01 (HU15/HU16, RF21/RF22): solicitudes del rol propietario y administración mínima de cuentas.
+  const operacionesEnCurso = crearGuardaOperacionesEnCurso(db);
+  const atenderAdministracionUsuarios = crearHttpAdministracionUsuarios(new AdministracionUsuarios({
+    almacen: new RepositorioAdministracionUsuariosSql(db),
+    huella: token => acceso.huellaSesion(token),
+    operacionesCliente: (id, ahora) => operacionesEnCurso.porCliente(id, ahora),
+    acreditacionTecnica: ahora => autoridadM04.estadoInstancia(ahora),
+    nuevoId: randomUUID,
+    ahora: Date.now,
+  }), origen);
   const espacio = new RepositorioEspacioCf01(db);
   const ocupaciones = new RepositorioOcupacionCf01(db);
   const compromisosComerciales = crearGuardasCompromisosComerciales(db);
@@ -156,19 +177,33 @@ export function componerAplicacion(db: DatabaseSync, config: OpcionesAplicacion)
   // DH-UX02-01/02: canchas independientes y divisibles con declaración del propietario, sobre CF01.
   const preparacionCanchas = new PreparacionCanchasSql(db, repoRecursos,
     (id, ahora) => autoridadM04.evaluarComercialGras(id, ahora).estado === "acreditado");
+  // D-08 (ADM01): reorganización de canchas con protección de compromisos posteriores y materialización de salidas.
+  const compromisosCanchas = crearLecturaCompromisosOperativos(db);
+  const materializarSalidas = crearMaterializacionSalidas(db);
   const atenderConfiguracionCanchas = crearHttpConfiguracionCanchas(gestionCf01, new ConfiguracionCanchasCf01(
-    gestionCf01, espacio, autoridadCf01, preparacionCanchas, preparacionCanchas, randomUUID), origen);
+    gestionCf01, espacio, autoridadCf01, preparacionCanchas, preparacionCanchas, randomUUID,
+    (id, recursos, desde, ahora) => compromisosCanchas.listar(id, desde, ahora, { recursos, incluirBloqueos: true }),
+    (id, ahora) => { materializarSalidas(id, ahora ?? Date.now()); }), origen);
+  // La materialización no depende de sesiones: al componer (arranque) y cada minuto, sin retener el proceso.
+  try { materializarSalidas(undefined, Date.now()); } catch { /* se reintenta en el siguiente ciclo */ }
+  const cicloMaterializacion = setInterval(() => {
+    try { materializarSalidas(undefined, Date.now()); } catch { /* contención: siguiente ciclo */ }
+  }, 60_000);
+  cicloMaterializacion.unref();
+  // D-06 (ADM01): el cambio de horario se admite si todos los compromisos afectados siguen dentro del horario nuevo;
+  // la acreditación técnica (OBS01 o instancia) sigue siendo condición del efecto.
+  const compromisosOperativos = crearLecturaCompromisosOperativos(db);
   const atenderDisponibilidad = crearHttpDisponibilidad(new GestionHorarioM04(acceso, repoEstablecimientos,
-    repoRecursos, horarios, (id, ahora) => !ocupaciones.compromete(id, ahora)
-      && !compromisosComerciales.compromete(id, ahora, ahora) && autoridadM04.autorizarEfecto(id, ahora),
-    randomUUID), origen);
+    repoRecursos, horarios, (id, ahora) => autoridadM04.autorizarEfecto(id, ahora),
+    randomUUID, undefined, Date.now, (id, desde, ahora) => compromisosOperativos.listar(id, desde, ahora)), origen);
   const atenderRecursos = crearHttpRecursos(
     new GestionRecursosHttps(acceso, repoEstablecimientos, repoRecursos, randomUUID), origen);
   const atenderEstablecimientos = crearHttpEstablecimientos(
     new GestionEstablecimientos(acceso, repoEstablecimientos, randomUUID, Date.now, {
       leer: consulta => horarios.leer(consulta),
       listarGrasActivos: id => repoRecursos.listarGrasActivos(id),
-    }, (id, ahora) => ocupaciones.compromete(id, ahora) || compromisosComerciales.compromete(id, ahora, ahora)), origen);
+    }, (id, ahora) => ocupaciones.compromete(id, ahora) || compromisosComerciales.compromete(id, ahora, ahora),
+    (id, ahora) => operacionesEnCurso.porEstablecimiento(id, ahora)), origen);
   // El proveedor de demostración solo se compone en el entorno de demostración; pagos reales cerrados.
   const demostracion = config.modoPagos === "demostracion" ? proveedorDemostracion(rutaBase) : null;
   const inicioComercialGras = componerInicioComercialGras({
@@ -184,6 +219,7 @@ export function componerAplicacion(db: DatabaseSync, config: OpcionesAplicacion)
 
   // Orden de consulta del enrutador: el primer módulo que reconoce la ruta la atiende; si ninguno, Identidad (404).
   const modulos: ReadonlyArray<readonly [ModuloHttp, Atencion]> = [
+    ["administracion-usuarios", atenderAdministracionUsuarios],
     ["agenda-publica-gras", atenderAgendaGras],
     ["agenda-operativa", atenderAgendaOperativa],
     ["ocupacion-cf01", atenderCf01],
@@ -214,6 +250,7 @@ export function componerAplicacion(db: DatabaseSync, config: OpcionesAplicacion)
     },
     enrutar,
     cerrar() {
+      clearInterval(cicloMaterializacion);
       demostracion?.cerrar();
     },
   };
@@ -223,6 +260,6 @@ type Atencion = (req: IncomingMessage, res: ServerResponse) => boolean | Promise
 
 /** Módulo HTTP que atendió una petición (`identidad` incluye sesión, registro, `/docs`, `/openapi.json` y el 404). */
 export type ModuloHttp =
-  | "agenda-publica-gras" | "agenda-operativa" | "ocupacion-cf01" | "configuracion-canchas" | "disponibilidad"
+  | "administracion-usuarios" | "agenda-publica-gras" | "agenda-operativa" | "ocupacion-cf01" | "configuracion-canchas" | "disponibilidad"
   | "recursos" | "establecimientos" | "politica-comercial" | "configuracion-comercial" | "condiciones-gras"
   | "horarios-tarifas" | "pagos" | "operacion-gras-b" | "operaciones-gras" | "reservas-gras" | "identidad";

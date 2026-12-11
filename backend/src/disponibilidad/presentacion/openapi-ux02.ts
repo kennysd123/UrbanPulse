@@ -315,6 +315,11 @@ export function openapiUx02() {
         divisiones: arreglo(objeto({ principal: id, partes: arreglo(id, { minItems: 2, maxItems: 2 }) }),
           { maxItems: LIMITES_CONFIGURACION_CANCHAS.divisiones }),
         activar: arreglo(id),
+        // D-08 (ADM01): separaciones de canchas divisibles y retiros de canchas independientes.
+        separaciones: arreglo(objeto({ principal: id, conservar: { type: "string", enum: ["completa", "partes"],
+          description: "`completa`: salen las divisiones y la principal queda independiente; `partes`: sale la principal." } }),
+        { maxItems: LIMITES_CONFIGURACION_CANCHAS.separaciones }),
+        retiros: arreglo(id, { maxItems: LIMITES_CONFIGURACION_CANCHAS.retiros, uniqueItems: true }),
         declaracion: objeto({
           tipo: { type: "string", enum: ["sin_compromisos_pendientes", "compromisos_registrados"] }, hasta: fecha,
           compromisos: arreglo(ref("Compromiso"), { maxItems: LIMITES_CONFIGURACION_CANCHAS.compromisos }),
@@ -328,6 +333,7 @@ export function openapiUx02() {
           description: "Papel en la revisión vigente ahora; null si la cancha solo figura en una revisión programada." },
         configuracionComercial: { type: "string", enum: ["heredada", "propia"] },
         publicable: { type: "boolean" }, pendientes: arreglo(pendiente),
+        fueraDeDistribucion: { type: "boolean", description: "D-08: ausente de la última configuración (retirada o separada), ya efectiva o programada; mientras no rige conserva papelVigente y sigue reservable (ver salidasProgramadas). No vuelve a la distribución y conserva su historial." },
       }, ["recursoId", "nombre", "activo", "tipo", "papelVigente", "configuracionComercial", "publicable", "pendientes"]),
       UX02EstadoCanchas: objeto({
         establecimientoId: id, consultadaEn: fechaUtc, revisionEspacial: nulo(revision), vigenteDesde: nulo(civil),
@@ -343,7 +349,10 @@ export function openapiUx02() {
         canchas: arreglo(ref("Cancha")),
         siguientePaso: { type: "string", enum: ["registrar_horario", "registrar_politica_comercial", "configurar_canchas",
           "declarar_compromisos", "activar_canchas", "validacion_tecnica_pendiente", "listo"] },
-      }),
+        salidasProgramadas: arreglo(objeto({ recursoId: id, nombre: { type: "string" }, desde: fechaUtc,
+          motivo: { type: "string", enum: ["retiro", "separacion"] } })),
+      }, ["establecimientoId", "consultadaEn", "revisionEspacial", "vigenteDesde", "estadoRevision", "revisionVigente", "horario",
+        "politicaComercial", "validacionTecnica", "cobertura", "declaracion", "canchas", "siguientePaso"]),
       UX02ResultadoConfiguracion: objeto({
         resultado: objeto({
           revisionEspacial: revision, vigenteDesde: civil,
@@ -351,7 +360,9 @@ export function openapiUx02() {
           activados: arreglo(id),
           noActivados: arreglo(objeto({ recursoId: id, pendientes: arreglo(pendiente) })),
           declaracionId: id, compromisosRegistrados: arreglo(id),
-        }),
+          retirados: arreglo(id),
+          separados: arreglo(objeto({ principal: id, conservar: { type: "string", enum: ["completa", "partes"] }, salen: arreglo(id) })),
+        }, ["revisionEspacial", "vigenteDesde", "recursosCreados", "activados", "noActivados", "declaracionId", "compromisosRegistrados"]),
         estado: ref("EstadoCanchas"),
       }),
       UX02BloqueHorario: objeto({

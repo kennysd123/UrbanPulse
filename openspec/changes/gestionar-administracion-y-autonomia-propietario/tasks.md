@@ -1,0 +1,64 @@
+# Tasks
+
+Las tareas solo se ejecutan tras la aprobación consolidada registrada en [approval.md](approval.md). [B] = backend (Claude). [F] = frontend (Antigravity). [I] = integración (Claude). Las tareas que dependen de D-01 quedan suspendidas si no se aprueba.
+
+## 0. Preparación
+
+- [x] 0.1 [I] Registrar en approval.md la aprobación, las decisiones D-01 a D-12 con sus condiciones y los identificadores de HU y RF que fije el responsable.
+- [x] 0.2 [I] Preparar en `_runtime/ADM01/` las bases aisladas, la política operativa y los puertos propios (API 5743, web 5488). No usar la base del responsable.
+- [x] 0.3 [B] Migración v9 (`MIGRACION_ADM01`, `MIGRACIONES_HTTPS_V9`): guarda v8, claves foráneas, huella de esquema, `identidad()` con versión 9 y escritores. Prueba de migración sobre una copia v8 y de apertura repetida.
+- [x] 0.4 [I] Lanzador: copia consistente `VACUUM INTO` antes de migrar una base existente. Comando `npm run aprovisionar` con contraseña por entrada oculta.
+
+## 1. Conjunto A · Identidad y administración
+
+- [x] 1.1 [B] (D-01) Actualizar `01-actores.md`, `02-historias-del-usuarios.md`, `03-requisitos-funcionales.md` y AGENTS.md §4 con los HU y RF aprobados, sin renumerar los existentes.
+- [x] 1.2 [B] (D-02) Solicitud del rol propietario en M01: dominio y validación, repositorio, casos de uso N1, N2, N3, N4 y N5, con la concesión del rol en la misma transacción.
+- [x] 1.3 [B] (D-01, D-03) Administración de cuentas en M01: N6, N7 y N8. La suspensión revoca sesiones; las cuentas administradoras quedan protegidas.
+- [x] 1.4 [B] (D-11) Autenticación HTTP de M05 por rol exigido. Pruebas multirol en las rutas de cliente y de propietario.
+- [x] 1.5 [B] (D-04) M02: E1, E2, N10 y N11 con filtros, titular, estado administrativo, guarda de retenciones en curso (lectura M05) y observaciones. La proyección suspendida deja de ser `publicado` para catálogo, ficha, agenda, CF02 y M05.
+- [x] 1.6 [B] (D-12) M02: E3 (edición publicada limitada, con evento) y E4 (publicación bloqueada por suspensión, cierre de observaciones).
+- [x] 1.7 [B] N9: resumen administrativo en un solo corte, incluido el estado de la acreditación técnica.
+- [x] 1.8 [B] (D-10) Sembrador: `administrador@urbanpulse.test` en bases de demostración nuevas mediante el aprovisionamiento oficial.
+
+## 2. Conjunto B · Autonomía operativa
+
+- [x] 2.1 [B] (D-05) Acreditación técnica de instancia: emisión, consulta y revocación por CLI (`emitir-instancia`, `revocar-instancia`); evaluación con precedencia de la acreditación de establecimiento; invalidaciones. Emisión en el sembrador de demostración.
+- [x] 2.2 [B] (D-06) Cambio compatible de horario: recopilación de compromisos en la transacción, comprobación por fecha, `409 horario_incompatible` con `conflictos[]` y `vigenciaSugerida`.
+- [x] 2.3 [B] (D-07) Contexto de la declaración sin revisión de horario, aceptando el contexto anterior.
+- [x] 2.4 [B] (D-08) Operación compuesta: divisiones con canchas existentes, `separaciones`, `retiros`, guarda por recurso, vigencia desplazada, desactivación al ser vigente y estado con retiros programados.
+- [x] 2.5 [B] (D-08) CF02 y el inventario público: recurso fuera de la distribución vigente = «No disponible» y excluido del listado.
+
+## 3. Conjunto C · Experiencia e integración
+
+- [x] 3.1 [B] OpenAPI y Swagger: 11 operaciones nuevas y 6 grupos extendidos (8 operaciones), con su inventario aparte de las 56 existentes y sus pruebas.
+- [ ] 3.2 [I] Proxy Vite, tipos compartidos, rutas y navegación en `App.tsx` y contexto de sesión (archivos compartidos).
+- [ ] 3.3 [F] Panel administrativo: Inicio, Usuarios, Solicitudes y Establecimientos (mandato frontend, grupos A, B y C).
+- [ ] 3.4 [F] Mi cuenta: solicitud del rol propietario y estado; refresco de la sesión tras la aprobación.
+- [ ] 3.5 [F] Panel del propietario: reorganización de canchas, conflictos de horario, estado administrativo, observaciones y edición publicada. El editor avanzado sale de la navegación del propietario.
+- [ ] 3.6 [I] Integración `--no-ff` en `integration/adm01`. E2E de los escenarios A–G en el runtime integrado.
+- [ ] 3.7 [I] Regresión integrada (§9 del diseño), OpenSpec estricto, `git diff --check` y gitleaks.
+- [ ] 3.8 [I] Entrega para la validación personal del responsable. Commit, push, merge, Sync y Archive solo con autorizaciones separadas.
+
+## Estado de ejecución (2026-12-11)
+
+- Backend (conjuntos A y B, 3.1) aplicado en `claude/adm01-administracion-autonomia`, con la suite `backend/test/adm01/` (21 pruebas).
+- 3.2: proxy Vite actualizado; `refreshSession` ya existe en el contexto de sesión. Las rutas y la navegación de `App.tsx` y los tipos compartidos se integran con el parche que entregue Antigravity (mandato §8).
+- 3.3–3.5 dependen de la entrega de Antigravity; 3.6–3.8 se completan tras esa entrega.
+
+### Verificación focalizada del backend (rama Claude, 2026-12-11)
+
+| Comprobación | Resultado |
+|---|---|
+| Suite ADM01 (`backend/test/adm01/`) | 21/21 |
+| Regresión global del backend (ejecución previa a las tres correcciones de abajo) | 1914 pruebas: 1907 aprobadas, 3 fallidas, 4 omitidas |
+| Tras corregir las tres expectativas afectadas por ADM01 (m04-agenda-publica: conteo histórico sin las 11 operaciones nuevas; m04-piloto: D-06 rechaza el cambio incompatible con `horario_incompatible`; composición oficial: módulo de las rutas administrativas de establecimientos) | 3/3 suites en verde |
+| M05-B / M08 | 30/30 · 133/133 |
+| Frontend: TypeScript, fronteras, UX02, CF01, M08, A5.2, Incremento B, paginación | OK · 0 violaciones · 35/35 · 6/6 · 5/5 · 2/2 · 4/4 · 7/7 |
+| OpenSpec estricto | 53/53 |
+| E2E API por la web aislada (5488 → 5743, base v9 nueva) | 58/58 (escenarios A–G y recorrido de 16 pasos) |
+| OpenAPI 3.1 en el runtime | 67 operaciones (11 nuevas, 8 ampliadas); Swagger `/docs` 200 |
+| SQLite del runtime | `integrity_check` ok, `foreign_key_check` 0, `user_version` 9 |
+| Gitleaks 8.30.1 sobre el historial de la rama | 0 hallazgos |
+| `git diff --check` | sin errores |
+
+La regresión integrada única (3.7) se ejecuta en `integration/adm01`.

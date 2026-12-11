@@ -1,4 +1,4 @@
-import { closeSync, openSync, unlinkSync } from "node:fs";
+import { closeSync, existsSync, openSync, statSync, unlinkSync } from "node:fs";
 import { isAbsolute } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { MIGRACION_USUARIOS } from "../../usuarios/infraestructura/migracion-usuarios.js";
@@ -17,6 +17,9 @@ import { DDL_M08_CONTINUIDAD_GRAS } from "../../pagos/infraestructura/migracion-
 import { MIGRACION_RESERVAS_GRAS } from "../../reservas/infraestructura/migracion-reservas-gras.js";
 
 import { DDL_PREFERENCIAS_MP } from "../../pagos/infraestructura/migracion-preferencias.js";
+import { MIGRACION_ADMINISTRACION_USUARIOS } from "../../usuarios/infraestructura/migracion-administracion-usuarios.js";
+import { MIGRACION_ADMINISTRACION_ESTABLECIMIENTOS } from "../../establecimientos/infraestructura/migracion-administracion-establecimientos.js";
+import { MIGRACION_ACREDITACION_INSTANCIA } from "../../disponibilidad/infraestructura/migracion-acreditacion-instancia.js";
 
 export const APLICACION_HTTPS = 0x55504d31;
 export const MIGRACIONES_HTTPS_V4 = [MIGRACION_USUARIOS, MIGRACION_ESTABLECIMIENTOS,
@@ -51,6 +54,21 @@ export const MIGRACIONES_HTTPS_V8 = [
   DDL_PREFERENCIAS_MP,
 ] as const;
 
+/** ADM01 (D-09): migración aditiva de cinco tablas; no altera tablas ni migraciones históricas. */
+export const MIGRACION_ADM01 = [
+  MIGRACION_ADMINISTRACION_USUARIOS,
+  MIGRACION_ADMINISTRACION_ESTABLECIMIENTOS,
+  MIGRACION_ACREDITACION_INSTANCIA,
+].join("\n");
+
+export const MIGRACIONES_HTTPS_V9 = [
+  ...MIGRACIONES_HTTPS_V8,
+  MIGRACION_ADM01,
+] as const;
+
+/** Versión de esquema de la composición oficial vigente. */
+export const MIGRACIONES_HTTPS_VIGENTES = MIGRACIONES_HTTPS_V9;
+
 export function enEscritura<T>(db: DatabaseSync, operacion: () => T): T {
   db.exec("BEGIN IMMEDIATE");
   try {
@@ -64,6 +82,29 @@ export function enEscritura<T>(db: DatabaseSync, operacion: () => T): T {
       db.close();
     }
     throw error;
+  }
+}
+
+/**
+ * D-09 (ADM01): antes de migrar una base existente a una versión posterior, guarda una copia consistente con
+ * `VACUUM INTO` junto a la base (`<base>.respaldo-v<versión>-<instante>.sqlite`). No restaura nada de forma
+ * automática: restaurar una copia anterior solo es válido si no se perderían operaciones posteriores.
+ * Devuelve la ruta de la copia, o `undefined` si la base no existe, está vacía, es ajena o ya está al día.
+ */
+export function respaldarAntesDeMigrar(ruta: string, migraciones: readonly string[], instante = Date.now()): string | undefined {
+  if (!isAbsolute(ruta)) throw new Error("El piloto requiere una ruta absoluta");
+  if (!existsSync(ruta) || statSync(ruta).size === 0) return;
+  const db = new DatabaseSync(ruta, { timeout: 1000, readOnly: true });
+  try {
+    if (db.prepare("PRAGMA application_id").get()?.application_id !== APLICACION_HTTPS) return;
+    const version = Number(db.prepare("PRAGMA user_version").get()?.user_version);
+    if (!Number.isInteger(version) || version <= 0 || version >= migraciones.length) return;
+    const destino = `${ruta}.respaldo-v${version}-${new Date(instante).toISOString().replace(/[:.]/g, "-")}.sqlite`;
+    if (existsSync(destino)) throw new Error("La copia previa ya existe");
+    db.prepare("VACUUM INTO ?").run(destino);
+    return destino;
+  } finally {
+    db.close();
   }
 }
 
@@ -114,12 +155,21 @@ export function abrirBaseHttps(ruta: string,
             throw new Error("Integridad referencial previa inválida");
           }
         }
+        const deltaAdm01 = migraciones[i] === MIGRACION_ADM01;
+        if (deltaAdm01) {
+          const identidad = db.prepare("SELECT huella_esquema FROM disponibilidad_instancia WHERE unica=1").get();
+          if (i !== 8 || identidad?.huella_esquema !== huellaEsquema(db)) throw new Error("Esquema v8 no acreditado");
+          if (db.prepare("PRAGMA integrity_check").get()?.integrity_check !== "ok") throw new Error("Integridad física previa inválida");
+          if (db.prepare("PRAGMA foreign_key_check").all().length > 0) {
+            throw new Error("Integridad referencial previa inválida");
+          }
+        }
         db.exec(migraciones[i]);
         if (migraciones[i] === MIGRACION_DISPONIBILIDAD) identificarMigracionDisponibilidad(db);
-        if ((migraciones[i] === MIGRACION_INCREMENTO_B || deltaPagos) && db.prepare("PRAGMA foreign_key_check").all().length > 0) {
+        if ((migraciones[i] === MIGRACION_INCREMENTO_B || deltaPagos || deltaAdm01) && db.prepare("PRAGMA foreign_key_check").all().length > 0) {
           throw new Error("Integridad referencial posterior inválida");
         }
-        if (migraciones[i] === MIGRACION_CF01 || migraciones[i] === MIGRACION_INCREMENTO_A || migraciones[i] === MIGRACION_INCREMENTO_B || deltaPagos) {
+        if (migraciones[i] === MIGRACION_CF01 || migraciones[i] === MIGRACION_INCREMENTO_A || migraciones[i] === MIGRACION_INCREMENTO_B || deltaPagos || deltaAdm01) {
           db.prepare("UPDATE disponibilidad_instancia SET huella_esquema=? WHERE unica=1").run(huellaEsquema(db));
         }
         db.exec(`PRAGMA user_version = ${i + 1}`);

@@ -10,6 +10,7 @@ import type {
 import {
   enteroEnRango, interpretarPoliticaPersistida, type RevisionPolitica,
 } from "../dominio/politica-comercial-gras.js";
+import { tieneEstadoAdministrativo } from "./estado-administrativo-sql.js";
 
 const VERSION_DOCUMENTO = 1;
 
@@ -98,7 +99,13 @@ export class RepositorioPoliticaComercialGrasSql implements AlmacenPoliticaM02 {
 
   establecimiento(corte: Corte, establecimientoId: string): FichaComercial | null {
     this.verificador.exigirCorte(corte);
-    const fila = this.db.prepare("SELECT categoria, estado FROM establecimientos WHERE id = ?").get(establecimientoId);
+    // D-04 (ADM01): una ficha suspendida se proyecta como no publicada; CF02 y M05 rechazan selecciones nuevas en
+    // el mismo corte transaccional, mientras el titular conserva su gestión, historial y agenda.
+    const fila = tieneEstadoAdministrativo(this.db)
+      ? this.db.prepare(`SELECT e.categoria, CASE WHEN a.estado = 'suspendido' THEN 'suspendido' ELSE e.estado END AS estado
+        FROM establecimientos e LEFT JOIN establecimientos_estado_administrativo a ON a.establecimiento_id = e.id
+        WHERE e.id = ?`).get(establecimientoId)
+      : this.db.prepare("SELECT categoria, estado FROM establecimientos WHERE id = ?").get(establecimientoId);
     if (!fila || typeof fila.categoria !== "string" || typeof fila.estado !== "string") return null;
     return { categoria: fila.categoria, estadoPublicacion: fila.estado };
   }

@@ -243,7 +243,9 @@ test("HTTPS real: alta, edición, revisión, publicación, contacto revocado, re
     assert.equal(JSON.parse(catalogo.data).establecimientos[0].establecimientoId,id);
     assert.deepEqual(JSON.parse((await enviar("GET",publica+"?desplazamiento=1")).data).establecimientos,[]);
     assert.equal((await enviar("GET",publica+"?limite=0")).status,400);
-    assert.equal((await enviar("PATCH",propia+"/"+id,a,{contactoWhatsApp:null,nombrePublico:"Cambio"})).status,409);
+    // D-12 (ADM01): en la ficha publicada el nombre es editable; la dirección sigue bloqueada y la mezcla con la
+    // revocación del contacto se rechaza completa.
+    assert.equal((await enviar("PATCH",propia+"/"+id,a,{contactoWhatsApp:null,ubicacion:{direccionCivil:"Jr. Otro 1"}})).status,409);
     assert.equal((await enviar("PATCH",propia+"/"+id,a,{contactoWhatsApp:{numero:"+51900000002",autorizarPublicacion:false}})).status,409);
     const revocacion=await enviar("PATCH",propia+"/"+id,a,{contactoWhatsApp:null});
     assert.equal(revocacion.status,200);

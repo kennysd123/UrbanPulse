@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { writeFileSync } from "node:fs";
-import { abrirBaseHttps, MIGRACIONES_HTTPS_V8 } from "../dist/urbanpulse/src/piloto/infraestructura/base-https.js";
+import { abrirBaseHttps, MIGRACIONES_HTTPS_VIGENTES, respaldarAntesDeMigrar } from "../dist/urbanpulse/src/piloto/infraestructura/base-https.js";
 import { AccesoUsuarios } from "../dist/urbanpulse/src/usuarios/aplicacion/acceso-usuarios.js";
 import { RepositorioAccesoSql } from "../dist/urbanpulse/src/usuarios/infraestructura/repositorio-acceso-sql.js";
 import { SecretosUsuarios } from "../dist/urbanpulse/src/usuarios/infraestructura/secretos-acceso.js";
@@ -12,7 +12,10 @@ import { revisionTitularDe } from "../dist/urbanpulse/src/establecimientos/infra
 const ruta = process.env.URBANPULSE_USUARIOS_SQLITE;
 // UX02: decisión explícita del operador de la demostración (manifiesto OBS01). Por defecto se conserva `false`.
 const incluirNuevosRecursos = process.argv.includes("--incluir-nuevos-recursos");
-const db = abrirBaseHttps(ruta, MIGRACIONES_HTTPS_V8);
+// D-09 (ADM01): copia consistente antes de migrar una base existente; nunca se restaura automáticamente.
+const copia = respaldarAntesDeMigrar(ruta, MIGRACIONES_HTTPS_VIGENTES);
+if (copia) console.log(JSON.stringify({ copiaPrevia: copia }));
+const db = abrirBaseHttps(ruta, MIGRACIONES_HTTPS_VIGENTES);
 try {
   const { instancia, entorno } = db.prepare("SELECT instancia, entorno FROM disponibilidad_instancia WHERE unica=1").get();
   const estId = "huamanga-demo";
@@ -31,7 +34,10 @@ try {
     const acceso = new AccesoUsuarios(repo, new SecretosUsuarios(), randomUUID, Date.now, 3_600_000);
     const propietario = { correo: "propietario@urbanpulse.test", contrasena: "DemoUrbanPulse2026!" };
     const cliente = { correo: "cliente@urbanpulse.test", contrasena: "DemoUrbanPulse2026!" };
+    // D-10 (ADM01): cuenta administrativa sintética de la demostración, por el aprovisionamiento oficial del operador.
+    const administrador = { correo: "administrador@urbanpulse.test", contrasena: "DemoUrbanPulse2026!" };
     if (!await acceso.aprovisionar(propietario, "propietario", principal)) throw new Error("Provisión demo fallida");
+    if (!await acceso.aprovisionar(administrador, "administrador", principal)) throw new Error("Provisión demo fallida");
     await acceso.registrar(cliente);
     const propId = repo.buscarCredencial(propietario.correo).id;
     db.prepare(`INSERT INTO establecimientos (id, nombre, categoria, distrito, direccion, latitud, longitud, estado, numero, autoriza)
@@ -77,7 +83,19 @@ try {
   });
   const lectura = autoridad.consultar(principal, id);
   if (lectura.estado !== "vigente") throw new Error("OBS01 de la demostración no está vigente");
-  console.log(JSON.stringify({ obs01: id, esquema: autoridad.identidad().esquema, estado: lectura.estado }));
+  // D-05 (ADM01): acreditación técnica de ámbito de instancia (7 días), emitida por el mismo operador. Cubre los
+  // establecimientos sin acreditación propia cuya procedencia es verificable; la disponibilidad pública exige además
+  // la declaración vigente de cada propietario.
+  const instanciaId = autoridad.emitirInstancia(principal, {
+    ambito: "instancia", instancia, entorno: politica.entorno, venceEn: ahoraMs + 7 * 86_400_000,
+    alcanceTemporal: "todo-el-ambito-afectado", alcanceEspacial: "todas-las-unidades", aislamiento: "archivo-sqlite-local",
+    evidenciaImportaciones: "sin-importaciones", inventarioFuentes: "CF01, M04, M05, M08",
+    fuentesExternas: [{ id: "reservas-confirmadas-comerciales", estado: "cubierta",
+      evidencia: "consulta-de-reservas-confirmadas-en-la-misma-base" }],
+  });
+  const instanciaLectura = autoridad.consultar(principal, instanciaId);
+  if (instanciaLectura.estado !== "vigente") throw new Error("La acreditación de instancia no está vigente");
+  console.log(JSON.stringify({ obs01: id, instancia: instanciaId, esquema: autoridad.identidad().esquema, estado: lectura.estado }));
 } finally {
   db.close();
 }

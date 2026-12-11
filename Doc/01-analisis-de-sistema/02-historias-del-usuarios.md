@@ -29,6 +29,8 @@ Se utiliza la estructura:
 | **HU12** | Cliente | Como cliente, quiero contactar al propietario mediante WhatsApp, para realizar consultas adicionales sobre disponibilidad, servicios o condiciones. | Comunicación |
 | **HU13** | Cliente | Como cliente, quiero visualizar la ubicación de un establecimiento en un mapa, para conocer dónde se encuentra antes de desplazarme o reservar. | Ubicación |
 | **HU14** | Propietario | Como propietario de un establecimiento, quiero registrar la recepción posterior del saldo completo de una reserva confirmada, indicando método, importe, fecha y referencia cuando corresponda, para mantener un control trazable de los pagos recibidos. | Pagos |
+| **HU15** | Cliente | Como cliente, quiero solicitar el rol propietario, para ofrecer mi establecimiento en UrbanPulse tras la aprobación de un administrador. | Identidad y administración |
+| **HU16** | Administrador | Como administrador, quiero administrar las cuentas de clientes y propietarios y decidir las solicitudes del rol propietario, para mantener una plataforma confiable. | Administración |
 
 ---
 
@@ -263,6 +265,30 @@ Las acciones podrán incluir:
 - Gestionar el estado del establecimiento.
 - Supervisar información registrada.
 
+### HU15 — Solicitar el rol propietario
+
+**Como cliente**, quiero solicitar el rol propietario, **para ofrecer mi establecimiento en UrbanPulse tras la aprobación de un administrador**.
+
+Las acciones incluyen:
+
+- Presentar una solicitud con nombre comercial, distrito, teléfono y un mensaje opcional.
+- Consultar el estado de la solicitud y, si fue rechazada, su motivo.
+- Presentar una nueva solicitud después de un rechazo. Solo puede existir una solicitud pendiente por cuenta.
+
+La aprobación concede únicamente el rol propietario y conserva el rol cliente. Origen: aprobación consolidada de ADM01 del 11/12/2026 (D-01/D-02). Requisito asociado: RF21.
+
+### HU16 — Administrar cuentas de usuarios
+
+**Como administrador**, quiero administrar las cuentas de clientes y propietarios y decidir las solicitudes del rol propietario, **para mantener una plataforma confiable**.
+
+Las acciones incluyen:
+
+- Listar, buscar y filtrar cuentas por correo, rol y estado, y consultar su detalle administrativo.
+- Suspender y reactivar cuentas de clientes y propietarios con motivo registrado.
+- Aprobar o rechazar, con motivo, las solicitudes del rol propietario.
+
+No incluye asignar o retirar otros roles, gestionar cuentas administradoras ni modificar reservas, pagos, saldos, obligaciones o titularidades. Origen: aprobación consolidada de ADM01 del 11/12/2026 (D-01/D-03). Requisitos asociados: RF21 y RF22.
+
 ---
 
 ## 7. Historias relacionadas con servicios externos
@@ -331,7 +357,8 @@ El proveedor concreto de mapas se decidirá posteriormente.
 | **Karaoke** | HU04, HU07, HU09, HU10, HU14 | Sala + intervalo de tiempo. |
 | **Salón de eventos** | HU05, HU08, HU09, HU10, HU14 | Fecha + servicios + coordinación + adelanto. |
 | **Recreo** | HU05, HU08, HU09, HU10, HU14 | Fecha + servicios + coordinación + adelanto. |
-| **Administración** | HU06, HU07, HU08, HU11 | Gestión de establecimientos y reservas. |
+| **Administración** | HU06, HU07, HU08, HU11, HU16 | Gestión de establecimientos, reservas y cuentas. |
+| **Identidad** | HU15, HU16 | Solicitud y decisión del rol propietario. |
 | **Comunicación** | HU12 | Redirección a WhatsApp. |
 
 ---
@@ -344,7 +371,7 @@ El proveedor concreto de mapas se decidirá posteriormente.
 
 - **HU03 — Consultar disponibilidad de cancha** y **HU04 — Consultar disponibilidad de karaoke** conservan su acción de consulta. RF04 y RF06 describen la reserva de esas modalidades ya contempladas; su asociación con estas HU es contextual y no convierte sus enunciados en historias explícitas de ejecución de la reserva. La precisión de esa cobertura queda pendiente, sin crear nuevas HU.
 - **HU10 — Consultar reservas** permite consultar información y estados; no expresa ni implica permiso para cancelar. Ninguna de las HU existentes respalda claramente RF13, que queda pendiente de validación en [03-requisitos-funcionales](03-requisitos-funcionales.md).
-- **HU11 — Gestionar establecimientos** respalda RF15. No atribuye administración de usuarios al administrador.
+- **HU11 — Gestionar establecimientos** respalda RF15. Por sí sola no atribuye administración de usuarios al administrador; esa responsabilidad, acotada, procede de **HU15 — Solicitar el rol propietario** y **HU16 — Administrar cuentas de usuarios** (RF21/RF22), incorporadas por la aprobación consolidada de ADM01 del 11/12/2026.
 
 Las denominaciones anteriores son las que deben utilizarse en la trazabilidad. Las imágenes existentes se conservan; no sustituyen las aclaraciones textuales ni acreditan funcionalidades pendientes.
 
@@ -359,4 +386,4 @@ Las decisiones DF-01–DF-06 se encuentran en las [aclaraciones de alcance de la
 | HU10 y HU14 | RF14 ampliado | DF-05/DF-06; DP-10 | Consulta autorizada del total, pago aplicado, pendiente y estado de registro. |
 | HU14 | RF20 | DF-05/DF-06; DP-04–DP-11 | Saldo completo, registro único activo, método, importe, fecha y referencia cuando corresponda; corrección con historial. |
 
-Catálogo: 14 HU. HU03/HU04 mantienen sus enunciados de consulta; su vínculo con RF04/RF06 sigue siendo contextual y pendiente de precisión.
+Catálogo: 16 HU (HU15 y HU16 incorporadas el 11/12/2026 por ADM01, sin renumerar las anteriores). HU03/HU04 mantienen sus enunciados de consulta; su vínculo con RF04/RF06 sigue siendo contextual y pendiente de precisión.

@@ -123,7 +123,7 @@ async function autenticar(
   rol: Actor["rol"],
 ): Promise<Actor | null> {
   const token = leerToken(req);
-  const actor = token ? await autenticarSesion(token) : null;
+  const actor = token ? await autenticarSesion(token, rol) : null;
   if (!actor) {
     responderError(res, "SESION_REQUERIDA");
     return null;

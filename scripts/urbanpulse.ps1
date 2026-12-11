@@ -1,6 +1,9 @@
 [CmdletBinding()]
 param(
-    [Parameter(Position = 0)][ValidateSet('iniciar', 'detener', 'estado', 'certificados', 'configuracion')][string]$Accion = 'estado'
+    [Parameter(Position = 0)][ValidateSet('iniciar', 'detener', 'estado', 'certificados', 'configuracion', 'aprovisionar')][string]$Accion = 'estado',
+    # D-10 (ADM01): alta de administrador por el operador sobre la base del entorno (npm run aprovisionar -- <correo>).
+    [Parameter(Position = 1)][string]$Correo,
+    [Parameter(Position = 2)][ValidateSet('administrador', 'propietario')][string]$Rol = 'administrador'
 )
 # Lanzador oficial de UrbanPulse (npm run dev | stop | status | certificados desde la raiz del repositorio).
 #
@@ -116,6 +119,41 @@ try {
             Write-Output "UrbanPulse - entorno $($config.entorno) (configuracion: $($config.origen))"
             & $demo -Estado -Runtime $config.runtime -PuertoApi $config.puertoApi -PuertoWeb $config.puertoWeb `
                 -CertificadoHoja $tls.hoja -ClaveHoja $tls.clave -CaDesarrollo $tls.ca
+        }
+        'aprovisionar' {
+            # D-10 (ADM01): la contrasena se lee de forma segura y viaja solo por la entrada estandar del proceso;
+            # no queda en argumentos, variables de entorno, historial ni archivos. No crea la base si no existe.
+            if ([string]::IsNullOrWhiteSpace($Correo)) { throw 'Indique el correo: npm run aprovisionar -- <correo> [administrador|propietario]' }
+            [void](Use-Node $config)
+            $base = Join-Path $config.runtime 'urbanpulse.sqlite'
+            if (!(Test-Path -LiteralPath $base)) { throw "No existe la base del entorno: $base. Inicie primero el entorno con: npm run dev" }
+            $backend = Join-Path $raiz 'backend'
+            $tsc = Join-Path $backend 'node_modules/typescript/bin/tsc'
+            if (!(Test-Path -LiteralPath $tsc)) { throw 'Faltan dependencias del backend. Ejecute: npm run instalar' }
+            $salida = Join-Path $backend 'dist/urbanpulse'
+            Write-Output 'Compilando el backend oficial...'
+            & node.exe $tsc -p (Join-Path $backend 'tsconfig.json') --outDir $salida
+            if ($LASTEXITCODE -ne 0) { throw 'No se pudo compilar el backend.' }
+            $primera = Read-Host -AsSecureString "Contrasena para $Correo ($Rol)"
+            $segunda = Read-Host -AsSecureString 'Repita la contrasena'
+            $plano = { param($s) [Runtime.InteropServices.Marshal]::PtrToStringBSTR([Runtime.InteropServices.Marshal]::SecureStringToBSTR($s)) }
+            $clave = & $plano $primera
+            if ($clave -cne (& $plano $segunda)) { throw 'Las contrasenas no coinciden.' }
+            $inicio = New-Object Diagnostics.ProcessStartInfo
+            $inicio.FileName = (Get-Command node.exe).Source
+            $inicio.Arguments = '"' + (Join-Path $salida 'src/main.js') + '" --aprovisionar ' + $Rol + ' "' + $Correo.Replace('"', '') + '"'
+            $inicio.WorkingDirectory = $backend
+            $inicio.UseShellExecute = $false
+            $inicio.RedirectStandardInput = $true
+            $inicio.EnvironmentVariables['URBANPULSE_USUARIOS_SQLITE'] = $base
+            $inicio.EnvironmentVariables['URBANPULSE_ENTORNO'] = $config.entorno
+            $proceso = [Diagnostics.Process]::Start($inicio)
+            $entrada = New-Object IO.StreamWriter($proceso.StandardInput.BaseStream, (New-Object Text.UTF8Encoding($false)))
+            $entrada.Write($clave)
+            $entrada.Close()
+            $clave = $null
+            $proceso.WaitForExit()
+            if ($proceso.ExitCode -ne 0) { throw 'Aprovisionamiento denegado (correo, contrasena o base no validos, o cuenta existente).' }
         }
         'detener' {
             [void](Use-Node $config)

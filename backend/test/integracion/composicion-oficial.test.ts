@@ -18,7 +18,8 @@ import test from "node:test";
 import { fileURLToPath } from "node:url";
 import { componerAplicacion, type ModuloHttp } from "../../src/app.js";
 import { ErrorConfiguracion, leerConfiguracion, leerConfiguracionBase } from "../../src/configuracion.js";
-import { abrirBaseHttps, MIGRACIONES_HTTPS_V8 } from "../../src/piloto/infraestructura/base-https.js";
+import { abrirBaseHttps, MIGRACIONES_HTTPS_VIGENTES } from "../../src/piloto/infraestructura/base-https.js";
+import { RUTAS_OPENAPI_ADM01 } from "../../src/usuarios/presentacion/openapi-adm01.js";
 
 const ORIGEN = "https://127.0.0.1:5388";
 const MINIMO = {
@@ -85,7 +86,7 @@ function pedir(puerto: number, metodo: string, ruta: string, id: string) {
 test("composición oficial: cada operación del OpenAPI único está montada en su módulo", async () => {
   const dir = mkdtempSync(join(tmpdir(), "urbanpulse-composicion-"));
   const rutaBase = join(dir, "composicion.sqlite");
-  const db = abrirBaseHttps(rutaBase, MIGRACIONES_HTTPS_V8);
+  const db = abrirBaseHttps(rutaBase, MIGRACIONES_HTTPS_VIGENTES);
   const app = componerAplicacion(db, { modoPagos: "deshabilitado", rutaBase, vigenciaSesionMs: 3_600_000,
     origen: ORIGEN, documentacion: true, registroClientes: true,
     limites: { ventanaMs: 60_000, porRed: 10_000, porCorreo: 1000, global: 10_000, simultaneas: 2 } });
@@ -120,14 +121,21 @@ test("composición oficial: cada operación del OpenAPI único está montada en 
       "/api/v1/operaciones-gras/{procesoId}/intentos-pago", "/api/v1/reservas-gras",
       "/api/v1/establecimientos/{establecimientoId}/reservas-gras", "/api/v1/propietarios/me/vinculo-mercado-pago",
     ]) assert.ok(esperada in spec.paths, `Falta ${esperada} en el OpenAPI oficial`);
-    assert.ok(operaciones.length >= 56, `Operaciones documentadas: ${operaciones.length}`);
+    // 56 operaciones históricas y las 11 nuevas de ADM01.
+    assert.ok(operaciones.length >= 67, `Operaciones documentadas: ${operaciones.length}`);
 
     for (const [i, [metodo, ruta]] of operaciones.entries()) {
       const id = `op-${i}`;
       await pedir(puerto, metodo, ruta.replace(/\{[^}]+\}/g, "x1"), id);
       for (let espera = 0; espera < 50 && !atendidas.has(id); espera++) await new Promise(s => setTimeout(s, 5));
       const modulo = atendidas.get(id);
-      if (ruta.startsWith("/api/v1/usuarios/")) assert.equal(modulo, "identidad", `${metodo} ${ruta}`);
+      // ADM01: las solicitudes del rol propietario (bajo /usuarios/) y las cuentas las atiende la administración de
+      // cuentas; el estado administrativo y las observaciones de un establecimiento, el módulo de establecimientos.
+      if (RUTAS_OPENAPI_ADM01.includes(ruta)) {
+        assert.equal(modulo, ruta.startsWith("/api/v1/admin/establecimientos/") ? "establecimientos" : "administracion-usuarios",
+          `${metodo} ${ruta}`);
+      }
+      else if (ruta.startsWith("/api/v1/usuarios/")) assert.equal(modulo, "identidad", `${metodo} ${ruta}`);
       else assert.ok(modulo && modulo !== "identidad", `${metodo} ${ruta} no está montada (cae en ${modulo})`);
     }
     const inexistente = await pedir(puerto, "GET", "/api/v1/no-existe", "inexistente");
@@ -237,9 +245,9 @@ test("main.js: arranque HTTPS en loopback, Swagger único, base de entorno y cie
     assert.equal(proceso.exitCode, 0);
     assert.match(stdout, /Cierre ordenado del backend \(señal del lanzador\)/);
     // La base queda cerrada y consistente; una base de desarrollo no se acepta como demostración.
-    const db = abrirBaseHttps(base, MIGRACIONES_HTTPS_V8);
+    const db = abrirBaseHttps(base, MIGRACIONES_HTTPS_VIGENTES);
     assert.equal((db.prepare("PRAGMA integrity_check").get() as { integrity_check: string }).integrity_check, "ok");
-    assert.equal((db.prepare("PRAGMA user_version").get() as { user_version: number }).user_version, 8);
+    assert.equal((db.prepare("PRAGMA user_version").get() as { user_version: number }).user_version, 9);
     db.close();
     const cruzado = spawnSync(process.execPath, [MAIN], { env: { ...env, URBANPULSE_ENTORNO: "demostracion" },
       encoding: "utf8", windowsHide: true, timeout: 20_000 });

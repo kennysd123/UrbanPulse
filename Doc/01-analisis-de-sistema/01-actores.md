@@ -8,9 +8,9 @@ la plataforma.
 
 | Actor | ¿Qué necesita realizar? |
 |---|---|
-| **Cliente** | Buscar establecimientos, consultar información y disponibilidad, realizar reservas, pagar el total o un adelanto configurado, consultar sus reservas y su resumen autorizado de pagos, visualizar ubicaciones y contactar al propietario. |
+| **Cliente** | Buscar establecimientos, consultar información y disponibilidad, realizar reservas, pagar el total o un adelanto configurado, consultar sus reservas y su resumen autorizado de pagos, visualizar ubicaciones, contactar al propietario y solicitar el rol propietario (HU15/RF21). |
 | **Propietario del establecimiento** | Registrar y administrar su establecimiento, recursos, horarios, disponibilidad, servicios y solicitudes de reserva; configurar el adelanto por recurso, registrar la recepción posterior del saldo completo con método, importe, fecha y referencia cuando corresponda y consultar el resumen autorizado. |
-| **Administrador** | Gestionar y supervisar los establecimientos registrados en la plataforma, según HU11 y RF15. |
+| **Administrador** | Gestionar y supervisar los establecimientos registrados en la plataforma, según HU11 y RF15; decidir las solicitudes del rol propietario (HU15/RF21) y gestionar administrativamente las cuentas de clientes y propietarios: listar, buscar, filtrar, consultar, suspender y reactivar (HU16/RF22). |
 | **Proveedor de mapas** | Proporcionar mapas y permitir visualizar la ubicación de los establecimientos. |
 | **WhatsApp** | Permitir la comunicación directa entre el cliente y el propietario mediante una redirección. |
 | **Proveedor de pagos electrónicos** | Procesar pagos reales asociados a reservas para el propietario receptor; proveedor concreto pendiente de validación. |
@@ -33,7 +33,7 @@ la plataforma.
 
 Las responsabilidades se desarrollan en [02-historias-del-usuarios](02-historias-del-usuarios.md) y [03-requisitos-funcionales](03-requisitos-funcionales.md). Los sistemas externos son integraciones, no roles humanos adicionales.
 
-La responsabilidad confirmada del administrador es la gestión de establecimientos (HU11 → RF15). No existe una HU ni un RF que respalde atribuirle administración de usuarios. La autorización por roles de ADR-007 no implica esa funcionalidad.
+Las responsabilidades confirmadas del administrador son la gestión de establecimientos (HU11 → RF15), la decisión de solicitudes del rol propietario (HU15 → RF21) y la gestión administrativa mínima de cuentas (HU16 → RF22). Las dos últimas se incorporaron el 11/12/2026 por la aprobación consolidada de ADM01 (decisiones D-01 y D-02 del change `gestionar-administracion-y-autonomia-propietario`); hasta entonces no existía HU ni RF que las respaldara. El alcance es acotado: aprobar una solicitud concede únicamente el rol propietario y conserva el rol cliente; el administrador no asigna ni retira otros roles, no gestiona privilegios arbitrariamente, no suspende cuentas administradoras y ninguna operación HTTP asigna el rol administrador, que sigue originándose solo en el aprovisionamiento del operador técnico. La suspensión de una cuenta conserva sus reservas, pagos, obligaciones, saldos y titularidades. La autorización por roles de ADR-007 no implica otras funcionalidades administrativas.
 
 Según DF-01–DF-06, el propietario define el ambiente o espacio reservable del recreo y registra la cotización y condiciones del evento; el cliente las acepta dentro de UrbanPulse. La confirmación del evento requiere condiciones aceptadas, pago requerido verificado y aplicado y disponibilidad verificada. Canchas y karaoke utilizan confirmación directa, previa verificación de disponibilidad, con pago total o adelanto configurado y disponibilidad válida al confirmar. Estas aclaraciones se consolidan en las [decisiones funcionales de alcance](05-restricciones.md#3-decisiones-funcionales-aprobadas-y-alcance-del-mvp); la precisión de DF-02 en HU/RF queda pendiente de formalización.
 

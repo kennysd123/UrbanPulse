@@ -33,7 +33,7 @@ function lista(valor: unknown, maximo: number): unknown[] {
 }
 
 export function entradaConfiguracionCanchas(valor: unknown): EntradaConfiguracionCanchas {
-  if (!objetoCf01(valor, ["revisionEsperada", "declaracion"], ["vigenciaDesde", "altas", "divisiones", "activar"])
+  if (!objetoCf01(valor, ["revisionEsperada", "declaracion"], ["vigenciaDesde", "altas", "divisiones", "activar", "separaciones", "retiros"])
     || (valor.revisionEsperada !== null && !revisionCf01(valor.revisionEsperada))
     || (valor.vigenciaDesde !== undefined && instanteCivilCf01(valor.vigenciaDesde) === undefined)) invalido();
   const altas = lista(valor.altas, LIMITES_CONFIGURACION_CANCHAS.altas).map(a => {
@@ -46,6 +46,13 @@ export function entradaConfiguracionCanchas(valor: unknown): EntradaConfiguracio
     return { principal: d.principal, partes: [d.partes[0], d.partes[1]] as [string, string] };
   });
   const activar = lista(valor.activar, LIMITES_CONFIGURACION_CANCHAS.altas * 2).map(r => idCf01(r) ? r : invalido());
+  // D-08 (ADM01): separaciones y retiros.
+  const separaciones = lista(valor.separaciones, LIMITES_CONFIGURACION_CANCHAS.separaciones).map(s => {
+    if (!objetoCf01(s, ["principal", "conservar"]) || !idCf01(s.principal) || (s.conservar !== "completa" && s.conservar !== "partes")) invalido();
+    return { principal: s.principal, conservar: s.conservar as "completa" | "partes" };
+  });
+  const retiros = lista(valor.retiros, LIMITES_CONFIGURACION_CANCHAS.retiros).map(r => idCf01(r) ? r : invalido());
+  if (new Set(retiros).size !== retiros.length || new Set(separaciones.map(s => s.principal)).size !== separaciones.length) invalido();
   const d = valor.declaracion;
   if (!objetoCf01(d, ["tipo"], ["hasta", "compromisos"])
     || (d.tipo !== "sin_compromisos_pendientes" && d.tipo !== "compromisos_registrados")) invalido();
@@ -62,6 +69,7 @@ export function entradaConfiguracionCanchas(valor: unknown): EntradaConfiguracio
     revisionEsperada: valor.revisionEsperada,
     ...(typeof valor.vigenciaDesde === "string" ? { vigenciaDesde: valor.vigenciaDesde } : {}),
     altas, divisiones, activar,
+    ...(separaciones.length ? { separaciones } : {}), ...(retiros.length ? { retiros } : {}),
     declaracion: { tipo: d.tipo, ...(hasta ? { hasta } : {}), compromisos },
   };
 }

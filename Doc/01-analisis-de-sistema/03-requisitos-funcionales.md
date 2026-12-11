@@ -37,6 +37,8 @@ debe permitir realizar.
 | **RF18** | El sistema debe verificar en backend los resultados del proveedor, validando autenticidad y correlación de notificaciones y contrastando estado, operación, importe, moneda y propietario receptor mediante el proveedor. Debe procesar pagos y webhooks idempotentemente; nunca confiar solo en el navegador. | Pagos electrónicos |
 | **RF19** | El sistema debe reflejar el resultado verificado del pago en la situación de la reserva, sin confirmar por aprobación aislada ni aplicar dos veces un pago. Debe conservar trazabilidad de pagos aprobados sin confirmación para conciliación y devolución cuando corresponda, sin borrar la aprobación ni fingir devolución completada. | Reservas / Pagos |
 | **RF20** | El sistema debe permitir al propietario autorizado registrar la recepción posterior del saldo completo positivo de una reserva confirmada propia, con método, importe, fecha y referencia cuando corresponda, autor y fecha/hora del registro; una recepción activa e historial de correcciones, sin modificar Reserva ni el resultado electrónico. | Pagos |
+| **RF21** | El sistema debe permitir a una cuenta cliente sin rol propietario ni administrador solicitar el rol propietario, con una sola solicitud pendiente por cuenta, y al administrador aprobarla o rechazarla con motivo, cotejando el estado esperado. La aprobación concede únicamente el rol propietario, conserva el rol cliente y se confirma en la misma transacción que la decisión, con actor y fecha registrados; el solicitante consulta el resultado. Ninguna operación HTTP asigna el rol administrador. | Identidad y administración |
+| **RF22** | El sistema debe permitir al administrador listar, buscar, filtrar y consultar cuentas, y suspender o reactivar cuentas de clientes y propietarios con motivo y trazabilidad. La suspensión revoca las sesiones e impide iniciar sesión, y conserva reservas, pagos, obligaciones, saldos y titularidades; no suspende sus establecimientos. Las cuentas administradoras no se suspenden mediante HTTP. | Identidad y administración |
 
 ---
 
@@ -58,6 +60,8 @@ La siguiente relación registra la cobertura identificada en [02-historias-del-u
 | **HU10 — Consultar reservas** | RF14 (consulta del resumen ampliada por DP-10) |
 | **HU14 — Registrar recepción posterior del saldo completo** | RF20; RF14 para consulta del propietario |
 | **HU11 — Gestionar establecimientos** | RF15 |
+| **HU15 — Solicitar el rol propietario** | RF21 |
+| **HU16 — Administrar cuentas de usuarios** | RF21, RF22 |
 | **HU12 — Contactar mediante WhatsApp** | RF17 |
 | **HU13 — Visualizar ubicación** | RF16 |
 
@@ -93,7 +97,7 @@ Se conservan los orígenes de DA: RF18 en DA06 para integración; RF11/RF19 en D
 
 ## 6. Control de alcance e identificadores
 
-**20 RF catalogados: 19 de alcance establecido y RF13 pendiente.** No se crea RF21 ni se aprueba cancelación por introducir devolución financiera de un pago aprobado sin confirmación. La integración de producción, sus contratos y los mecanismos técnicos permanecen por aprobar y validar; el alcance funcional no acredita implementación.
+**22 RF catalogados: 21 de alcance establecido y RF13 pendiente.** La revisión financiera del 07/11/2026 no creó RF21 ni aprobó cancelación por introducir devolución financiera de un pago aprobado sin confirmación; esa conclusión se mantiene. RF21 y RF22 se incorporaron el 11/12/2026 por la aprobación consolidada de ADM01 (D-01/D-02/D-03), con origen en HU15 y HU16, sin renumerar requisitos anteriores. No tienen origen explícito en drivers DA; su relación con ADR-007 (autorización por roles) es contextual. La integración de producción, sus contratos y los mecanismos técnicos permanecen por aprobar y validar; el alcance funcional no acredita implementación.
 
 Se reformulan RF04/RF06/RF08/RF09/RF11/RF12/RF14/RF18/RF19/RF20 bajo sus mismos ID. RF18 deja de simular resultados y pasa a exigir verificación del proveedor e idempotencia. RF19 añade conciliación y devolución cuando corresponda; RF20 conserva recepción completa, autorización, unicidad activa e historial, y añade la fecha de recepción y referencia aplicable. El resto de RF conserva su significado.
 

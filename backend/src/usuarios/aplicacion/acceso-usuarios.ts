@@ -87,4 +87,9 @@ export class AccesoUsuarios implements PuertoIdentidad {
   esPropietarioElegible(id: string): boolean {
     return this.cuentas.esPropietarioElegible(id);
   }
+
+  /** ADM01: huella de la cookie para revalidar la sesión dentro del corte transaccional de una escritura. */
+  huellaSesion(token: string | undefined): string | undefined {
+    return this.secretos.huellaToken(token);
+  }
 }

@@ -15,6 +15,8 @@ import { promisify } from "node:util";
 import { desplazar, hoyLima } from "../../src/disponibilidad/dominio/horarios-https.js";
 import { principalOperativo } from "../../src/disponibilidad/infraestructura/politica-operativa-piloto.js";
 import { OPERACIONES_OPENAPI_UX02, RUTAS_OPENAPI_UX02 } from "../../src/disponibilidad/presentacion/openapi-ux02.js";
+import { EXTENSION_ADM01, OPERACIONES_AMPLIADAS_ADM01, OPERACIONES_OPENAPI_ADM01, RUTAS_OPENAPI_ADM01 }
+  from "../../src/usuarios/presentacion/openapi-adm01.js";
 import {
   ESQUEMAS_OPENAPI_PREFERENCIAS_MP, RUTAS_OPENAPI_PREFERENCIAS_MP, RUTAS_OPENAPI_PREFERENCIAS_MP_RAIZ,
 } from "../../src/pagos/presentacion/openapi-preferencias.js";
@@ -118,8 +120,20 @@ test("Piloto HTTPS real y CLI OBS01: emisión, 16/17 bloques, concurrencia, revo
     assert.deepEqual(Object.keys(documentadas).filter(ruta => rutasUx02.has(ruta)).sort(), [...rutasUx02].sort());
     assert.equal(contar(Object.fromEntries(Object.entries(documentadas).filter(([ruta]) => rutasUx02.has(ruta)))),
       OPERACIONES_OPENAPI_UX02);
+    // ADM01: inventario exacto de las once operaciones nuevas, fuera del conteo histórico.
+    const rutasAdm01 = new Set<string>(RUTAS_OPENAPI_ADM01);
+    assert.deepEqual(Object.keys(documentadas).filter(ruta => rutasAdm01.has(ruta)).sort(), [...rutasAdm01].sort());
+    assert.equal(contar(Object.fromEntries(Object.entries(documentadas).filter(([ruta]) => rutasAdm01.has(ruta)))),
+      OPERACIONES_OPENAPI_ADM01);
     assert.equal(contar(Object.fromEntries(Object.entries(documentadas)
-      .filter(([ruta]) => !rutasM08.has(ruta) && !rutasUx02.has(ruta)))), registro ? 40 : 39);
+      .filter(([ruta]) => !rutasM08.has(ruta) && !rutasUx02.has(ruta) && !rutasAdm01.has(ruta)))), registro ? 40 : 39);
+    // ADM01: las operaciones existentes ampliadas llevan solo la extensión descrita; se retira para la forma histórica.
+    const ampliadas = Object.entries(documentadas).flatMap(([ruta, item]) => Object.entries(item as Record<string, Record<string, unknown>>)
+      .filter(([, op]) => op && typeof op === "object" && EXTENSION_ADM01 in op).map(([metodo]) => `${metodo} ${ruta}`)).sort();
+    assert.deepEqual(ampliadas, OPERACIONES_AMPLIADAS_ADM01.map(([metodo, ruta]) => `${metodo} ${ruta}`).sort());
+    for (const item of Object.values(documentadas) as Record<string, Record<string, unknown>>[]) {
+      for (const op of Object.values(item)) if (op && typeof op === "object") delete op[EXTENSION_ADM01];
+    }
     const { paths, components } = doc;
     const esIncrementoA = (ruta: string) => !rutasM08.has(ruta) && (
       ruta.endsWith("/politica-comercial-gras") ||
@@ -140,12 +154,12 @@ test("Piloto HTTPS real y CLI OBS01: emisión, 16/17 bloques, concurrencia, revo
     const anteriores = { ...doc,
       paths: Object.fromEntries(Object.entries(paths).filter(([ruta]) =>
         !ruta.includes("/configuracion-espacial") && !ruta.includes("/ocupaciones") && !esIncrementoA(ruta) && !esIncrementoB(ruta)
-        && !rutasM08.has(ruta) && !rutasUx02.has(ruta))),
+        && !rutasM08.has(ruta) && !rutasUx02.has(ruta) && !rutasAdm01.has(ruta))),
       components: {
         securitySchemes: components.securitySchemes,
         schemas: Object.fromEntries(Object.entries(components.schemas).filter(([nombre]) =>
           !nombre.startsWith("CF01") && !nombre.startsWith("IncrementoAGras") && !nombre.startsWith("IncrementoBGras")
-          && !nombre.startsWith("UX02") && !Object.hasOwn(ESQUEMAS_OPENAPI_PREFERENCIAS_MP, nombre))
+          && !nombre.startsWith("UX02") && !nombre.startsWith("ADM01") && !Object.hasOwn(ESQUEMAS_OPENAPI_PREFERENCIAS_MP, nombre))
           .map(([nombre, forma]) => [nombre, nombre === "Principal" ? principalHistorico : forma])),
       },
     };
@@ -348,7 +362,20 @@ test("Piloto HTTPS real y CLI OBS01: emisión, 16/17 bloques, concurrencia, revo
     assert.equal(publicaConOcupacion.status, 200);
     assert.equal(JSON.parse(publicaConOcupacion.data).bloques.length, 18);
     assert.ok(JSON.parse(publicaConOcupacion.data).bloques.every((b: { estadoDisponibilidad: string }) => b.estadoDisponibilidad === "indeterminado"));
-    assert.equal(JSON.parse((await enviar("PUT", rutaH, prop, edicion(posterior, revision3))).data).error, "compromisos_no_acreditados");
+    // D-06 (ADM01): un compromiso futuro ya no bloquea todo cambio de horario; se rechaza el que cierra una hora
+    // comprometida (aquí, abrir a las 10:00 cierra la hora del compromiso externo de las 09:40), sin escribir nada
+    // y sin datos del cliente.
+    const antesIncompatible = snapshot();
+    const incompatible = await enviar("PUT", rutaH, prop, edicion(futura, revision3, "10:00"));
+    assert.equal(incompatible.status, 409);
+    const cuerpoIncompatible = JSON.parse(incompatible.data);
+    assert.equal(cuerpoIncompatible.error, "horario_incompatible");
+    assert.equal(cuerpoIncompatible.totalConflictos, 1);
+    assert.equal(cuerpoIncompatible.conflictos[0].fecha, futura);
+    assert.equal(cuerpoIncompatible.conflictos[0].recursoId, recurso.recursoId);
+    assert.equal(cuerpoIncompatible.vigenciaSugerida, posterior);
+    assert.ok(!incompatible.data.includes("telefono") && !incompatible.data.includes("@"));
+    assert.deepEqual(snapshot(), antesIncompatible);
     assert.equal((await enviar("PATCH", estadoPublicacion, admin, {
       estadoEsperado: "publicado", estadoPublicacion: "retirado", motivo: "Proteger ocupación del fixture",
     })).status, 409);

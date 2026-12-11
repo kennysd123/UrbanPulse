@@ -8,13 +8,39 @@ import { cambiosValidados } from "./editar-borrador-propietario-demo.js";
 import type { EstablecimientoDetalleDto, RecursoInformativoDto } from "../dominio/establecimiento.js";
 import { ESTADOS_PUBLICACION, type ContactoWhatsApp, type EstadoPublicacion,
   type FichaPropia, type FichaRevision } from "../dominio/gestion-https.js";
+import { DISTRITOS_DEMO_VALIDOS } from "../dominio/establecimiento.js";
 
 type Permiso = "alta" | "lectura-propia" | "edicion" | "revision" | "publicar" | "retirar";
 export type EstadoError = 400 | 401 | 403 | 404 | 409 | 413 | 415 | 503;
 
+/** ADM01: 409 específicos con cuerpo `{ error, mensaje, ... }`; sin cuerpo se responde el genérico de M02. */
+export type ConflictoGestion = Readonly<{ error: string; mensaje: string } & Record<string, unknown>>;
+
 export class ErrorGestion extends Error {
-  constructor(readonly estado: EstadoError) { super("Operación M02 denegada"); }
+  constructor(readonly estado: EstadoError, readonly cuerpo?: ConflictoGestion) { super("Operación M02 denegada"); }
 }
+
+export type EstadoAdministrativo = Readonly<{ estado: "activo" | "suspendido"; motivo?: string; desde?: string }>;
+export type ObservacionAdministrativa = Readonly<{ observacionId: string; texto: string; creadaEn: string;
+  autor: { correo: string }; estado: "abierta" | "atendida" }>;
+export type FiltroRevision = Readonly<{ q?: string; ubicacion?: string; distrito?: string; estado?: EstadoPublicacion;
+  estadoAdministrativo?: "activo" | "suspendido"; observacionAbierta?: boolean }>;
+export type OperacionesEnCursoFicha = Readonly<{ retencionesVigentes: number; pagosEnCurso: number }>;
+
+/** ADM01: capacidades administrativas del almacén (v9). Opcionales para conservar los dobles históricos. */
+export interface AlmacenAdministrativoEstablecimientos {
+  administrativa(id: string, detalle: boolean): Record<string, unknown>;
+  estadoAdministrativo(id: string): EstadoAdministrativo;
+  cambiarEstadoAdministrativo(id: string, nuevo: "activo" | "suspendido", motivo: string, actor: string, fecha: number, eventoId: string): void;
+  observaciones(id: string, limite: number): ObservacionAdministrativa[];
+  agregarObservacion(id: string, texto: string, actor: string, fecha: number, eventoId: string): void;
+  cerrarObservaciones(id: string, actor: string, fecha: number, nuevoId: () => string): void;
+  registrarEdicionPublicada(id: string, anterior: Record<string, unknown>, nuevo: Record<string, unknown>, actor: string, fecha: number, eventoId: string): void;
+  reservasConfirmadasFuturas(id: string, ahora: number): number;
+}
+
+const SUSPENDIDO: ConflictoGestion = { error: "establecimiento_suspendido",
+  mensaje: "El establecimiento está suspendido administrativamente." };
 
 export interface AlmacenEstablecimientos extends PuertoLecturaCatalogoEstablecimientos {
   escribir<T>(efecto: () => T): T;
@@ -27,7 +53,7 @@ export interface AlmacenEstablecimientos extends PuertoLecturaCatalogoEstablecim
   titular(id: string): string | undefined;
   publicacion(id: string): (EstablecimientoDetalleDto & { enlaceWhatsApp?: string }) | undefined;
   listarPropias(titular: string, limite: number, desplazamiento: number): FichaPropia[];
-  listarRevision(limite: number, desplazamiento: number): FichaRevision[];
+  listarRevision(limite: number, desplazamiento: number, filtro?: FiltroRevision): FichaRevision[];
 }
 
 function validarContacto(valor: unknown): ContactoWhatsApp {
@@ -47,7 +73,75 @@ export class GestionEstablecimientos {
   constructor(private readonly identidad: PuertoIdentidad, private readonly datos: AlmacenEstablecimientos,
     private readonly idNuevo: () => string, private readonly ahora: () => number = Date.now,
     private readonly inventarioPublico?: InventarioPublicoCancha,
-    private readonly comprometeOcupacion: (id: string, ahora: number) => boolean = () => false) {}
+    private readonly comprometeOcupacion: (id: string, ahora: number) => boolean = () => false,
+    private readonly operacionesEnCurso: (id: string, ahora: number) => OperacionesEnCursoFicha = () => ({ retencionesVigentes: 0, pagosEnCurso: 0 })) {}
+
+  private get admin(): (AlmacenEstablecimientos & AlmacenAdministrativoEstablecimientos) | undefined {
+    const d = this.datos as AlmacenEstablecimientos & Partial<AlmacenAdministrativoEstablecimientos>;
+    return typeof d.administrativa === "function" ? d as AlmacenEstablecimientos & AlmacenAdministrativoEstablecimientos : undefined;
+  }
+
+  /** E3 (ADM01): la ficha propia añade estado administrativo y observaciones abiertas. */
+  propiaConAdministracion(id: string, titular: string) {
+    const ficha = this.propia(id, titular);
+    const admin = this.admin;
+    if (!admin) return ficha;
+    const estado = admin.estadoAdministrativo(id);
+    return { ...ficha, estadoAdministrativo: estado.estado, ...(estado.estado === "suspendido" && estado.motivo ? { motivoSuspension: estado.motivo } : {}),
+      observaciones: admin.observaciones(id, 20).filter(o => o.estado === "abierta") };
+  }
+
+  /** E2 (ADM01): la ficha de revisión añade titular, estado administrativo y las últimas 20 observaciones. */
+  revisionConAdministracion(id: string) {
+    const ficha = this.revision(id);
+    return this.admin ? { ...ficha, ...this.admin.administrativa(id, true) } : ficha;
+  }
+
+  /** N10 (ADM01, D-04): suspensión o reactivación administrativa reversible, con guarda financiera conjunta. */
+  estadoAdministrativo(token: string | undefined, id: string, entrada: unknown) {
+    if (!objetoConCampos(entrada, ["estadoEsperado", "estado", "motivo"]) || Object.keys(entrada).length !== 3) throw new ErrorGestion(400);
+    const esperado = (["activo", "suspendido"] as const).find(e => e === entrada.estadoEsperado);
+    const nuevo = (["activo", "suspendido"] as const).find(e => e === entrada.estado);
+    const motivo = texto(entrada.motivo);
+    if (!esperado || !nuevo || esperado === nuevo || !motivo || [...motivo].length > 500) throw new ErrorGestion(400);
+    const admin = this.admin;
+    if (!admin) throw new ErrorGestion(503);
+    return this.datos.escribir(() => {
+      const actor = this.autorizar(token, "revision");
+      const ficha = this.revision(id);
+      if (ficha.estadoPublicacion === "retirado") throw new ErrorGestion(409, { error: "establecimiento_retirado",
+        mensaje: "El establecimiento está retirado." });
+      const actual = admin.estadoAdministrativo(id).estado;
+      if (actual !== esperado) throw new ErrorGestion(409, { error: "conflicto_estado", estadoActual: actual,
+        mensaje: "El estado administrativo cambió. Vuelva a consultarlo." });
+      const fecha = this.ahora();
+      if (nuevo === "suspendido") {
+        const curso = this.operacionesEnCurso(id, fecha);
+        if (curso.retencionesVigentes > 0 || curso.pagosEnCurso > 0) throw new ErrorGestion(409, { error: "operaciones_en_curso",
+          ...curso, mensaje: "El establecimiento tiene reservas o pagos en proceso. Inténtelo cuando terminen." });
+      }
+      admin.cambiarEstadoAdministrativo(id, nuevo, motivo, actor, fecha, this.idNuevo());
+      return { establecimientoId: id, estadoAdministrativo: nuevo, reservasConfirmadasFuturas: admin.reservasConfirmadasFuturas(id, fecha) };
+    });
+  }
+
+  /** N11 (ADM01): observación administrativa sobre un borrador. */
+  observar(token: string | undefined, id: string, entrada: unknown) {
+    if (!objetoConCampos(entrada, ["texto"]) || Object.keys(entrada).length !== 1) throw new ErrorGestion(400);
+    const contenido = texto(entrada.texto);
+    if (!contenido || [...contenido].length > 1000) throw new ErrorGestion(400);
+    const admin = this.admin;
+    if (!admin) throw new ErrorGestion(503);
+    return this.datos.escribir(() => {
+      const actor = this.autorizar(token, "revision");
+      const ficha = this.revision(id);
+      if (ficha.estadoPublicacion !== "borrador") throw new ErrorGestion(409, { error: "conflicto_estado",
+        estadoActual: ficha.estadoPublicacion, mensaje: "Solo se observan establecimientos en borrador." });
+      const observacionId = this.idNuevo();
+      admin.agregarObservacion(id, contenido, actor, this.ahora(), observacionId);
+      return admin.observaciones(id, 1000).find(o => o.observacionId === observacionId)!;
+    });
+  }
 
   autorizar(token: string | undefined, permiso: Permiso): string {
     if (permiso === "alta" || permiso === "lectura-propia" || permiso === "edicion") {
@@ -94,9 +188,9 @@ export class GestionEstablecimientos {
     return r.coleccion;
   }
 
-  coleccion(actor: string, limite: number, desplazamiento: number, propia: boolean) {
+  coleccion(actor: string, limite: number, desplazamiento: number, propia: boolean, filtro: FiltroRevision = {}) {
     const filas = propia ? this.datos.listarPropias(actor, limite + 1, desplazamiento)
-      : this.datos.listarRevision(limite + 1, desplazamiento);
+      : this.datos.listarRevision(limite + 1, desplazamiento, filtro);
     const hayMas = filas.length > limite;
     const siguiente = desplazamiento + limite;
     const limiteNavegacionAlcanzado = hayMas && siguiente > 10000;
@@ -134,13 +228,21 @@ export class GestionEstablecimientos {
       const { contactoWhatsApp, ...campos } = entrada;
       const tocaContacto = Object.hasOwn(entrada, "contactoWhatsApp");
       const soloRevocar = tocaContacto && contactoWhatsApp === null && !Object.keys(campos).length;
-      if (actual.estadoPublicacion === "publicado" && !soloRevocar) throw new ErrorGestion(409);
       const cambios = Object.keys(campos).length ? cambiosValidados(campos) : {};
       if (!cambios) throw new ErrorGestion(400);
+      // D-12 (ADM01): en una ficha publicada solo cambian nombre, descripción y referencia; dirección, distrito,
+      // coordenadas, titularidad y contacto (salvo su revocación) siguen bloqueados.
+      const publicada = actual.estadoPublicacion === "publicado";
+      if (publicada) {
+        const ubicacionNoEditable = cambios.ubicacion
+          && Object.entries(cambios.ubicacion).some(([campo, valor]) => campo !== "referencia" && valor !== undefined);
+        if (ubicacionNoEditable || (tocaContacto && contactoWhatsApp !== null)) throw new ErrorGestion(409);
+      }
       const contacto = tocaContacto ? (contactoWhatsApp === null ? undefined : validarContacto(contactoWhatsApp))
         : actual.contactoWhatsApp;
       const u = cambios.ubicacion;
-      if (u && this.comprometeOcupacion(id, this.ahora())) throw new ErrorGestion(409);
+      const espacial = u && (u.distrito !== undefined || u.direccionCivil !== undefined || u.coordenadas !== undefined);
+      if (espacial && this.comprometeOcupacion(id, this.ahora())) throw new ErrorGestion(409);
       const ficha: FichaPropia = {
         ...actual, nombrePublico: cambios.nombrePublico ?? actual.nombrePublico,
         descripcionPublica: cambios.descripcionPublica === null ? undefined : cambios.descripcionPublica ?? actual.descripcionPublica,
@@ -152,6 +254,17 @@ export class GestionEstablecimientos {
         contactoWhatsApp: contacto,
       };
       if (!soloRevocar || actual.contactoWhatsApp) this.datos.actualizar(actual, ficha, titular, this.ahora());
+      if (publicada && this.admin && !soloRevocar) {
+        const anterior: Record<string, unknown> = {};
+        const nuevo: Record<string, unknown> = {};
+        const comparar = (campo: string, a: unknown, b: unknown) => {
+          if (a !== b) { anterior[campo] = a ?? null; nuevo[campo] = b ?? null; }
+        };
+        comparar("nombrePublico", actual.nombrePublico, ficha.nombrePublico);
+        comparar("descripcionPublica", actual.descripcionPublica, ficha.descripcionPublica);
+        comparar("referencia", actual.ubicacion.referencia, ficha.ubicacion.referencia);
+        if (Object.keys(nuevo).length) this.admin.registrarEdicionPublicada(id, anterior, nuevo, titular, this.ahora(), this.idNuevo());
+      }
       return ficha;
     });
   }
@@ -168,6 +281,7 @@ export class GestionEstablecimientos {
       const actual = this.revision(id);
       if (actual.estadoPublicacion !== esperado) throw new ErrorGestion(409);
       if (esperado === "borrador" && nuevo === "publicado") {
+        if (this.admin?.estadoAdministrativo(id).estado === "suspendido") throw new ErrorGestion(409, SUSPENDIDO);
         const titular = this.datos.titular(id);
         if (!titular || !this.identidad.esPropietarioElegible(titular) || !texto(actual.nombrePublico)
           || !texto(actual.ubicacion.direccionCivil)) throw new ErrorGestion(409);
@@ -176,6 +290,7 @@ export class GestionEstablecimientos {
       }
       if (nuevo === "retirado" && this.comprometeOcupacion(id, this.ahora())) throw new ErrorGestion(409);
       this.datos.cambiarEstado(id, esperado, nuevo, actor, this.ahora(), motivo);
+      if (nuevo === "publicado") this.admin?.cerrarObservaciones(id, actor, this.ahora(), this.idNuevo);
       return { establecimientoId: id, estadoPublicacion: nuevo };
     });
   }

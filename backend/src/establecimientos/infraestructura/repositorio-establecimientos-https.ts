@@ -5,6 +5,8 @@ import { crearClaveBusquedaCatalogo, type ParametrosConsultaCatalogo }
 import type { AlmacenEstablecimientos } from "../aplicacion/gestion-https.js";
 import type { EstadoPublicacion, FichaPropia, FichaRevision } from "../dominio/gestion-https.js";
 import type { CategoriaEstablecimiento, DistritoDemoHuamanga } from "../dominio/establecimiento.js";
+import type { EstadoAdministrativo, FiltroRevision, ObservacionAdministrativa } from "../aplicacion/gestion-https.js";
+import { condicionNoSuspendido, tieneEstadoAdministrativo } from "./estado-administrativo-sql.js";
 
 type Fila = { id: string; nombre: string; categoria: CategoriaEstablecimiento; descripcion: string | null;
   distrito: DistritoDemoHuamanga; direccion: string; referencia: string | null;
@@ -31,6 +33,10 @@ function revision(f: Fila & { acredita: number }): FichaRevision {
 
 const CONSULTA_REVISION = `SELECT e.*, EXISTS (SELECT 1 FROM establecimientos_titularidad t
   WHERE t.establecimiento_id = e.id) AS acredita FROM establecimientos e`;
+const CONSULTA_REVISION_E = CONSULTA_REVISION;
+const OBSERVACION_ABIERTA = `EXISTS (SELECT 1 FROM establecimientos_evento o WHERE o.establecimiento_id = e.id
+  AND o.tipo = 'observacion' AND NOT EXISTS (SELECT 1 FROM establecimientos_evento r WHERE r.tipo = 'observacion_atendida'
+  AND json_extract(r.detalle, '$.observacionId') = o.id))`;
 
 export class RepositorioEstablecimientosHttps implements AlmacenEstablecimientos {
   constructor(private readonly db: DatabaseSync) {
@@ -115,7 +121,8 @@ export class RepositorioEstablecimientosHttps implements AlmacenEstablecimientos
   }
 
   publicacion(id: string) {
-    const f = this.db.prepare("SELECT * FROM establecimientos WHERE id=? AND estado='publicado'").get(id) as Fila | undefined;
+    const f = this.db.prepare("SELECT * FROM establecimientos e WHERE e.id=? AND e.estado='publicado'"
+      + condicionNoSuspendido(this.db, "e")).get(id) as Fila | undefined;
     if (!f) return;
     return { ...descriptiva(f), servicios: [], horariosAtencion: [], tarifasReferenciales: [], condicionesPublicas: [],
       recursos: [], ...(f.autoriza === 1 && f.numero && /^\+[1-9][0-9]{7,14}$/.test(f.numero)
@@ -128,13 +135,109 @@ export class RepositorioEstablecimientosHttps implements AlmacenEstablecimientos
       .all(titular, limite, desplazamiento) as Fila[]).map(propia);
   }
 
-  listarRevision(limite: number, desplazamiento: number) {
-    return (this.db.prepare(CONSULTA_REVISION + " ORDER BY id LIMIT ? OFFSET ?")
-      .all(limite, desplazamiento) as (Fila & { acredita: number })[]).map(revision);
+  listarRevision(limite: number, desplazamiento: number, filtro: FiltroRevision = {}) {
+    const condiciones: string[] = [];
+    const valores: SQLInputValue[] = [];
+    const v9 = tieneEstadoAdministrativo(this.db);
+    for (const [clausula, dato] of [
+      ["e.estado=?", filtro.estado], ["e.distrito=?", filtro.distrito],
+      ["establecimientos_contiene(e.nombre, e.descripcion, ?)=1", filtro.q],
+      ["establecimientos_contiene(e.direccion, e.referencia, ?)=1", filtro.ubicacion],
+    ] as const) {
+      if (dato !== undefined) { condiciones.push(clausula); valores.push(dato); }
+    }
+    if (filtro.estadoAdministrativo && v9) {
+      condiciones.push("COALESCE((SELECT a.estado FROM establecimientos_estado_administrativo a WHERE a.establecimiento_id=e.id), 'activo')=?");
+      valores.push(filtro.estadoAdministrativo);
+    } else if (filtro.estadoAdministrativo === "suspendido") condiciones.push("0");
+    if (filtro.observacionAbierta) condiciones.push(v9 ? "e.estado='borrador' AND " + OBSERVACION_ABIERTA : "0");
+    const donde = condiciones.length ? " WHERE " + condiciones.join(" AND ") : "";
+    const filas = this.db.prepare(CONSULTA_REVISION_E + donde + " ORDER BY e.id LIMIT ? OFFSET ?")
+      .all(...valores, limite, desplazamiento) as (Fila & { acredita: number })[];
+    return filas.map(f => ({ ...revision(f), ...this.administrativa(f.id, false) }));
+  }
+
+  /** ADM01 (E1–E3): titular, estado administrativo y observaciones; vacío en bases anteriores a v9. */
+  administrativa(id: string, detalle: boolean) {
+    const titular = this.db.prepare(`SELECT c.id, c.correo, c.habilitada FROM establecimientos_titularidad t
+      JOIN usuarios_cuenta c ON c.id = t.titular_id WHERE t.establecimiento_id = ?`).get(id);
+    const base = titular ? { titular: { usuarioId: String(titular.id), correo: String(titular.correo),
+      estado: Number(titular.habilitada) === 1 ? "habilitada" : "suspendida" } } : {};
+    if (!tieneEstadoAdministrativo(this.db)) return { ...base, estadoAdministrativo: "activo" as const, observacionAbierta: false };
+    const estado = this.estadoAdministrativo(id);
+    const observaciones = this.observaciones(id, 20);
+    const observacionAbierta = observaciones.some(o => o.estado === "abierta");
+    return detalle
+      ? { ...base, estadoAdministrativo: estado.estado, administracion: estado, observacionAbierta, observaciones }
+      : { ...base, estadoAdministrativo: estado.estado, observacionAbierta };
+  }
+
+  estadoAdministrativo(id: string): EstadoAdministrativo {
+    if (!tieneEstadoAdministrativo(this.db)) return { estado: "activo" };
+    const f = this.db.prepare("SELECT estado, motivo, fecha FROM establecimientos_estado_administrativo WHERE establecimiento_id=?").get(id);
+    if (!f) return { estado: "activo" };
+    return { estado: f.estado === "suspendido" ? "suspendido" : "activo", motivo: String(f.motivo),
+      desde: new Date(Number(f.fecha)).toISOString() };
+  }
+
+  cambiarEstadoAdministrativo(id: string, nuevo: "activo" | "suspendido", motivo: string, actor: string, fecha: number,
+    eventoId: string): void {
+    const existe = this.db.prepare("SELECT 1 FROM establecimientos_estado_administrativo WHERE establecimiento_id=?").get(id);
+    if (existe) {
+      const cambio = this.db.prepare(`UPDATE establecimientos_estado_administrativo SET estado=?, motivo=?, actor=?, fecha=?
+        WHERE establecimiento_id=? AND estado<>?`).run(nuevo, motivo, actor, fecha, id, nuevo);
+      if (cambio.changes !== 1) throw new Error("Estado administrativo concurrente");
+    } else {
+      this.db.prepare("INSERT INTO establecimientos_estado_administrativo VALUES (?, ?, ?, ?, ?)").run(id, nuevo, motivo, actor, fecha);
+    }
+    this.db.prepare("INSERT INTO establecimientos_evento VALUES (?, ?, ?, ?, ?, ?)")
+      .run(eventoId, id, nuevo === "suspendido" ? "suspension" : "reactivacion", JSON.stringify({ motivo }), actor, fecha);
+  }
+
+  observaciones(id: string, limite: number): ObservacionAdministrativa[] {
+    if (!tieneEstadoAdministrativo(this.db)) return [];
+    return this.db.prepare(`SELECT o.id, json_extract(o.detalle, '$.texto') AS texto, o.fecha, c.correo,
+      EXISTS (SELECT 1 FROM establecimientos_evento r WHERE r.tipo='observacion_atendida'
+        AND json_extract(r.detalle, '$.observacionId') = o.id) AS atendida
+      FROM establecimientos_evento o JOIN usuarios_cuenta c ON c.id = o.actor
+      WHERE o.establecimiento_id = ? AND o.tipo = 'observacion' ORDER BY o.fecha DESC, o.id LIMIT ?`).all(id, limite)
+      .map(f => ({ observacionId: String(f.id), texto: String(f.texto), creadaEn: new Date(Number(f.fecha)).toISOString(),
+        autor: { correo: String(f.correo) }, estado: Number(f.atendida) === 1 ? "atendida" as const : "abierta" as const }));
+  }
+
+  agregarObservacion(id: string, texto: string, actor: string, fecha: number, eventoId: string): void {
+    this.db.prepare("INSERT INTO establecimientos_evento VALUES (?, ?, 'observacion', ?, ?, ?)")
+      .run(eventoId, id, JSON.stringify({ texto }), actor, fecha);
+  }
+
+  /** Al publicar se cierran las observaciones abiertas con un evento `observacion_atendida` por observación. */
+  cerrarObservaciones(id: string, actor: string, fecha: number, nuevoId: () => string): void {
+    if (!tieneEstadoAdministrativo(this.db)) return;
+    for (const o of this.observaciones(id, 1000).filter(x => x.estado === "abierta")) {
+      this.db.prepare("INSERT INTO establecimientos_evento VALUES (?, ?, 'observacion_atendida', ?, ?, ?)")
+        .run(nuevoId(), id, JSON.stringify({ observacionId: o.observacionId, motivo: "publicacion" }), actor, fecha);
+    }
+  }
+
+  /** D-12: rastro de la edición de una ficha publicada con los valores anteriores y nuevos de los campos cambiados. */
+  registrarEdicionPublicada(id: string, anterior: Record<string, unknown>, nuevo: Record<string, unknown>, actor: string,
+    fecha: number, eventoId: string): void {
+    if (!tieneEstadoAdministrativo(this.db)) return;
+    this.db.prepare("INSERT INTO establecimientos_evento VALUES (?, ?, 'edicion_publicada', ?, ?, ?)")
+      .run(eventoId, id, JSON.stringify({ anterior, nuevo }), actor, fecha);
+  }
+
+  /** Reservas confirmadas de la ficha cuyo uso termina después de `ahora` (informativo; no se modifican). */
+  reservasConfirmadasFuturas(id: string, ahora: number): number {
+    const tabla = this.db.prepare("SELECT 1 FROM sqlite_schema WHERE type='table' AND name='m05_b_reservas_gras'").get();
+    if (!tabla) return 0;
+    return Number(this.db.prepare(`SELECT COUNT(*) AS n FROM m05_b_reservas_gras b
+      JOIN m05_a_retenciones_gras r ON r.proceso_id = b.proceso_id WHERE b.establecimiento_id = ? AND r.fin_uso_ms > ?`)
+      .get(id, ahora)?.n ?? 0);
   }
 
   async leerPagina(p: ParametrosConsultaCatalogo) {
-    const filtros = ["estado='publicado'"];
+    const filtros = ["estado='publicado'" + condicionNoSuspendido(this.db, "establecimientos")];
     const valores: SQLInputValue[] = [];
     for (const [clausula, dato] of [
       ["categoria=?", p.categoria], ["distrito=?", p.distrito],
