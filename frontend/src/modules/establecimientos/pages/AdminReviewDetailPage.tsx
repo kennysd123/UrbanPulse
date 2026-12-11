@@ -807,8 +807,8 @@ export function AdminReviewDetailPage({
         {adminStateModal === "suspendido" && (
           <div className="m02-alert m02-alert-warn" role="note" style={{ margin: 0 }}>
             <strong>Las reservas confirmadas se mantienen.</strong> El propietario conservará el acceso a su panel, su
-            historial y su agenda operativa. Si existen reservas o pagos en proceso de confirmación, la suspensión se
-            pospondrá hasta que concluyan.
+            historial y su agenda operativa. Si existen reservas o pagos en proceso de confirmación, la suspensión no
+            podrá aplicarse hasta que concluyan; no se cancelan pagos ni se liberan reservas en curso.
           </div>
         )}
         <div className="m02-field">
