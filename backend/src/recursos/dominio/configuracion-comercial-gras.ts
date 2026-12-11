@@ -70,7 +70,7 @@ export type RevisionEspacial = Readonly<{
 }>;
 export type ResolucionUnidades =
   | Readonly<{ estado: "resuelta"; revision: number; unidades: readonly string[] }>
-  | Readonly<{ estado: "ausente" | "ambigua" | "cambio" }>;
+  | Readonly<{ estado: "ausente" | "ambigua" | "cambio" | "fuera" }>;
 
 /**
  * Una sola revisión espacial debe cubrir todo [inicio, fin). Un cambio de revisión a mitad de la
@@ -85,7 +85,11 @@ export function resolverUnidades(revisiones: readonly RevisionEspacial[], recurs
   if (anteriores[1]?.desde === aplicable.desde) return { estado: "ambigua" };
   if (revisiones.some(r => r.desde > inicioMs && r.desde < finMs)) return { estado: "cambio" };
   const asignaciones = aplicable.asignaciones.filter(a => a.recursoId === recursoId);
-  if (asignaciones.length === 0) return { estado: "ausente" };
+  // D-08 (ADM01): un recurso que figuró en una revisión anterior y no figura en la aplicable al periodo de uso
+  // salió de la distribución (retiro o separación programados): no está disponible en ese periodo.
+  if (asignaciones.length === 0) {
+    return anteriores.slice(1).some(r => r.asignaciones.some(a => a.recursoId === recursoId)) ? { estado: "fuera" } : { estado: "ausente" };
+  }
   const unidades = asignaciones.length === 1 ? asignaciones[0].unidades : [];
   if (unidades.length === 0 || new Set(unidades).size !== unidades.length
     || unidades.some(u => typeof u !== "string" || !PATRON_ID_COMERCIAL.test(u))) return { estado: "ambigua" };

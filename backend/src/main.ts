@@ -4,7 +4,8 @@
  *   node dist/<salida>/src/main.js                                  → servidor HTTPS con la composición oficial
  *   node dist/<salida>/src/main.js --aprovisionar <rol> <correo>    → alta de propietario/administrador por el operador
  *
- * Lee y valida la configuración (`configuracion.ts`), abre la base SQLite v8, compone la aplicación (`app.ts`) y
+ * Lee y valida la configuración (`configuracion.ts`), abre la base SQLite v9 (con copia previa `VACUUM INTO` si
+ * migra una base existente), compone la aplicación (`app.ts`) y
  * escucha solo en loopback. Cierre ordenado con SIGINT, SIGTERM o la señal de archivo del lanzador oficial.
  * El antiguo adaptador `app-usuarios.ts` se retiró: sus consumidores arrancan este archivo directamente.
  */
@@ -14,7 +15,7 @@ import { userInfo } from "node:os";
 import type { DatabaseSync } from "node:sqlite";
 import { componerAcceso, componerAplicacion, verificarBaseDelEntorno } from "./app.js";
 import { ErrorConfiguracion, leerConfiguracion, leerConfiguracionBase } from "./configuracion.js";
-import { abrirBaseHttps, MIGRACIONES_HTTPS_V8 } from "./piloto/infraestructura/base-https.js";
+import { abrirBaseHttps, MIGRACIONES_HTTPS_VIGENTES, respaldarAntesDeMigrar } from "./piloto/infraestructura/base-https.js";
 import type { AccesoUsuarios } from "./usuarios/aplicacion/acceso-usuarios.js";
 import { validarDatosAcceso } from "./usuarios/dominio/datos-acceso.js";
 
@@ -40,7 +41,9 @@ async function aprovisionar(acceso: AccesoUsuarios): Promise<void> {
 }
 
 function abrir(rutaBase: string): DatabaseSync {
-  return abrirBaseHttps(rutaBase, MIGRACIONES_HTTPS_V8);
+  const copia = respaldarAntesDeMigrar(rutaBase, MIGRACIONES_HTTPS_VIGENTES);
+  if (copia) console.info(`Copia previa a la migración: ${copia}`);
+  return abrirBaseHttps(rutaBase, MIGRACIONES_HTTPS_VIGENTES);
 }
 
 async function ejecutarAprovisionamiento(): Promise<void> {

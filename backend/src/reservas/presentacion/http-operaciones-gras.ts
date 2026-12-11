@@ -155,8 +155,13 @@ async function leerJsonEstricto(req: IncomingMessage): Promise<unknown> {
   });
 }
 
+/**
+ * D-11 (ADM01): `rolExigido` es el rol que exige el contrato de la operación. Una cuenta con varios roles se
+ * autentica con ese rol si lo tiene; la titularidad y el rol se revalidan después en el corte transaccional.
+ */
 export type AutenticadorSesionGras = (
   token: string,
+  rolExigido?: Actor["rol"],
 ) => Actor | null | Promise<Actor | null>;
 
 export function crearHttpOperacionesGras(
@@ -202,7 +207,7 @@ export function crearHttpOperacionesGras(
       responderErrorInicio(res, "SESION_REQUERIDA");
       return true;
     }
-    const actor = await autenticarSesion(token);
+    const actor = await autenticarSesion(token, "cliente");
     if (!actor) {
       responderErrorInicio(res, "SESION_REQUERIDA");
       return true;

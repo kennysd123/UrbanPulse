@@ -20,6 +20,15 @@ const escritoresIncrementoB = [
   "m05-confirmacion-reserva-gras",
 ] as const;
 const escritoresM08R2B = [...escritoresIncrementoB, "m08-continuidad-financiera-r2b"] as const;
+/** ADM01 (v9): administración de cuentas y establecimientos, y CLI de acreditación de instancia. */
+const escritoresAdm01 = [...escritoresM08R2B, "m01-administracion", "m02-administracion", "m04-cli-instancia"] as const;
+/** D-05: vigencia máxima de la acreditación de instancia por entorno; producción sin habilitar. */
+const VIGENCIA_INSTANCIA_DEMOSTRACION_MS = 7 * 24 * 3_600_000;
+const VIGENCIA_INSTANCIA_OTROS_MS = 24 * 3_600_000;
+export function vigenciaMaximaInstancia(entorno: string): number | undefined {
+  if (/produc/i.test(entorno)) return;
+  return /^demostracion(?:-[a-z0-9]+)?$/.test(entorno) ? VIGENCIA_INSTANCIA_DEMOSTRACION_MS : VIGENCIA_INSTANCIA_OTROS_MS;
+}
 const alcanceTemporal = "todo-el-ambito-afectado";
 type Fuente = { id: string; estado: "excluida" | "conciliada_sin_compromisos" | "cubierta"; evidencia: string };
 type Operador = PoliticaPiloto["operadores"][number];
@@ -49,28 +58,54 @@ function manifiesto(valor: unknown) {
   };
 }
 
+/** D-05: manifiesto de ámbito de instancia; mismas comprobaciones que OBS01 salvo el establecimiento. */
+function manifiestoInstancia(valor: unknown) {
+  if (!formaCerrada(valor, ["ambito", "instancia", "entorno", "venceEn", "alcanceTemporal", "alcanceEspacial", "aislamiento",
+    "evidenciaImportaciones", "inventarioFuentes", "fuentesExternas"]) || valor.ambito !== "instancia") return;
+  const { ambito: _ambito, ...resto } = valor;
+  const base = manifiesto({ ...resto, establecimientoId: "instancia", incluirNuevosRecursos: true });
+  if (!base) return;
+  return { ambito: "instancia" as const, instancia: base.instancia, entorno: base.entorno, venceEn: base.venceEn,
+    alcanceTemporal: base.alcanceTemporal, alcanceEspacial: base.alcanceEspacial, aislamiento: base.aislamiento,
+    evidenciaImportaciones: base.evidenciaImportaciones, inventarioFuentes: base.inventarioFuentes, fuentesExternas: base.fuentesExternas };
+}
+
 type Manifiesto = NonNullable<ReturnType<typeof manifiesto>>;
+type ManifiestoInstancia = NonNullable<ReturnType<typeof manifiestoInstancia>>;
 type Contexto = NonNullable<ReturnType<AutoridadPilotoM04["contexto"]>>;
+type ContextoInstancia = Readonly<{ base: ReturnType<AutoridadPilotoM04["identidad"]>; revisionOperativa: string; politica: string }>;
 type EstadoFinal = "revocada" | "sustituida" | "invalidada" | "vencida";
-type Evaluacion = { estado: "ausente" } | { estado: "vigente"; id: string }
-  | { estado: "invalidada" | "vencida"; id: string; motivo: string };
+type Ambito = "establecimiento" | "instancia";
+type Evaluacion = { estado: "ausente" } | { estado: "vigente"; id: string; ambito: Ambito }
+  | { estado: "invalidada" | "vencida"; id: string; motivo: string; ambito: Ambito };
 type Registro = { id: string; emitidaEn: number; emisor: Operador; manifiesto: Manifiesto; contexto: Contexto };
+type RegistroInstancia = { id: string; emitidaEn: number; emisor: Operador; manifiesto: ManifiestoInstancia; contexto: ContextoInstancia };
+/** D-05/D-07: cobertura de la declaración del propietario para un periodo (la inyecta la composición, vía CF01). */
+export type CoberturaDeclaracionPeriodo = (establecimientoId: string, desdeMs: number, hastaMs: number, ahora: number) => boolean;
 
 export class AutoridadPilotoM04 {
+  private declaraciones?: CoberturaDeclaracionPeriodo;
+
   constructor(private readonly db: DatabaseSync, private readonly composicion: string,
     private readonly politica: () => PoliticaPiloto, private readonly ahora = Date.now) {}
+
+  /** D-05: la disponibilidad pública acreditada solo por la instancia exige la declaración vigente del periodo. */
+  vincularDeclaraciones(cobertura: CoberturaDeclaracionPeriodo): void {
+    this.declaraciones = cobertura;
+  }
 
   identidad() {
     const fila = this.db.prepare("SELECT instancia,huella_esquema,entorno FROM disponibilidad_instancia WHERE unica=1").get();
     const version = this.db.prepare("PRAGMA user_version").get()?.user_version;
     const familia = this.db.prepare("PRAGMA application_id").get()?.application_id;
     if (familia !== APLICACION_HTTPS || !fila || !idValido(fila.instancia)
-      || (version !== 4 && version !== 5 && version !== 6 && version !== 7 && version !== 8) || fila.huella_esquema !== huellaEsquema(this.db)) {
+      || (version !== 4 && version !== 5 && version !== 6 && version !== 7 && version !== 8 && version !== 9)
+      || fila.huella_esquema !== huellaEsquema(this.db)) {
       throw new Error("Base de piloto incompatible");
     }
     return { instancia: fila.instancia, entornoVinculado: fila.entorno, version, esquema: String(fila.huella_esquema),
       perfil: "piloto-https", composicion: this.composicion,
-      escritores: version === 8 ? escritoresM08R2B
+      escritores: version === 9 ? escritoresAdm01 : version === 8 ? escritoresM08R2B
         : version === 7 ? escritoresIncrementoB : version === 6 ? escritoresIncrementoA : version === 5 ? escritoresCf01 : escritores,
       importadorHabilitado: false } as const;
   }
@@ -137,13 +172,14 @@ export class AutoridadPilotoM04 {
     const politica = this.privada(principal);
     if (!id) return { ...this.identidad(), entorno: politica.entorno, revisionOperativa: politica.revisionOperativa };
     const fila = this.db.prepare("SELECT registro,huella,establecimiento_id FROM disponibilidad_acreditaciones WHERE id=?").get(id);
+    if (!fila && this.tieneInstancia()) return this.consultarInstancia(id);
     if (!fila || typeof fila.registro !== "string") throw new Error("Acreditación inexistente");
     const registro = JSON.parse(fila.registro) as Registro;
     if (registro.id !== id || huellaJson(registro) !== fila.huella) throw new Error("Integridad inválida");
     const evento = this.db.prepare("SELECT estado,operador,instante,motivo FROM disponibilidad_acreditaciones_eventos WHERE acreditacion_id=?").get(id);
     if (evento) return { registro, huella: fila.huella, estado: evento.estado, evento };
     const evaluacion = this.evaluar(String(fila.establecimiento_id), this.ahora());
-    if (evaluacion.estado === "ausente" || evaluacion.id !== id) {
+    if (evaluacion.estado === "ausente" || evaluacion.id !== id || evaluacion.ambito !== "establecimiento") {
       return { registro, huella: fila.huella, estado: "invalidada", motivo: "Sin vínculo al selector de acreditaciones" };
     }
     return { registro, huella: fila.huella, estado: evaluacion.estado,
@@ -170,13 +206,27 @@ export class AutoridadPilotoM04 {
   }
 
   /** Evaluación OBS01 real para Incremento A/B: en v7 exige `cubierta` (rechaza `excluida`). */
-  evaluarComercialGras(establecimientoId: string, ahora: number):
+  evaluarComercialGras(establecimientoId: string, ahora: number, periodo?: Readonly<{ desdeMs: number; hastaMs: number }>):
     | Readonly<{ estado: "acreditado"; id: string; huella: string; modo: "cubierto" | "excluido"; emitidaEn: number; venceEn: number }>
     | Readonly<{ estado: "no_acreditado" | "revocado" | "vencido" }> {
     const ev = this.evaluar(establecimientoId, ahora);
     if (ev.estado === "ausente") return { estado: "no_acreditado" };
     if (ev.estado === "vencida") return { estado: "vencido" };
     if (ev.estado === "invalidada") return { estado: "revocado" };
+    if (ev.ambito === "instancia") {
+      const fila = this.db.prepare("SELECT registro,huella FROM disponibilidad_acreditacion_instancia WHERE id=?").get(ev.id);
+      if (typeof fila?.registro !== "string" || typeof fila.huella !== "string") return { estado: "no_acreditado" };
+      const registro = JSON.parse(fila.registro) as RegistroInstancia;
+      if (registro.manifiesto.fuentesExternas.find(f => f.id === "reservas-confirmadas-comerciales")?.estado !== "cubierta") {
+        return { estado: "no_acreditado" };
+      }
+      // D-05/D-07: la instancia no aprueba datos de negocio; el periodo exige la declaración vigente del propietario.
+      if (periodo && !(this.declaraciones?.(establecimientoId, periodo.desdeMs, periodo.hastaMs, ahora) ?? false)) {
+        return { estado: "no_acreditado" };
+      }
+      return { estado: "acreditado", id: ev.id, huella: fila.huella, modo: "cubierto", emitidaEn: registro.emitidaEn,
+        venceEn: registro.manifiesto.venceEn };
+    }
     const fila = this.db
       .prepare("SELECT registro, huella FROM disponibilidad_acreditaciones WHERE id=?")
       .get(ev.id) as { registro?: string; huella?: string } | undefined;
@@ -205,13 +255,142 @@ export class AutoridadPilotoM04 {
   autorizarEfecto(establecimientoId: string, ahora: number): boolean {
     if (!this.db.isTransaction) throw new Error("Se requiere una transacción");
     const evaluacion = this.evaluar(establecimientoId, ahora);
-    if (evaluacion.estado === "invalidada" || evaluacion.estado === "vencida") {
+    if ((evaluacion.estado === "invalidada" || evaluacion.estado === "vencida") && evaluacion.ambito === "instancia") {
+      this.finalizarInstancia(evaluacion.id, "piloto-https", evaluacion.motivo, evaluacion.estado);
+    } else if (evaluacion.estado === "invalidada" || evaluacion.estado === "vencida") {
       this.efectoRevocar(evaluacion.id, "piloto-https", evaluacion.motivo, evaluacion.estado);
     }
     return evaluacion.estado === "vigente";
   }
 
+  /**
+   * D-05: emite la acreditación técnica de ámbito de instancia. Solo el operador inscrito; sustituye la vigente.
+   * Vigencia máxima: 7 días en demostración y 24 horas en otros entornos; producción sin habilitar.
+   */
+  emitirInstancia(principal: string, valor: unknown): string {
+    const entrada = manifiestoInstancia(valor);
+    if (!entrada) throw new Error("Manifiesto incompleto o no conciliado");
+    if (entrada.fuentesExternas.find(f => f.id === "reservas-confirmadas-comerciales")?.estado !== "cubierta") {
+      throw new Error("Manifiesto incompleto o no conciliado");
+    }
+    return enEscritura(this.db, () => {
+      const politica = this.privada(principal);
+      const operador = politica.operadores.find(o => o.principal === principal)!;
+      const base = this.identidad();
+      if (base.version < 9) throw new Error("Base sin acreditación de instancia");
+      if (entrada.entorno !== politica.entorno) throw new Error("Entorno operativo incorrecto");
+      const maximo = vigenciaMaximaInstancia(politica.entorno);
+      if (maximo === undefined) throw new Error("Entorno sin acreditación de instancia habilitada");
+      this.db.prepare("UPDATE disponibilidad_instancia SET entorno=? WHERE unica=1 AND entorno IS NULL").run(politica.entorno);
+      const identidad = this.identidad();
+      const emitidaEn = this.ahora();
+      if (entrada.venceEn <= emitidaEn || entrada.venceEn - emitidaEn > maximo || entrada.instancia !== identidad.instancia
+        || identidad.entornoVinculado !== politica.entorno) throw new Error("Ámbito o vigencia no acreditados");
+      const id = randomUUID();
+      const contexto: ContextoInstancia = { base: identidad, revisionOperativa: politica.revisionOperativa, politica: huellaJson(politica) };
+      const registro: RegistroInstancia = { id, emitidaEn, emisor: operador, manifiesto: entrada, contexto };
+      const anterior = this.db.prepare("SELECT id FROM disponibilidad_acreditacion_instancia WHERE vigente=1").get()?.id;
+      if (typeof anterior === "string") this.finalizarInstancia(anterior, principal, "Nueva acreditación", "sustituida");
+      this.db.prepare("INSERT INTO disponibilidad_acreditacion_instancia(id,registro,huella,emitida_en,vence_en,vigente) VALUES (?,?,?,?,?,1)")
+        .run(id, JSON.stringify(registro), huellaJson(registro), emitidaEn, entrada.venceEn);
+      return id;
+    });
+  }
+
+  revocarInstancia(principal: string, id: string, motivo: string): void {
+    if (!textoOperativo(motivo)) throw new Error("Motivo inválido");
+    enEscritura(this.db, () => {
+      this.privada(principal);
+      this.finalizarInstancia(id, principal, motivo, "revocada");
+    });
+  }
+
+  /** ADM01 (resumen administrativo): estado técnico de la acreditación de instancia, sin datos del manifiesto. */
+  estadoInstancia(ahora: number): Readonly<{ estado: "vigente" | "ausente" | "vencida" | "invalidada"; venceEn?: string }> {
+    try {
+      const ev = this.evaluarInstanciaGlobal(ahora);
+      if (ev.estado !== "vigente") return { estado: ev.estado };
+      const vence = this.db.prepare("SELECT vence_en FROM disponibilidad_acreditacion_instancia WHERE id=?").get(ev.id)?.vence_en;
+      return { estado: "vigente", venceEn: new Date(Number(vence)).toISOString() };
+    } catch {
+      return { estado: "invalidada" };
+    }
+  }
+
+  private tieneInstancia(): boolean {
+    return this.db.prepare("SELECT 1 FROM sqlite_schema WHERE type='table' AND name='disponibilidad_acreditacion_instancia'").get() !== undefined;
+  }
+
+  private consultarInstancia(id: string): unknown {
+    const fila = this.db.prepare("SELECT registro,huella,estado_final,finalizada_en,finalizada_por,motivo FROM disponibilidad_acreditacion_instancia WHERE id=?").get(id);
+    if (!fila || typeof fila.registro !== "string") throw new Error("Acreditación inexistente");
+    const registro = JSON.parse(fila.registro) as RegistroInstancia;
+    if (registro.id !== id || huellaJson(registro) !== fila.huella) throw new Error("Integridad inválida");
+    if (fila.estado_final !== null) {
+      return { registro, huella: fila.huella, ambito: "instancia", estado: fila.estado_final,
+        evento: { operador: fila.finalizada_por, instante: fila.finalizada_en, motivo: fila.motivo } };
+    }
+    const global = this.evaluarInstanciaGlobal(this.ahora());
+    return { registro, huella: fila.huella, ambito: "instancia", estado: global.estado,
+      ...("motivo" in global ? { motivo: global.motivo } : {}) };
+  }
+
+  private finalizarInstancia(id: string, principal: string, motivo: string, estado: EstadoFinal): void {
+    const cambio = this.db.prepare("UPDATE disponibilidad_acreditacion_instancia SET vigente=NULL,estado_final=?,finalizada_en=?,"
+      + "finalizada_por=?,motivo=? WHERE id=? AND vigente=1").run(estado, this.ahora(), principal, motivo.slice(0, 256), id);
+    if (cambio.changes !== 1) throw new Error("Acreditación ya inactiva o inexistente");
+  }
+
+  /** Comprobaciones técnicas de la acreditación de instancia vigente, sin la procedencia de la ficha. */
+  private evaluarInstanciaGlobal(ahora: number): Evaluacion {
+    if (!this.tieneInstancia()) return { estado: "ausente" };
+    const fila = this.db.prepare("SELECT id,registro,huella,emitida_en,vence_en FROM disponibilidad_acreditacion_instancia WHERE vigente=1").get();
+    if (!fila || typeof fila.id !== "string") return { estado: "ausente" };
+    const id = fila.id;
+    const invalida = (motivo: string): Evaluacion => ({ estado: "invalidada", id, motivo, ambito: "instancia" });
+    try {
+      if (typeof fila.registro !== "string") return invalida("Registro no verificable");
+      const registro = JSON.parse(fila.registro) as RegistroInstancia;
+      const m = manifiestoInstancia(registro.manifiesto);
+      if (!m || registro.id !== id || huellaJson(registro) !== fila.huella || !entero(registro.emitidaEn)
+        || registro.emitidaEn !== fila.emitida_en || m.venceEn !== fila.vence_en || ahora < registro.emitidaEn) {
+        return invalida("Integridad o vigencia no verificable");
+      }
+      if (Math.max(ahora, this.ahora()) >= m.venceEn) return { estado: "vencida", id, motivo: "Vigencia agotada", ambito: "instancia" };
+      const politica = this.politica();
+      const maximo = vigenciaMaximaInstancia(politica.entorno);
+      if (maximo === undefined || m.venceEn - registro.emitidaEn > maximo) return invalida("Vigencia no admitida en el entorno");
+      const base = this.identidad();
+      if (m.instancia !== base.instancia || m.entorno !== politica.entorno || base.entornoVinculado !== politica.entorno
+        || huellaJson(base) !== huellaJson(registro.contexto.base)) return invalida("Base, entorno o composición distintos");
+      if (registro.contexto.politica !== huellaJson(politica) || !politica.operadores.some(o => o.principal === registro.emisor.principal
+        && o.referencia === registro.emisor.referencia)) return invalida("Registro o revisión operativa distintos");
+      return { estado: "vigente", id, ambito: "instancia" };
+    } catch {
+      return invalida("No se pudo verificar el contexto técnico y operativo");
+    }
+  }
+
+  /**
+   * D-05: precedencia. Si el establecimiento tiene o tuvo una acreditación propia, solo cuenta esa; si nunca la
+   * tuvo, la de instancia acredita cuando supera sus comprobaciones y la procedencia de la ficha es verificable.
+   */
   private evaluar(establecimientoId: string, ahora: number): Evaluacion {
+    const propia = this.evaluarEstablecimiento(establecimientoId, ahora);
+    if (propia.estado !== "ausente") return propia;
+    if (this.db.prepare("SELECT 1 FROM disponibilidad_acreditaciones WHERE establecimiento_id=? LIMIT 1").get(establecimientoId)) {
+      return propia;
+    }
+    const global = this.evaluarInstanciaGlobal(ahora);
+    if (global.estado !== "vigente") return global;
+    try {
+      return this.procedenciaNegocio(establecimientoId) ? global : { estado: "ausente" };
+    } catch {
+      return { estado: "ausente" };
+    }
+  }
+
+  private evaluarEstablecimiento(establecimientoId: string, ahora: number): Evaluacion {
     const fila = this.db.prepare(
       "SELECT a.id,a.registro,a.huella FROM disponibilidad_acreditaciones_vigentes v "
       + "JOIN disponibilidad_acreditaciones a ON a.id=v.acreditacion_id AND a.establecimiento_id=v.establecimiento_id "
@@ -219,14 +398,14 @@ export class AutoridadPilotoM04 {
     ).get(establecimientoId);
     if (!fila || typeof fila.id !== "string") return { estado: "ausente" };
     const id = fila.id;
-    const invalida = (motivo: string): Evaluacion => ({ estado: "invalidada", id, motivo });
+    const invalida = (motivo: string): Evaluacion => ({ estado: "invalidada", id, motivo, ambito: "establecimiento" });
     try {
       if (typeof fila.registro !== "string") return invalida("Registro no verificable");
       const registro = JSON.parse(fila.registro) as Registro;
       const m = manifiesto(registro.manifiesto);
       if (!m || registro.id !== id || huellaJson(registro) !== fila.huella || !entero(registro.emitidaEn)
         || ahora < registro.emitidaEn || m.establecimientoId !== establecimientoId) return invalida("Integridad o vigencia no verificable");
-      if (ahora >= m.venceEn) return { estado: "vencida", id, motivo: "Vigencia agotada" };
+      if (ahora >= m.venceEn) return { estado: "vencida", id, motivo: "Vigencia agotada", ambito: "establecimiento" };
       const politica = this.politica();
       const vigente = this.contexto(establecimientoId, politica);
       const previo = registro.contexto;
@@ -240,8 +419,8 @@ export class AutoridadPilotoM04 {
         || (!m.incluirNuevosRecursos && vigente.recursos.some(recurso => !conocidos.has(recurso)))) {
         return invalida("Conjunto de recursos fuera del ámbito acreditado");
       }
-      if (Math.max(ahora, this.ahora()) >= m.venceEn) return { estado: "vencida", id, motivo: "Vigencia agotada" };
-      return { estado: "vigente", id };
+      if (Math.max(ahora, this.ahora()) >= m.venceEn) return { estado: "vencida", id, motivo: "Vigencia agotada", ambito: "establecimiento" };
+      return { estado: "vigente", id, ambito: "establecimiento" };
     } catch {
       return invalida("No se pudo verificar el contexto técnico y operativo");
     }

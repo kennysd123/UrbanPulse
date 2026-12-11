@@ -1,4 +1,4 @@
-import { conflictosM04 } from "../aplicacion/gestion-horario-m04.js";
+import { conflictosM04Historicos } from "../aplicacion/gestion-horario-m04.js";
 import { DESAFIO_SESION } from "../../usuarios/presentacion/http-usuarios.js";
 import { ERRORES_M04, RUTA_BLOQUES_M04, RUTA_HORARIO_M04 } from "./http-disponibilidad-https.js";
 
@@ -71,7 +71,7 @@ export function openapiDisponibilidadHttps() {
       M04Horario: { oneOf: [cerrado({ ...baseHorario, estadoHorario: literal("ausente"),
         estadoVigenciaUltima: literal("sin_programacion"), dias: { ...lista(ref("Dia")), maxItems: 0 } }), cerrado(registrado)] },
       M04HorarioEditado: cerrado({ ...registrado, cambioAplicado: booleano }),
-      M04Conflicto: cerrado({ error: enumTexto(...conflictosM04), mensaje: { type: "string" } }),
+      M04Conflicto: cerrado({ error: enumTexto(...conflictosM04Historicos), mensaje: { type: "string" } }),
       M04Bloques: { oneOf: [
         cerrado({ ...baseBloques, estadoConfiguracion: enumTexto("generada", "cerrada"), bloques: lista(ref("Bloque")),
           revisionesHorario: { ...lista(ref("Revision")), minItems: 1, maxItems: 2 } }),

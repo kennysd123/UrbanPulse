@@ -18,10 +18,11 @@ function ejecutar(): void {
   };
   if (extra.length || !(
     (accion === "emitir" && argumento && !motivo) ||
+    (accion === "emitir-instancia" && argumento && !motivo) ||
     (accion === "emitir-cf01" && argumento && !motivo) ||
     (accion === "huella-propuesta-cf01" && argumento && !motivo) ||
     (accion === "consultar" && !motivo) ||
-    ((accion === "revocar" || accion === "revocar-cf01") && argumento && motivo)
+    ((accion === "revocar" || accion === "revocar-cf01" || accion === "revocar-instancia") && argumento && motivo)
   )) throw new Error("Operación inválida");
   const ruta = process.env.URBANPULSE_USUARIOS_SQLITE;
   if (!ruta || !isAbsolute(ruta)) throw new Error("Ruta inválida");
@@ -46,6 +47,12 @@ function ejecutar(): void {
     if (accion === "emitir") {
       const id = autoridad.emitir(principal, leer(argumento));
       console.info(JSON.stringify({ id }));
+    }
+    // D-05 (ADM01): acreditación técnica de ámbito de instancia, solo por el operador inscrito.
+    if (accion === "emitir-instancia") console.info(JSON.stringify({ id: autoridad.emitirInstancia(principal, leer(argumento)) }));
+    if (accion === "revocar-instancia") {
+      autoridad.revocarInstancia(principal, argumento, motivo);
+      console.info(JSON.stringify({ id: argumento, estado: "revocada" }));
     }
     if (accion === "revocar") {
       autoridad.revocar(principal, argumento, motivo);

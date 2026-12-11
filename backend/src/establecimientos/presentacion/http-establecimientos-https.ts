@@ -1,6 +1,9 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { DESAFIO_SESION, ERRORES_USUARIOS, leerToken } from "../../usuarios/presentacion/http-usuarios.js";
-import { ErrorGestion, type GestionEstablecimientos } from "../aplicacion/gestion-https.js";
+import { ErrorGestion, type FiltroRevision, type GestionEstablecimientos } from "../aplicacion/gestion-https.js";
+import { DISTRITOS_DEMO_VALIDOS } from "../dominio/establecimiento.js";
+import { crearClaveBusquedaCatalogo } from "../aplicacion/consultar-catalogo-establecimientos.js";
+import { ESTADOS_PUBLICACION } from "../dominio/gestion-https.js";
 import { esIdentificadorEstablecimientoValido } from "../aplicacion/consultar-ficha-establecimiento.js";
 import { LIMITE_CUERPO_M02 } from "../dominio/gestion-https.js";
 
@@ -52,6 +55,27 @@ function paginacion(p: Record<string,string>) {
   return { limite: leer(p.limite, 20, 1, 50), desplazamiento: leer(p.desplazamiento, 0, 0, 10000) };
 }
 
+/** E1 (ADM01): filtros administrativos validados; un valor fuera de catálogo es 400. */
+function filtroRevision(p: Record<string, string>): FiltroRevision {
+  const corto = (v: string | undefined) => {
+    if (v === undefined) return;
+    const t = v.trim();
+    if (!t || [...t].length > 120) throw new ErrorGestion(400);
+    return t;
+  };
+  const distrito = p.distrito === undefined ? undefined : DISTRITOS_DEMO_VALIDOS.find(d => d === p.distrito);
+  const estado = p.estado === undefined ? undefined : ESTADOS_PUBLICACION.find(e => e === p.estado);
+  const estadoAdministrativo = p.estadoAdministrativo === undefined ? undefined
+    : (["activo", "suspendido"] as const).find(e => e === p.estadoAdministrativo);
+  if ((p.distrito !== undefined && !distrito) || (p.estado !== undefined && !estado)
+    || (p.estadoAdministrativo !== undefined && !estadoAdministrativo) || (p.observacion !== undefined && p.observacion !== "abierta")) {
+    throw new ErrorGestion(400);
+  }
+  const clave = (v: string | undefined) => v === undefined ? undefined : crearClaveBusquedaCatalogo(v);
+  return { q: clave(corto(p.q)), ubicacion: clave(corto(p.ubicacion)), distrito, estado, estadoAdministrativo,
+    observacionAbierta: p.observacion === "abierta" };
+}
+
 async function leerJson(req: IncomingMessage): Promise<unknown> {
   const tipo = req.headersDistinct["content-type"];
   if (tipo?.length !== 1 || !/^application\/json(?:\s*;\s*charset\s*=\s*(?:"utf-8"|utf-8))?\s*$/i.test(tipo[0])) {
@@ -95,10 +119,15 @@ export function crearHttpEstablecimientos(gestion: GestionEstablecimientos, orig
     const cola = ruta.slice(RUTAS_M02[perfil].length);
     const coleccion = cola === "";
     const cambioEstado = perfil === "admin" && /^\/[^/]+\/estado-publicacion$/.test(cola);
-    if (!coleccion && !cambioEstado && cola.slice(1).includes("/")) return false;
-    const id = coleccion ? undefined : cambioEstado ? cola.split("/")[1] : cola.slice(1);
+    // ADM01 (N10/N11): estado administrativo reversible y observaciones sobre borradores.
+    const estadoAdministrativo = perfil === "admin" && /^\/[^/]+\/estado-administrativo$/.test(cola);
+    const observaciones = perfil === "admin" && /^\/[^/]+\/observaciones$/.test(cola);
+    const subrecurso = cambioEstado || estadoAdministrativo || observaciones;
+    if (!coleccion && !subrecurso && cola.slice(1).includes("/")) return false;
+    const id = coleccion ? undefined : subrecurso ? cola.split("/")[1] : cola.slice(1);
     const metodos = perfil === "publico" ? ["GET"] : perfil === "propietario"
-      ? coleccion ? ["GET", "POST"] : ["GET", "PATCH"] : cambioEstado ? ["PATCH"] : ["GET"];
+      ? coleccion ? ["GET", "POST"] : ["GET", "PATCH"] : cambioEstado || estadoAdministrativo ? ["PATCH"]
+        : observaciones ? ["POST"] : ["GET"];
     const metodo = req.method ?? "";
     const token = leerToken(req);
     try {
@@ -111,10 +140,20 @@ export function crearHttpEstablecimientos(gestion: GestionEstablecimientos, orig
       if (perfil === "propietario") actor = gestion.autorizar(token,
         metodo === "POST" ? "alta" : metodo === "PATCH" ? "edicion" : "lectura-propia");
       if (perfil === "admin") actor = gestion.autorizar(token, cambioEstado ? "publicar" : "revision");
+      if (estadoAdministrativo || observaciones) {
+        if (req.headers.origin !== origen) throw new ErrorGestion(403);
+        if (!esIdentificadorEstablecimientoValido(id!) || consultaPartes.length) throw new ErrorGestion(400);
+        if ([...cabecerasIdentidad, "x-cliente-id", "x-permisos"].some(h => h in req.headersDistinct)) throw new ErrorGestion(400);
+        const entrada = await leerJson(req);
+        if (observaciones) responder(res, 201, gestion.observar(token, id!, entrada));
+        else responder(res, 200, gestion.estadoAdministrativo(token, id!, entrada));
+        return true;
+      }
       if (metodo !== "GET" && req.headers.origin !== origen) throw new ErrorGestion(403);
       if (id !== undefined && !esIdentificadorEstablecimientoValido(id)) throw new ErrorGestion(400);
-      const fichaPropia = perfil === "propietario" && id !== undefined ? gestion.propia(id, actor!) : undefined;
-      const fichaRevision = perfil === "admin" && id !== undefined ? gestion.revision(id) : undefined;
+      const fichaPropia = perfil === "propietario" && id !== undefined
+        ? metodo === "GET" ? gestion.propiaConAdministracion(id, actor!) : gestion.propia(id, actor!) : undefined;
+      const fichaRevision = perfil === "admin" && id !== undefined ? gestion.revisionConAdministracion(id) : undefined;
       if ([...cabecerasIdentidad, "x-cliente-id", "x-permisos"]
         .some(h => h in req.headersDistinct)) throw new ErrorGestion(400);
 
@@ -127,11 +166,13 @@ export function crearHttpEstablecimientos(gestion: GestionEstablecimientos, orig
           responder(res, 200, fichaPropia ?? fichaRevision ?? gestion.detallePublicado(id!));
         } else {
           const campos = ["limite", "desplazamiento"];
-          const p = validarConsulta(consulta, perfil === "publico" ? [...campos,"q","categoria","distrito","ubicacion"] : campos);
+          const p = validarConsulta(consulta, perfil === "publico" ? [...campos,"q","categoria","distrito","ubicacion"]
+            : perfil === "admin" ? [...campos, "q", "ubicacion", "distrito", "estado", "estadoAdministrativo", "observacion"] : campos);
           const page = paginacion(p);
           responder(res, 200, perfil === "publico" ? await gestion.catalogo({
             ...page, q: p.q, categoria: p.categoria, distrito: p.distrito, ubicacion: p.ubicacion,
-          }) : gestion.coleccion(actor!, page.limite, page.desplazamiento, perfil === "propietario"));
+          }) : gestion.coleccion(actor!, page.limite, page.desplazamiento, perfil === "propietario",
+            perfil === "admin" ? filtroRevision(p) : {}));
         }
       } else {
         if (consultaPartes.length) throw new ErrorGestion(400);
@@ -147,7 +188,7 @@ export function crearHttpEstablecimientos(gestion: GestionEstablecimientos, orig
     } catch (error) {
       const estado = error instanceof ErrorGestion ? error.estado : 503;
       if (estado === 401) res.setHeader("WWW-Authenticate", DESAFIO_SESION);
-      responder(res, estado, ERRORES_M02[estado]);
+      responder(res, estado, (error instanceof ErrorGestion && error.cuerpo) || ERRORES_M02[estado]);
     } finally {
       req.resume();
     }

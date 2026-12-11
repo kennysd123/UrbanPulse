@@ -11,8 +11,15 @@ import { ErrorCf01, type GestionOcupacionCf01 } from "./gestion-ocupacion-cf01.j
 import type { ResultadoCf01 } from "./puerto-ocupacion-cf01.js";
 import { VENTANA_DECLARACION, type DeclaracionCf01, type PuertoDeclaracionesCf01, type TipoDeclaracion,
   type VentanaDeclaracion } from "./puerto-declaraciones-cf01.js";
+import { detalleConflictos, type CompromisoAfectado } from "../dominio/conflictos-compromisos.js";
 
-export const LIMITES_CONFIGURACION_CANCHAS = { altas: 20, divisiones: 10, compromisos: 50, historial: 50 } as const;
+export const LIMITES_CONFIGURACION_CANCHAS = { altas: 20, divisiones: 10, compromisos: 50, historial: 50,
+  separaciones: 10, retiros: 20 } as const;
+
+/** D-08 (ADM01): compromisos (incluidos los bloqueos operativos) de las canchas indicadas con fin posterior a `desde`. */
+export type LecturaCompromisosCanchas = (establecimientoId: string, recursos: readonly string[], desde: number,
+  ahora: number) => readonly CompromisoAfectado[];
+export type SeparacionCancha = Readonly<{ principal: string; conservar: "completa" | "partes" }>;
 const MAX_DESPLAZAMIENTOS = 12;
 const DIA_MS = 86_400_000;
 
@@ -23,6 +30,9 @@ export type EntradaConfiguracionCanchas = Readonly<{
   vigenciaDesde?: string;
   altas: readonly Readonly<{ ref: string; nombre: string }>[];
   divisiones: readonly Readonly<{ principal: string; partes: readonly [string, string] }>[];
+  /** D-08 (ADM01): separaciones de canchas divisibles y retiros de canchas independientes. */
+  separaciones?: readonly SeparacionCancha[];
+  retiros?: readonly string[];
   activar: readonly string[];
   declaracion: Readonly<{
     tipo: Exclude<TipoDeclaracion, "requiere_revision">;
@@ -92,9 +102,14 @@ export class ConfiguracionCanchasCf01 {
     private readonly canchas: PuertoCanchasEstablecimiento,
     private readonly preparacion: PuertoPreparacionCanchas,
     private readonly nuevoId: () => string,
+    private readonly compromisosCanchas?: LecturaCompromisosCanchas,
+    /** D-08: sin `ahora`, la composición usa su propio reloj (el mismo que el de la gestión CF01). */
+    private readonly materializar?: (establecimientoId: string, ahora?: number) => void,
   ) {}
 
   estado(token: string | undefined, id: string) {
+    // D-08: las salidas ya vigentes se materializan antes de leer (escritura idempotente propia, fuera del corte).
+    try { this.materializar?.(id); } catch { /* la lectura informa igualmente la salida efectiva */ }
     return this.gestion.leerPropietario(token, id, "espacio:leer", (_actor, ahora) => this.estadoEn(id, ahora));
   }
 
@@ -147,7 +162,10 @@ export class ConfiguracionCanchasCf01 {
     const ultima = historia.at(-1);
     if ((ultima?.revision ?? null) !== entrada.revisionEsperada) throw new ErrorCf01(409, "revision_desactualizada");
 
-    // 2. Nombres y referencias.
+    // 2. Nombres y referencias. Las canchas que ya salieron de la distribución no vuelven a ella.
+    this.materializar?.(id, ahora);
+    const historicas = new Set(historia.flatMap(r => r.asignaciones.map(a => a.recursoId)));
+    const enUltima = new Set((ultima?.asignaciones ?? []).map(a => a.recursoId));
     const existentes = this.canchas.canchas(id);
     const porId = new Map(existentes.map(c => [c.recursoId, c]));
     const refs = new Set(entrada.altas.map(a => a.ref));
@@ -170,19 +188,47 @@ export class ConfiguracionCanchasCf01 {
     const anterior = ultima;
     const actuales = new Map((anterior?.asignaciones ?? []).map(a => [a.recursoId, a.unidades]));
     const papelesActuales = papeles(anterior);
+    const independiente = (r: string) => (papelesActuales.get(r)?.tipo ?? "independiente") === "independiente";
+
+    // 3a. D-08: separaciones y retiros. Lo que sale conserva su recurso, sus unidades y su historial.
+    const salen = new Set<string>();
+    const separados: { principal: string; conservar: "completa" | "partes"; salen: string[] }[] = [];
+    const tocados = new Set<string>();
+    for (const separacion of entrada.separaciones ?? []) {
+      const principal = resolver(separacion.principal);
+      const papel = papelesActuales.get(principal);
+      if (papel?.tipo !== "divisible" || tocados.has(principal)) throw new ErrorCf01(409, "division_invalida");
+      const quitar = separacion.conservar === "completa" ? papel.divisiones : [principal];
+      [principal, ...papel.divisiones].forEach(r => tocados.add(r));
+      quitar.forEach(r => salen.add(r));
+      separados.push({ principal, conservar: separacion.conservar, salen: [...quitar] });
+    }
+    const retirados: string[] = [];
+    for (const referencia of entrada.retiros ?? []) {
+      const recurso = resolver(referencia);
+      if (!enUltima.has(recurso) || !independiente(recurso) || tocados.has(recurso) || salen.has(recurso)) {
+        throw new ErrorCf01(409, "division_invalida");
+      }
+      salen.add(recurso);
+      retirados.push(recurso);
+    }
+
+    // 3b. Divisiones y combinaciones: las partes pueden ser canchas nuevas o independientes existentes (conservan sus
+    // unidades); la principal puede ser nueva o una independiente existente. No se divide lo que ya es divisible o
+    // división; para reorganizar una cancha dividida se separa primero.
     const enDivision = new Set<string>();
     const principales = new Map<string, [string, string]>();
     for (const division of entrada.divisiones) {
       const principal = resolver(division.principal);
       const partes = division.partes.map(resolver) as [string, string];
       const miembros = [principal, ...partes];
-      if (new Set(miembros).size !== 3 || miembros.some(m => enDivision.has(m))
-        || papelesActuales.get(principal)?.tipo !== undefined && papelesActuales.get(principal)?.tipo !== "independiente"
-        || partes.some(p => actuales.has(p))) throw new ErrorCf01(409, "division_invalida");
+      if (new Set(miembros).size !== 3 || miembros.some(m => enDivision.has(m) || salen.has(m) || tocados.has(m)
+        || (historicas.has(m) && !enUltima.has(m)) || !independiente(m))) throw new ErrorCf01(409, "division_invalida");
       miembros.forEach(m => enDivision.add(m));
       principales.set(principal, partes);
     }
-    const todos = [...existentes.map(c => c.recursoId), ...creados.map(c => c.recursoId)].sort();
+    const todos = [...existentes.map(c => c.recursoId), ...creados.map(c => c.recursoId)]
+      .filter(r => !salen.has(r) && !(historicas.has(r) && !enUltima.has(r))).sort();
     const altasUnidades: string[] = [];
     const nuevaUnidad = () => {
       const alias = `nueva-${altasUnidades.length + 1}`;
@@ -192,8 +238,7 @@ export class ConfiguracionCanchasCf01 {
     const propuestas = new Map<string, string[]>();
     for (const recursoId of todos) {
       if (principales.has(recursoId)) continue;
-      const esParte = [...principales.values()].some(partes => partes.includes(recursoId));
-      const unidades = !esParte ? actuales.get(recursoId) : undefined;
+      const unidades = actuales.get(recursoId);
       propuestas.set(recursoId, unidades ? [...unidades] : [nuevaUnidad()]);
     }
     for (const [principal, partes] of principales) propuestas.set(principal, partes.flatMap(p => propuestas.get(p)!));
@@ -203,6 +248,13 @@ export class ConfiguracionCanchasCf01 {
     for (const creado of creados) this.canchas.crear(id, creado.recursoId, creado.nombre);
 
     // 5. Vigencia: explícita, o el primer segundo seguro desplazado tras los compromisos que la abarcan.
+    // D-08: las canchas que salen o cambian de unidades exigen que no quede ningún compromiso suyo posterior.
+    const recompuestas = [...actuales.keys()].filter(r => {
+      const nuevas = propuestas.get(r);
+      return !nuevas || [...nuevas].sort().join("|") !== [...actuales.get(r)!].sort().join("|");
+    });
+    const compromisosAfectados = (instante: number) => recompuestas.length && this.compromisosCanchas
+      ? this.compromisosCanchas(id, recompuestas, instante, ahora) : [];
     let desde: number;
     const minimo = Math.max(Math.ceil(ahora / 1000) * 1000, (anterior?.desde ?? -Infinity) + 1000);
     if (entrada.vigenciaDesde !== undefined) {
@@ -210,8 +262,15 @@ export class ConfiguracionCanchasCf01 {
       if (explicita === undefined) throw new ErrorCf01(400);
       if (explicita < ahora || (anterior && explicita <= anterior.desde)) throw new ErrorCf01(409, "vigencia_invalida");
       desde = explicita;
+      const conflictos = compromisosAfectados(desde);
+      if (conflictos.length) {
+        throw new ErrorCf01(409, "ocupacion_incompatible", { ...detalleConflictos(conflictos),
+          vigenciaSugerida: civilCf01(Math.ceil(Math.max(...conflictos.map(c => c.finMs)) / 1000) * 1000) });
+      }
     } else {
       desde = minimo;
+      const posteriores = compromisosAfectados(desde);
+      if (posteriores.length) desde = Math.max(desde, Math.ceil(Math.max(...posteriores.map(c => c.finMs)) / 1000) * 1000);
       for (let intento = 0; intento < MAX_DESPLAZAMIENTOS; intento++) {
         const fin = this.gestion.finCompromisoQueAbarca(id, desde, ahora);
         if (fin === undefined) break;
@@ -221,12 +280,14 @@ export class ConfiguracionCanchasCf01 {
     const vigenciaDesde = civilCf01(desde);
     const propuesta = { revisionEsperada: entrada.revisionEsperada, vigenciaDesde, altasUnidades,
       asignaciones: asignacionesPropuestas };
-    const preparada = prepararRevisionEspacial(this.espacio, id, propuesta, desde, this.nuevoId);
+    const fuera = new Set([...salen, ...[...historicas].filter(r => !enUltima.has(r))]);
+    const preparada = prepararRevisionEspacial(this.espacio, id, propuesta, desde, this.nuevoId, fuera);
     if (!preparada) throw new ErrorCf01(409, "division_invalida");
 
     // 6. Revisión espacial protegida: compromisos que abarcan `desde` o posteriores sobre unidades afectadas.
     if (this.gestion.bloqueaRevision(id, desde, anterior, preparada.revision.asignaciones, ahora)) {
-      throw new ErrorCf01(409, "ocupacion_incompatible");
+      const conflictos = compromisosAfectados(desde);
+      throw new ErrorCf01(409, "ocupacion_incompatible", conflictos.length ? detalleConflictos(conflictos) : undefined);
     }
 
     // 7. Revisión espacial con la huella de la propuesta canónica.
@@ -250,6 +311,7 @@ export class ConfiguracionCanchasCf01 {
     const noActivados: { recursoId: string; pendientes: PendienteCancha[] }[] = [];
     const activos = new Set(existentes.filter(c => c.activo).map(c => c.recursoId));
     for (const recursoId of [...new Set(entrada.activar.map(resolver))]) {
+      if (!todos.includes(recursoId)) throw new ErrorCf01(409, "division_invalida");
       if (activos.has(recursoId)) continue;
       const pendientes: PendienteCancha[] = [...(horario ? [] : ["horario" as const]),
         ...(politica ? [] : ["politica_comercial" as const])];
@@ -276,9 +338,12 @@ export class ConfiguracionCanchasCf01 {
     if (!this.gestion.cubre(id, { inicio: ventana.inicio, fin: ventana.inicio + 1, revision }, ahora)) {
       throw new ErrorCf01(409, "compromisos_no_acreditados");
     }
+    // 12. D-08: una salida ya vigente se materializa en la misma transacción; una programada, al llegar su vigencia.
+    if (salen.size && desde <= ahora) this.materializar?.(id, ahora);
     return { revisionEspacial: revision, vigenteDesde: vigenciaDesde,
       recursosCreados: creados.map(({ ref, recursoId, nombre }) => ({ ref, recursoId, nombre })),
-      activados, noActivados, declaracionId: declaracion.declaracionId, compromisosRegistrados };
+      activados, noActivados, declaracionId: declaracion.declaracionId, compromisosRegistrados,
+      retirados, separados };
   }
 
   private estadoEn(id: string, ahora: number) {
@@ -298,9 +363,28 @@ export class ConfiguracionCanchasCf01 {
     const declaracion: DeclaracionCf01 | { estado: "ausente" } = base === undefined ? { estado: "ausente" }
       : this.declaraciones.listarDeclaraciones(id, ahora, LIMITES_CONFIGURACION_CANCHAS.historial)
         .find(d => d.revisionEspacial === base.revision) ?? { estado: "ausente" };
-    const canchas = this.canchas.canchas(id).map(cancha => {
+    // D-08 (ADM01): canchas fuera de la distribución (retiradas o separadas) y salidas programadas.
+    const historicas = new Set(historia.flatMap(r => r.asignaciones.map(a => a.recursoId)));
+    const salidasProgramadas = historia.filter(r => r.desde > ahora).flatMap(r => {
+      const previa = historia.filter(x => x.desde < r.desde).at(-1);
+      const papelesPrevios = papeles(previa);
+      const enRevision = new Set(r.asignaciones.map(a => a.recursoId));
+      return (previa?.asignaciones ?? []).filter(a => !enRevision.has(a.recursoId)).map(a => ({ recursoId: a.recursoId,
+        desde: new Date(r.desde).toISOString(),
+        motivo: papelesPrevios.get(a.recursoId)?.tipo === "independiente" ? "retiro" as const : "separacion" as const }));
+    });
+    const todasLasCanchas = this.canchas.canchas(id);
+    const nombres = new Map(todasLasCanchas.map(c => [c.recursoId, c.nombre]));
+    const canchas = todasLasCanchas.map(cancha => {
       const papel = roles.get(cancha.recursoId);
       const papelVigente = rolesVigentes.get(cancha.recursoId)?.tipo ?? null;
+      const fuera = !papel && historicas.has(cancha.recursoId);
+      if (fuera) {
+        return { recursoId: cancha.recursoId, nombre: cancha.nombre, activo: cancha.activo && papelVigente !== null,
+          tipo: "independiente" as const, papelVigente, fueraDeDistribucion: true,
+          configuracionComercial: this.preparacion.configuracionComercial(cancha.recursoId), publicable: false,
+          pendientes: [] as PendienteCancha[] };
+      }
       const pendientes: PendienteCancha[] = [
         ...(papel ? [] : ["asignacion_espacial" as const]),
         ...(horario ? [] : ["horario" as const]),
@@ -311,14 +395,15 @@ export class ConfiguracionCanchasCf01 {
         ...(papel && papelVigente === null ? ["vigencia_programada" as const] : []),
       ];
       return { recursoId: cancha.recursoId, nombre: cancha.nombre, activo: cancha.activo, ...(papel ?? { tipo: "independiente" }),
-        papelVigente, configuracionComercial: this.preparacion.configuracionComercial(cancha.recursoId),
+        papelVigente, fueraDeDistribucion: false, configuracionComercial: this.preparacion.configuracionComercial(cancha.recursoId),
         publicable: pendientes.length === 0, pendientes };
     });
+    const enDistribucion = canchas.filter(c => !c.fueraDeDistribucion);
     const siguientePaso: SiguientePaso = !horario ? "registrar_horario"
       : !politica ? "registrar_politica_comercial"
-        : canchas.length === 0 || canchas.some(c => c.pendientes.includes("asignacion_espacial")) ? "configurar_canchas"
+        : enDistribucion.length === 0 || enDistribucion.some(c => c.pendientes.includes("asignacion_espacial")) ? "configurar_canchas"
           : !cubierta ? "declarar_compromisos"
-            : canchas.some(c => !c.activo) ? "activar_canchas"
+            : enDistribucion.some(c => !c.activo) ? "activar_canchas"
               : !validacion ? "validacion_tecnica_pendiente" : "listo";
     return {
       establecimientoId: id, consultadaEn: new Date(ahora).toISOString(),
@@ -328,6 +413,7 @@ export class ConfiguracionCanchasCf01 {
       horario: horario ? "registrado" : "pendiente", politicaComercial: politica ? "registrada" : "pendiente",
       validacionTecnica: validacion ? "vigente" : "pendiente", cobertura: cubierta ? "acreditada" : "indeterminada",
       declaracion, canchas, siguientePaso,
+      salidasProgramadas: salidasProgramadas.map(s => ({ ...s, nombre: nombres.get(s.recursoId) ?? s.recursoId })),
     };
   }
 }

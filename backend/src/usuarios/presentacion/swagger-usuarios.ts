@@ -13,6 +13,11 @@ export interface ExtensionOpenApiPiloto {
   readonly parameters?: Record<string, unknown>;
   readonly headers?: Record<string, unknown>;
   readonly securitySchemes?: Record<string, unknown>;
+  /**
+   * ADM01: ampliaciones descritas sobre operaciones ya documentadas por otra extensión, bajo una clave de extensión
+   * `x-…` propia. No modifica la forma histórica de la operación (su retirada reconstruye exactamente la anterior).
+   */
+  readonly ampliaciones?: Readonly<{ clave: `x-${string}`; operaciones: Readonly<Record<string, Readonly<Record<string, unknown>>>> }>;
 }
 
 const METODOS_HTTP = new Set(["get", "put", "post", "delete", "patch", "options", "head", "trace"]);
@@ -167,6 +172,16 @@ export function construirDocumentoOpenApiPiloto(
     mezclarSeccionComponentes(parameters, ext.parameters, "parameters");
     mezclarSeccionComponentes(headers, ext.headers, "headers");
     mezclarSeccionComponentes(securitySchemes, ext.securitySchemes, "securitySchemes");
+  }
+  for (const ext of extensiones) {
+    if (!ext.ampliaciones) continue;
+    for (const [ruta, metodos] of Object.entries(ext.ampliaciones.operaciones)) {
+      for (const [metodo, ampliacion] of Object.entries(metodos)) {
+        const op = paths[ruta]?.[metodo] as Record<string, unknown> | undefined;
+        if (!op || ext.ampliaciones.clave in op) throw new Error(`Ampliación OpenAPI sin operación única: ${metodo.toUpperCase()} ${ruta}`);
+        op[ext.ampliaciones.clave] = ampliacion;
+      }
+    }
   }
 
   const components: Record<string, unknown> = {

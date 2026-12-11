@@ -83,7 +83,9 @@ export function crearHttpDisponibilidad(gestion: GestionHorarioM04, origen: stri
       const estado = error instanceof ErrorM04 ? error.estado : 503;
       if (estado === 401) res.setHeader("WWW-Authenticate", DESAFIO_SESION);
       responder(res, estado, estado === 409 && error instanceof ErrorM04
-        ? { error: error.codigo, mensaje: "La configuración no cumple las precondiciones de la operación." }
+        ? error.codigo === "horario_incompatible"
+          ? { error: error.codigo, mensaje: "El horario nuevo deja fuera compromisos ya registrados.", ...error.detalle }
+          : { error: error.codigo, mensaje: "La configuración no cumple las precondiciones de la operación." }
         : ERRORES_M04[estado as keyof typeof ERRORES_M04]);
     } finally {
       req.resume();

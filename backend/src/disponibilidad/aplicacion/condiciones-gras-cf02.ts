@@ -187,6 +187,7 @@ export class CondicionesGrasCF02 implements FuenteCondicionesCF02 {
     // Unidades M03 sobre una sola revisión espacial.
     const unidades = unidadesDeSeleccion(this.d.m03, corte, { establecimientoId, recursoId, inicioMs, finMs });
     if (unidades.estado === "cambio" || unidades.estado === "ambigua") return fallo("SELECCION_INCOMPATIBLE");
+    if (unidades.estado === "fuera") return sin("No disponible", recursoId);
     if (unidades.estado !== "resuelta") return sin("Por verificar", recursoId);
     const periodo = { unidades: unidades.unidades, inicioMs, finMs };
 

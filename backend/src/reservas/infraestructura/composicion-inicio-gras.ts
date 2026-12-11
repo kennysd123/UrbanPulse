@@ -176,7 +176,8 @@ export type DependenciasComposicionInicioGras = Readonly<{
 
 export function crearEvaluadorObs01Real(autoridad: AutoridadPilotoM04): EvaluadorObs01Aislado {
   return (_db, consulta) => {
-    const res = autoridad.evaluarComercialGras(consulta.establecimientoId, consulta.ahoraMs);
+    const res = autoridad.evaluarComercialGras(consulta.establecimientoId, consulta.ahoraMs,
+      { desdeMs: consulta.desdeMs, hastaMs: consulta.hastaMs });
     if (res.estado !== "acreditado") return res;
     return {
       estado: "acreditado",
@@ -494,12 +495,15 @@ export function componerInicioComercialGras(deps: DependenciasComposicionInicioG
     }),
   };
 
-  const autenticarSesionCliente = async (token: string): Promise<Actor | null> => {
+  const autenticarSesionCliente = async (token: string, rolExigido?: Actor["rol"]): Promise<Actor | null> => {
     const huella = deps.secretos.huellaToken(token);
     if (!huella) return null;
     const res = deps.acceso.resolverPrincipal(token);
     if (res.estado !== "autenticado") return null;
-    const rol = res.principal.roles.includes("cliente")
+    // D-11 (ADM01): con varios roles, el actor asume el rol que exige la operación si la cuenta lo tiene.
+    const rol = rolExigido && res.principal.roles.includes(rolExigido)
+      ? rolExigido
+      : res.principal.roles.includes("cliente")
       ? "cliente"
       : res.principal.roles.includes("propietario")
         ? "propietario"

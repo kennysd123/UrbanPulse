@@ -15,7 +15,8 @@ export const conflictosCf01 = [...conflictosCf01Base,
   "nombre_duplicado", "division_invalida", "declaracion_incompleta", "declaracion_inactiva"] as const;
 type Conflicto = typeof conflictosCf01[number];
 export class ErrorCf01 extends Error {
-  constructor(readonly estado: 400 | 401 | 403 | 404 | 409 | 413 | 415 | 503, readonly codigo?: Conflicto) {
+  constructor(readonly estado: 400 | 401 | 403 | 404 | 409 | 413 | 415 | 503, readonly codigo?: Conflicto,
+    readonly detalle?: Readonly<Record<string, unknown>>) {
     super("Operación CF01 denegada");
   }
 }
@@ -85,12 +86,16 @@ export class GestionOcupacionCf01 {
   configurar(token: string | undefined, id: string, clave: string, propuesta: PropuestaEspacialCf01) {
     const canonica = canonizarPropuestaEspacial(propuesta);
     return this.mutar(token, id, clave, "configuracion", canonica, (actor, ahora) => {
-      const ultima = this.espacio.revisiones(id).at(-1);
+      const historia = this.espacio.revisiones(id);
+      const ultima = historia.at(-1);
       if ((ultima?.revision ?? null) !== propuesta.revisionEsperada) throw new ErrorCf01(409, "revision_desactualizada");
       const desde = instanteCivilCf01(propuesta.vigenciaDesde);
       if (desde === undefined) throw new ErrorCf01(400);
       if (desde < ahora || (ultima && desde <= ultima.desde)) throw new ErrorCf01(409, "vigencia_invalida");
-      const preparada = prepararRevisionEspacial(this.espacio, id, propuesta, desde, this.nuevoId);
+      // D-08 (ADM01): las canchas que salieron de la distribución no se reasignan desde el editor de bajo nivel.
+      const enUltima = new Set((ultima?.asignaciones ?? []).map(a => a.recursoId));
+      const fuera = new Set(historia.flatMap(r => r.asignaciones.map(a => a.recursoId)).filter(r => !enUltima.has(r)));
+      const preparada = prepararRevisionEspacial(this.espacio, id, propuesta, desde, this.nuevoId, fuera);
       if (!preparada) throw new ErrorCf01(400);
       this.exigirCobertura(id, { inicio: desde, fin: desde + 1, revision: preparada.revision.revision,
         huellaPropuesta: canonica }, ahora);
