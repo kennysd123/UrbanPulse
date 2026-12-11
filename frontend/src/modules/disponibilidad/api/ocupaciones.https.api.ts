@@ -1,5 +1,7 @@
 import { ApiError, callRaw } from "../../../shared/api/httpClient";
 import {
+  isValidAgendaOperativa,
+  type AgendaOperativa,
   isValidCf01Ocupacion,
   isValidCf01Ventana,
   type CF01Alta,
@@ -148,5 +150,22 @@ export async function revokeOccupationHttps(
   if (!isValidCf01Ocupacion(data)) {
     throw new ApiError(502, [], "respuesta_invalida_cf01");
   }
+  return data;
+}
+
+/** UX02 R3 (OBS-VP-10): agenda operativa centralizada [desde, hasta) — máximo 7 días, respuesta completa. */
+export async function getAgendaOperativaHttps(
+  establecimientoId: string,
+  params: { desde: string; hasta: string },
+  signal?: AbortSignal,
+): Promise<AgendaOperativa> {
+  const qs = new URLSearchParams({ desde: params.desde, hasta: params.hasta, zona: "America/Lima" });
+  const response = await callRaw(
+    `/v1/propietario/establecimientos/${encodeURIComponent(establecimientoId)}/agenda-operativa?${qs.toString()}`,
+    { method: "GET", credentials: "include", redirect: "error", signal: withTimeout(signal) },
+  );
+  if (response.status !== 200) await parseError(response);
+  const data = await response.json().catch(() => null);
+  if (!isValidAgendaOperativa(data)) throw new ApiError(502, [], "respuesta_invalida_agenda");
   return data;
 }

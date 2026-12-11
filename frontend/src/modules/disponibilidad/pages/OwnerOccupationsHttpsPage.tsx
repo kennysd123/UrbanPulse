@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import {
   clearPendingOperation,
   createIdempotencyKey,
@@ -11,7 +11,7 @@ import {
 import { Cf01Icon, CivilDateTimePicker } from "../../../shared/components/Cf01Ui";
 import "../../../shared/components/cf01.css";
 import { Loading } from "../../../shared/components/States";
-import { formatearFechaHora, formatearHora } from "../../../shared/format/fechaHora";
+import { formatearHora } from "../../../shared/format/fechaHora";
 import { formatLimaDateLabel } from "../../../shared/utils/civilDateTime";
 import {
   getOwnerEstablishmentHttps,
@@ -27,6 +27,7 @@ import {
 import { loginRoute } from "../../usuarios";
 import {
   createOccupationHttps,
+  getAgendaOperativaHttps,
   listOccupationsHttps,
   occupationsEntryHttpsRoute,
   ownerOccupationsHttpsRoute,
@@ -43,12 +44,23 @@ import {
   type CF01Revision,
   type CF01Revocacion,
   type CF01Ventana,
+  type AgendaEntrada,
+  type AgendaOperativa,
 } from "../types/ocupaciones.https";
+import { buildTimelineTicks, describeOccupationVisual } from "../utils/timelineLayout";
 import {
-  buildTimelineTicks,
-  describeOccupationVisual,
-  projectOccupationsToTimeline,
-} from "../utils/timelineLayout";
+  CANALES_AGENDA,
+  FILTROS_ORIGEN_AGENDA,
+  describirEntradaAgenda,
+  duracionCivil,
+  entradasEnConflicto,
+  etiquetaBreveEntrada,
+  explicarConflicto,
+  ordenarCanchasAgenda,
+  proyectarAgenda,
+  rangoHorasCivil,
+  type FiltroOrigenAgenda,
+} from "../utils/agendaOperativa";
 
 const PENDING_SCOPE = "p16-ocupaciones";
 
@@ -88,12 +100,30 @@ const CANALES: { value: CF01ExternoCanal; label: string }[] = [
   { value: "otro", label: "Otro (requiere motivo)" },
 ];
 
+function claveEntrada(e: AgendaEntrada): string {
+  return `${e.origen}:${e.reservaId ?? e.ocupacionId ?? e.recursoId}:${e.periodo.inicio}`;
+}
+
+function tipoCf01(filtro: FiltroOrigenAgenda): CF01OcupacionTipo | undefined {
+  return filtro === "restriccion" || filtro === "compromiso_externo" ? filtro : undefined;
+}
+
+/** Fin exclusivo para la agenda: «…T23:59:59» cubre el día completo hasta las 00:00 del día siguiente. */
+function finExclusivo(hasta: string): string {
+  return hasta.endsWith("T23:59:59") ? `${addCivilDays(hasta.slice(0, 10), 1)}T00:00:00` : hasta;
+}
+
+export type DetalleReservaAgendaProps = { establecimientoId: string; reservaId: string; recursoId: string; fecha: string };
+
 export function OwnerOccupationsHttpsPage({
   establecimientoId,
   onNavigate,
+  renderDetalleReserva,
 }: {
   establecimientoId: string;
   onNavigate: (to: string) => void;
+  /** UX02 R3: resumen financiero de una Reserva, compuesto por la aplicación con el módulo de reservas. */
+  renderDetalleReserva?: (props: DetalleReservaAgendaProps) => ReactNode;
 }) {
   const {
     status,
@@ -105,7 +135,7 @@ export function OwnerOccupationsHttpsPage({
   } = useIdentityIsolation("propietario");
 
   const validId = isValidEstablishmentId(establecimientoId);
-  const [placeName, setPlaceName] = useState(establecimientoId);
+  const [placeName, setPlaceName] = useState("");
   const [resources, setResources] = useState<M03Recurso[]>([]);
   const [espacio, setEspacio] = useState<CF01Espacio | null>(null);
   const [ventana, setVentana] = useState<CF01Ventana | null>(null);
@@ -116,9 +146,11 @@ export function OwnerOccupationsHttpsPage({
   const [desde, setDesde] = useState(`${defaultDay}T00:00:00`);
   const [hasta, setHasta] = useState(`${defaultDay}T23:59:59`);
   const [filterRecursoId, setFilterRecursoId] = useState<string>("");
-  const [filterTipo, setFilterTipo] = useState<"" | CF01OcupacionTipo>("");
+  const [filterTipo, setFilterTipo] = useState<FiltroOrigenAgenda>("");
   const [showAllRevisions, setShowAllRevisions] = useState(false);
-  const [showMultiCourtView, setShowMultiCourtView] = useState(false);
+  const [agenda, setAgenda] = useState<AgendaOperativa | null>(null);
+  const [agendaError, setAgendaError] = useState<string>();
+  const [seleccion, setSeleccion] = useState<AgendaEntrada | null>(null);
 
   const [loading, setLoading] = useState(true);
   const [loadingMore, setLoadingMore] = useState(false);
@@ -173,8 +205,11 @@ export function OwnerOccupationsHttpsPage({
     setCreateInicio(`${day}T${hh}:00:00`);
     setCreateFin(`${endDay}T${endHh}:00:00`);
     setActionError(undefined);
+    setSeleccion(null);
+    setEditingRow(null);
+    setRevokingRow(null);
     setActionNotice(
-      `Horario ${formatearHora(`${hh}:00`)} – ${formatearHora(`${endHh}:00`)} preseleccionado para ${resourceNames[recursoId] ?? "el recurso"}. Revisa los datos y confirma el registro.`,
+      `Preparando registro en ${resourceNames[recursoId] ?? "la cancha"} · ${formatLimaDateLabel(`${day}T00:00:00`)} · ${formatearHora(`${hh}:00`)} – ${formatearHora(`${endHh}:00`)}. Revisa los datos y confirma el registro.`,
     );
     createFormRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" });
   }
@@ -182,6 +217,8 @@ export function OwnerOccupationsHttpsPage({
   useEffect(() => {
     setVentana(null);
     setItems([]);
+    setAgenda(null);
+    setSeleccion(null);
     setEspacio(null);
     setResources([]);
     setLoadError(undefined);
@@ -206,7 +243,7 @@ export function OwnerOccupationsHttpsPage({
       return;
     }
     if (!isValidPeriodo({ inicio: desde, fin: hasta, zona: "America/Lima" }) || desde >= hasta) {
-      setLoadError("El periodo de consulta debe ser un rango válido (inicio anterior al fin) en formato YYYY-MM-DDTHH:mm:ss (America/Lima).");
+      setLoadError("El periodo de consulta no es válido: el inicio debe ser anterior al fin.");
       setLoading(false);
       return;
     }
@@ -225,19 +262,33 @@ export function OwnerOccupationsHttpsPage({
           desde,
           hasta,
           recursoId: filterRecursoId || undefined,
-          tipo: filterTipo || undefined,
+          tipo: tipoCf01(filterTipo),
           limite: 25,
         },
         req.signal,
       ),
+      getAgendaOperativaHttps(establecimientoId, { desde, hasta: finExclusivo(hasta) }, req.signal)
+        .then((a) => ({ a, error: undefined as string | undefined }))
+        .catch((err) => {
+          if (err instanceof Error && err.name === "AbortError") throw err;
+          const status = (err as { status?: number }).status;
+          return {
+            a: null,
+            error: status === 400
+              ? "El calendario centralizado admite periodos de hasta 7 días. Reduce el periodo para ver reservas y ocupaciones juntas."
+              : "No pudimos cargar las reservas confirmadas en el calendario. Actualiza la agenda para reintentar.",
+          };
+        }),
     ])
-      .then(([est, resList, esp, win]) => {
+      .then(([est, resList, esp, win, ag]) => {
         if (!req.isCurrent()) return;
         setPlaceName(est.nombrePublico);
         setResources(resList.recursos);
         setEspacio(esp);
         setVentana(win);
         setItems(win.ocupaciones);
+        setAgenda(ag.a);
+        setAgendaError(ag.error);
         setCreateRecursoId((prev) => prev || resList.recursos[0]?.recursoId || "");
         setLoading(false);
       })
@@ -265,7 +316,7 @@ export function OwnerOccupationsHttpsPage({
           desde,
           hasta,
           recursoId: filterRecursoId || undefined,
-          tipo: filterTipo || undefined,
+          tipo: tipoCf01(filterTipo),
           cursor: ventana.cursorSiguiente,
           limite: 25,
         },
@@ -301,27 +352,51 @@ export function OwnerOccupationsHttpsPage({
     [desde, hasta],
   );
 
-  const timelineBlocks = useMemo(
-    () => projectOccupationsToTimeline(visibleItems, desde, hasta),
-    [visibleItems, desde, hasta],
+  // Lleva el detalle a la vista al elegir un bloque (el panel está debajo del calendario).
+  useEffect(() => {
+    if (!seleccion) return;
+    document.querySelector("[data-testid=agenda-detalle]")?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+  }, [seleccion]);
+
+  const nombresAgenda = useMemo(() => {
+    const map: Record<string, string> = { ...resourceNames };
+    for (const c of agenda?.canchas ?? []) map[c.recursoId] = c.nombre;
+    return map;
+  }, [agenda, resourceNames]);
+
+  // UX02 R3: columnas = todas las canchas de la agenda (también sin entradas), agrupando completa y divisiones.
+  const laneResources = useMemo(() => {
+    const ordenadas = agenda
+      ? ordenarCanchasAgenda(agenda.canchas)
+      : resources.map((r) => ({ cancha: { recursoId: r.recursoId, nombre: r.nombre, activo: true, tipo: "independiente" as const }, grupo: null }));
+    const lanes = ordenadas.map(({ cancha, grupo }) => ({
+      recursoId: cancha.recursoId,
+      nombre: cancha.nombre,
+      grupo,
+      sub: cancha.tipo === "completa" ? "Cancha completa" : cancha.tipo === "division" ? "División"
+        : cancha.tipo === "sin_espacio" ? "Sin espacio asignado" : "Cancha independiente",
+      tipo: cancha.tipo,
+    }));
+    return filterRecursoId ? lanes.filter((l) => l.recursoId === filterRecursoId) : lanes;
+  }, [agenda, resources, filterRecursoId]);
+
+  const agendaEntradas = useMemo(
+    () => (agenda?.entradas ?? []).filter((e) => !filterTipo || e.origen === filterTipo),
+    [agenda, filterTipo],
   );
 
-  const laneResources = useMemo(() => {
-    if (filterRecursoId) {
-      return resources.filter((r) => r.recursoId === filterRecursoId);
-    }
-    if (showMultiCourtView && resources.length > 0) {
-      return resources;
-    }
-    const idsInItems = [...new Set(visibleItems.map((i) => i.recursoId))];
-    if (idsInItems.length > 0) {
-      return idsInItems.map((id) => ({
-        recursoId: id,
-        nombre: resourceNames[id] ?? id,
-      }));
-    }
-    return resources.slice(0, 1);
-  }, [filterRecursoId, showMultiCourtView, resources, visibleItems, resourceNames]);
+  // UX02 R3: 40 px por hora en vistas de hasta 30 horas (un día = 960 px) para que cada bloque sea legible.
+  const alturaCalendario = useMemo(() => {
+    const a = Date.parse(`${desde}Z`);
+    const b = Date.parse(`${finExclusivo(hasta)}Z`);
+    const horas = Number.isFinite(a) && Number.isFinite(b) && b > a ? (b - a) / 3_600_000 : 24;
+    return horas <= 30 ? Math.max(520, Math.round(horas * 40)) : 520;
+  }, [desde, hasta]);
+
+  const timelineBlocks = useMemo(
+    () => proyectarAgenda(agendaEntradas, desde, hasta, laneResources.map((l) => l.recursoId)),
+    [agendaEntradas, desde, hasta, laneResources],
+  );
 
   async function runMutation(payload: PendingP16Payload, key: string) {
     if (submitLock.current || !identityKey) return;
@@ -333,15 +408,19 @@ export function OwnerOccupationsHttpsPage({
 
     try {
       if (payload.op === "create") {
-        const created = await createOccupationHttps(establecimientoId, payload.body, key);
-        setActionNotice(`Registro creado (${created.ocupacionId}, revisión ${created.revision}).`);
+        await createOccupationHttps(establecimientoId, payload.body, key);
+        const alta = payload.body;
+        const etiqueta = alta.tipo === "restriccion"
+          ? CATEGORIAS.find((c) => c.value === alta.categoria)?.label.replace(" (requiere motivo)", "") ?? "Restricción"
+          : "Alquiler fuera de UrbanPulse";
+        setActionNotice(`Registrado: ${etiqueta} en ${resourceNames[payload.body.recursoId] ?? "la cancha"} · ${formatLimaDateLabel(payload.body.periodo.inicio)} · ${rangoHorasCivil(payload.body.periodo.inicio, payload.body.periodo.fin)}.`);
       } else if (payload.op === "patch") {
-        const updated = await updateOccupationHttps(establecimientoId, payload.ocupacionId, payload.body, key);
-        setActionNotice(`Corrección guardada (${updated.ocupacionId}, revisión ${updated.revision}).`);
+        await updateOccupationHttps(establecimientoId, payload.ocupacionId, payload.body, key);
+        setActionNotice(`Corrección guardada: ${formatLimaDateLabel(payload.body.periodo.inicio)} · ${rangoHorasCivil(payload.body.periodo.inicio, payload.body.periodo.fin)}.`);
         setEditingRow(null);
       } else {
-        const revoked = await revokeOccupationHttps(establecimientoId, payload.ocupacionId, payload.body, key);
-        setActionNotice(`Ocupación revocada (${revoked.ocupacionId}, revisión ${revoked.revision}).`);
+        await revokeOccupationHttps(establecimientoId, payload.ocupacionId, payload.body, key);
+        setActionNotice("Registro revocado. El horario vuelve a quedar libre de esta ocupación.");
         setRevokingRow(null);
       }
       clearPendingOperation(identityKey, establecimientoId, PENDING_SCOPE);
@@ -367,10 +446,35 @@ export function OwnerOccupationsHttpsPage({
         setPendingOp(null);
         if (info.requiresReload) setConflictReloadNeeded(true);
       }
-      setActionError(info.code ? `[${info.code}] ${info.message}` : info.message);
+      if (info.code === "ocupacion_incompatible" && payload.op !== "revoke") {
+        setActionError(await explicarRechazo(payload));
+        setConflictReloadNeeded(true);
+      } else {
+        setActionError(info.message);
+      }
     } finally {
       submitLock.current = false;
       setSubmitting(false);
+    }
+  }
+
+  /** OBS-VP-11: explica el rechazo autoritativo del backend con las entradas de la agenda que coinciden. */
+  async function explicarRechazo(payload: Exclude<PendingP16Payload, { op: "revoke" }>): Promise<string> {
+    const { recursoId, periodo } = payload.body;
+    const alta = payload.op === "create" ? payload.body : null;
+    const accion = !alta ? "esta corrección"
+      : alta.tipo === "compromiso_externo" ? "este alquiler"
+        : ({ mantenimiento: "este mantenimiento", limpieza: "esta limpieza", reparacion: "esta reparación",
+          cierre_temporal: "este cierre temporal" } as Record<string, string>)[alta.categoria] ?? "esta restricción";
+    try {
+      const vista = await getAgendaOperativaHttps(establecimientoId, { desde: periodo.inicio, hasta: periodo.fin });
+      const nombres = Object.fromEntries(vista.canchas.map((c) => [c.recursoId, c.nombre]));
+      const propia = payload.op === "patch" ? payload.ocupacionId : undefined;
+      const conflictos = entradasEnConflicto(vista.entradas, recursoId, periodo.inicio, periodo.fin)
+        .filter((e) => e.ocupacionId === undefined || e.ocupacionId !== propia);
+      return explicarConflicto(accion, conflictos, recursoId, nombres);
+    } catch {
+      return explicarConflicto(accion, [], recursoId, resourceNames);
     }
   }
 
@@ -381,7 +485,7 @@ export function OwnerOccupationsHttpsPage({
     }
     const revEsp = espacio?.revisionUltima ?? espacio?.revision;
     if (!revEsp) {
-      setActionError("No existe una revisión espacial registrada (revisionEspacialEsperada). Configura primero el espacio en UI-P18.");
+      setActionError("Primero configura tus canchas en «Configuración de canchas»; después podrás registrar ocupaciones.");
       return;
     }
     const periodo = { inicio: createInicio.trim(), fin: createFin.trim(), zona: "America/Lima" as const };
@@ -504,8 +608,8 @@ export function OwnerOccupationsHttpsPage({
     <div className="cf01-page">
       <header className="cf01-page-header">
         <div>
-          <div className="m02-eyebrow">Agenda operativa · UI-P16</div>
-          <h1 className="m02-page-title">{placeName}</h1>
+          <div className="m02-eyebrow">Agenda operativa</div>
+          <h1 className="m02-page-title">{placeName || "Agenda operativa"}</h1>
           <p className="m02-page-subtitle">
             Administra bloqueos de horario y compromisos externos de tus canchas.
           </p>
@@ -532,10 +636,10 @@ export function OwnerOccupationsHttpsPage({
               <Cf01Icon kind="coverage" size={18} />
             </span>
             <div>
-              <span className="cf01-status-label">Cobertura</span>
+              <span className="cf01-status-label">Reservas externas</span>
               <div className="cf01-status-value">
                 <span className={ventana.cobertura === "acreditada" ? "cf01-badge is-ok" : "cf01-badge is-warn"}>
-                  {ventana.cobertura}
+                  {ventana.cobertura === "acreditada" ? "Información al día" : "Por actualizar"}
                 </span>
               </div>
             </div>
@@ -556,8 +660,8 @@ export function OwnerOccupationsHttpsPage({
               <Cf01Icon kind="space" size={18} />
             </span>
             <div>
-              <span className="cf01-status-label">Registros visibles</span>
-              <strong className="cf01-status-value">{visibleItems.length}</strong>
+              <span className="cf01-status-label">En el calendario</span>
+              <strong className="cf01-status-value">{agenda ? agendaEntradas.length : visibleItems.length}</strong>
             </div>
           </div>
         </section>
@@ -567,7 +671,7 @@ export function OwnerOccupationsHttpsPage({
         <div className="cf01-alert is-warn" role="status">
           <Cf01Icon kind="info" size={18} />
           <div>
-            <strong>Cobertura indeterminada en este periodo:</strong> no hay una declaración tuya sobre compromisos externos vigente para todo el periodo, o falta la validación técnica del operador. Registra o renueva tu declaración en Configuración de canchas. Mientras tanto, no se admiten registros fuera del periodo cubierto ni se afirman incompatibilidades entre canchas.
+            <strong>Actualiza tu información de reservas externas:</strong> en este periodo no hay una declaración vigente sobre reservas tomadas fuera de UrbanPulse (teléfono, WhatsApp o caja), o falta la validación técnica del operador. Puedes renovarla en «Configuración de canchas». Mientras tanto no se admiten registros en el periodo no cubierto.
           </div>
         </div>
       )}
@@ -583,7 +687,7 @@ export function OwnerOccupationsHttpsPage({
                 <div>
                   <h2 id="p16-timeline-title" className="cf01-card-title">Agenda operativa</h2>
                   <p className="cf01-card-subtitle">
-                    Visualiza las ocupaciones reales dentro de la ventana consultada.
+                    Reservas confirmadas, reservas temporales, mantenimientos y alquileres externos de todas tus canchas.
                   </p>
                 </div>
               </div>
@@ -634,9 +738,9 @@ export function OwnerOccupationsHttpsPage({
                 idPrefix="p16-hasta"
               />
               <label>
-                Recurso
+                Cancha
                 <select value={filterRecursoId} onChange={(e) => setFilterRecursoId(e.target.value)}>
-                  <option value="">Todos los recursos</option>
+                  <option value="">Todas las canchas</option>
                   {resources.map((r) => (
                     <option key={r.recursoId} value={r.recursoId}>{r.nombre}</option>
                   ))}
@@ -644,10 +748,8 @@ export function OwnerOccupationsHttpsPage({
               </label>
               <label>
                 Tipo
-                <select value={filterTipo} onChange={(e) => setFilterTipo(e.target.value as "" | CF01OcupacionTipo)}>
-                  <option value="">Todos los tipos</option>
-                  <option value="restriccion">Restricción operativa</option>
-                  <option value="compromiso_externo">Alquiler fuera de UrbanPulse</option>
+                <select value={filterTipo} onChange={(e) => setFilterTipo(e.target.value as FiltroOrigenAgenda)}>
+                  {FILTROS_ORIGEN_AGENDA.map((f) => <option key={f.value} value={f.value}>{f.label}</option>)}
                 </select>
               </label>
             </div>
@@ -659,15 +761,7 @@ export function OwnerOccupationsHttpsPage({
                   checked={showAllRevisions}
                   onChange={(e) => setShowAllRevisions(e.target.checked)}
                 />
-                <span>Mostrar historial de revisiones anteriores</span>
-              </label>
-              <label className="cf01-inline-check">
-                <input
-                  type="checkbox"
-                  checked={showMultiCourtView}
-                  onChange={(e) => setShowMultiCourtView(e.target.checked)}
-                />
-                <span>Vista multirrecurso (solo datos reales)</span>
+                <span>Mostrar en la lista las versiones anteriores de cada registro</span>
               </label>
             </div>
 
@@ -691,9 +785,15 @@ export function OwnerOccupationsHttpsPage({
 
             {!loading && !loadError && ventana && (
               <>
-                {visibleItems.length === 0 && (
+                {agendaError && (
+                  <div className="cf01-alert is-warn" role="status">
+                    <Cf01Icon kind="info" size={18} />
+                    <div>{agendaError}</div>
+                  </div>
+                )}
+                {agenda && agendaEntradas.length === 0 && (
                   <div className="cf01-empty-box" role="status">
-                    <p>No hay ocupaciones registradas en este periodo.</p>
+                    <p>No hay reservas ni ocupaciones registradas en este periodo.</p>
                     <p className="m02-muted">
                       Las celdas vacías no implican disponibilidad confirmada. Haz clic en cualquier hora del calendario para preparar un registro.
                     </p>
@@ -701,28 +801,43 @@ export function OwnerOccupationsHttpsPage({
                 )}
 
                 <div className="cf01-timeline-scroll">
-                  <div className="cf01-timeline-board" role="region" aria-label="Calendario operativo proporcional">
+                  <div
+                    className="cf01-timeline-board"
+                    role="region"
+                    aria-label="Calendario operativo proporcional"
+                    style={{ "--cf01-track-h": `${alturaCalendario}px` } as CSSProperties}
+                  >
                     <div className="cf01-timeline-axis" aria-hidden="true">
                       {timelineTicks.map((t) => (
                         <div key={t.label} className="cf01-timeline-tick" style={{ top: `${t.pct}%` }}>
-                          <span>{/^\d{2}:\d{2}$/.test(t.label) ? formatearHora(t.label) : t.label}</span>
+                          <span>
+                            {/^\d{2}:\d{2}$/.test(t.label)
+                              ? formatearHora(t.label)
+                              : /^\d{2}\/\d{2} \d{2}:\d{2}$/.test(t.label)
+                                ? `${t.label.slice(0, 5)} ${formatearHora(t.label.slice(6))}`
+                                : t.label}
+                          </span>
                         </div>
                       ))}
                     </div>
 
                     <div
                       className="cf01-timeline-lanes"
-                      style={{ gridTemplateColumns: `repeat(${Math.max(1, laneResources.length)}, minmax(150px, 1fr))` }}
+                      style={{ gridTemplateColumns: `repeat(${Math.max(1, laneResources.length)}, minmax(140px, 1fr))` }}
                     >
                       {laneResources.map((res) => {
-                        const laneBlocks = timelineBlocks.filter((b) =>
-                          laneResources.length === 1 ? true : b.ocupacion.recursoId === res.recursoId,
-                        );
+                        const laneBlocks = timelineBlocks.filter((b) => b.recursoId === res.recursoId);
                         return (
-                          <div key={res.recursoId} className="cf01-timeline-lane">
-                            <div className="cf01-lane-header">
-                              <Cf01Icon kind="space" size={16} />
-                              <span>{res.nombre}</span>
+                          <div
+                            key={res.recursoId}
+                            className={`cf01-timeline-lane${res.tipo === "division" ? " is-division" : ""}`}
+                            data-testid={`agenda-columna-${res.recursoId}`}
+                          >
+                            <div className={`cf01-lane-header${res.grupo ? " is-grupo" : ""}`}>
+                              <span style={{ lineHeight: 1.1, minWidth: 0 }}>
+                                <span className="cf01-lane-name" title={res.nombre}>{res.nombre}</span>
+                                <span className="cf01-lane-sub">{res.sub}</span>
+                              </span>
                             </div>
                             <div className="cf01-lane-track">
                               <div className="cf01-lane-slots" role="group" aria-label={`Horas seleccionables para ${res.nombre}`}>
@@ -742,30 +857,38 @@ export function OwnerOccupationsHttpsPage({
                                 })}
                               </div>
                               {laneBlocks.map((b) => {
-                                const o = b.ocupacion;
-                                const timeRange = `${o.periodo.inicio.slice(11)} – ${o.periodo.fin.slice(11)}`;
+                                const e = b.entrada;
+                                const vis = describirEntradaAgenda(e);
+                                const horas = rangoHorasCivil(e.periodo.inicio, e.periodo.fin);
+                                const origenNombre = nombresAgenda[e.recursoId] ?? "otra cancha";
+                                const etiqueta = b.relacionada ? `No disponible · uso compartido con ${origenNombre}` : vis.label;
+                                const seleccionada = seleccion === e;
                                 return (
-                                  <div
-                                    key={`${o.ocupacionId}-${o.revision}`}
-                                    className={`cf01-timeline-block ${b.toneClass}${o.estado === "revocada" ? " is-revoked" : ""}`}
+                                  <button
+                                    type="button"
+                                    key={`${claveEntrada(e)}-${b.recursoId}`}
+                                    className={`cf01-timeline-block ${b.relacionada ? "is-relacionada" : vis.toneClass}${seleccionada ? " is-seleccionada" : ""}`}
                                     style={{ top: `${b.topPct}%`, height: `${b.heightPct}%` }}
-                                    title={`${b.categoryLabel} · ${resourceNames[o.recursoId] ?? o.recursoId} · ${o.periodo.inicio} – ${o.periodo.fin} (${o.periodo.zona})`}
+                                    title={`${etiqueta} · ${horas}`}
+                                    aria-label={`${etiqueta}, ${res.nombre}, ${horas}. Ver detalle.`}
+                                    data-testid={b.relacionada ? "agenda-bloque-relacionado" : `agenda-bloque-${e.origen}`}
+                                    onClick={() => {
+                                      setSeleccion(e);
+                                      setEditingRow(null);
+                                      setRevokingRow(null);
+                                    }}
                                   >
                                     <span className="cf01-block-icon" aria-hidden="true">
-                                      <Cf01Icon kind={b.icon} size={15} />
+                                      <Cf01Icon kind={b.relacionada ? "space" : vis.icon} size={15} />
                                     </span>
-                                    <div className="cf01-block-body">
-                                      <strong>{b.categoryLabel}</strong>
+                                    <span className="cf01-block-body">
+                                      <strong>{etiquetaBreveEntrada(e, b.relacionada)}</strong>
                                       <span>
-                                        {timeRange}
-                                        {b.crossesMidnight ? " (cruza medianoche)" : ""}
-                                        {(b.clippedStart || b.clippedEnd) ? " · recortado" : ""}
+                                        {horas}
+                                        {b.recortada ? " · continúa fuera del periodo" : ""}
                                       </span>
-                                      {laneResources.length === 1 && resources.length > 1 && (
-                                        <small>{resourceNames[o.recursoId] ?? o.recursoId}</small>
-                                      )}
-                                    </div>
-                                  </div>
+                                    </span>
+                                  </button>
                                 );
                               })}
                             </div>
@@ -780,12 +903,26 @@ export function OwnerOccupationsHttpsPage({
                   <div className="cf01-alert is-info">
                     <Cf01Icon kind="info" size={18} />
                     <div>
-                      Los compromisos externos pertenecen a la agenda privada del propietario y{" "}
-                      <strong>no constituyen reservas confirmadas de UrbanPulse</strong>. Los espacios vacíos{" "}
-                      <strong>no acreditan disponibilidad libre</strong>.
+                      Los alquileres fuera de UrbanPulse son registros tuyos y{" "}
+                      <strong>no son reservas confirmadas de UrbanPulse</strong>. Una reserva temporal no está confirmada:
+                      vence si no se paga. Los bloques rayados indican que la cancha no está disponible porque comparte
+                      espacio con otra ocupada; no son reservas adicionales. Los espacios vacíos{" "}
+                      <strong>no garantizan disponibilidad</strong>.
                     </div>
                   </div>
                   <ul className="cf01-legend-list">
+                    <li className="cf01-legend-item is-reserva">
+                      <Cf01Icon kind="coverage" size={14} />
+                      <span>Reserva confirmada UrbanPulse</span>
+                    </li>
+                    <li className="cf01-legend-item is-retencion">
+                      <Cf01Icon kind="clock" size={14} />
+                      <span>Reserva temporal en curso</span>
+                    </li>
+                    <li className="cf01-legend-item is-relacionada">
+                      <Cf01Icon kind="space" size={14} />
+                      <span>Uso compartido</span>
+                    </li>
                     <li className="cf01-legend-item is-mantenimiento">
                       <Cf01Icon kind="maintenance" size={14} />
                       <span>Mantenimiento</span>
@@ -808,42 +945,15 @@ export function OwnerOccupationsHttpsPage({
                     </li>
                     <li className="cf01-legend-item is-otra">
                       <Cf01Icon kind="other" size={14} />
-                      <span>Otra</span>
+                      <span>Otra restricción</span>
                     </li>
                   </ul>
                 </div>
 
-                {showMultiCourtView && (
-                  <section className="cf01-subpanel" aria-labelledby="multicourt-title">
-                    <h3 id="multicourt-title" className="cf01-subhead">Resumen multirrecurso (datos reales)</h3>
-                    {!espacio || espacio.cobertura !== "acreditada" || espacio.revision === null ? (
-                      <p className="m02-muted">
-                        Vista multirrecurso sin inferencias de compatibilidad: cobertura espacial{" "}
-                        <strong>{espacio?.cobertura ?? "indeterminada"}</strong> o sin revisión espacial aplicable.
-                      </p>
-                    ) : (
-                      <div className="cf01-multicourt-grid">
-                        {espacio.asignaciones.map((a) => {
-                          const activeForCourt = items.filter(
-                            (o) => o.esRevisionActual && o.estado === "vigente" && o.recursoId === a.recursoId,
-                          );
-                          return (
-                            <article key={a.recursoId} className="cf01-assignment-card">
-                              <strong>{resourceNames[a.recursoId] ?? a.recursoId}</strong>
-                              <p className="m02-muted">Unidades: {a.unidades.length}</p>
-                              <p className="m02-muted">Ocupaciones vigentes en ventana: {activeForCourt.length}</p>
-                            </article>
-                          );
-                        })}
-                      </div>
-                    )}
-                  </section>
-                )}
-
                 {visibleItems.length > 0 && (
                   <section className="cf01-subpanel" aria-labelledby="p16-accessible-list-title">
                     <h3 id="p16-accessible-list-title" className="cf01-subhead">
-                      Lista accesible de registros ({visibleItems.length})
+                      Mantenimientos y alquileres externos registrados ({visibleItems.length})
                     </h3>
                     <div className="cf01-list-stack">
                       {visibleItems.map((o) => {
@@ -857,19 +967,18 @@ export function OwnerOccupationsHttpsPage({
                                 </span>
                                 <strong>{resourceNames[o.recursoId] ?? o.recursoId}</strong>
                                 <span>
-                                  {o.tipo === "restriccion" ? `Restricción (${vis.categoryLabel})` : `Compromiso externo (${o.canal})`}
+                                  {o.tipo === "restriccion" ? vis.categoryLabel : `Alquiler fuera de UrbanPulse (${CANALES_AGENDA[o.canal ?? ""] ?? "otro canal"})`}
                                 </span>
                               </div>
                               <div className="cf01-list-badges">
                                 <span className={o.estado === "vigente" ? "cf01-badge is-ok" : "cf01-badge is-neutral"}>
-                                  {o.estado}
+                                  {o.estado === "vigente" ? "Vigente" : "Revocada"}
                                 </span>
-                                <span className="cf01-badge is-neutral">Rev. {o.revision}</span>
-                                <span className="cf01-badge is-neutral">{o.esRevisionActual ? "Actual" : "Histórica"}</span>
+                                {!o.esRevisionActual && <span className="cf01-badge is-neutral">Versión anterior</span>}
                               </div>
                             </div>
                             <p className="m02-muted">
-                              {formatearFechaHora(o.periodo.inicio)} – {formatearFechaHora(o.periodo.fin)}
+                              {formatLimaDateLabel(o.periodo.inicio)} · {rangoHorasCivil(o.periodo.inicio, o.periodo.fin)}
                             </p>
                             {o.motivo && <p className="cf01-motivo-line">Motivo: {o.motivo}</p>}
                             {o.esRevisionActual && o.estado === "vigente" && (
@@ -885,7 +994,7 @@ export function OwnerOccupationsHttpsPage({
                                     setEditMotivo(o.motivo ?? "");
                                   }}
                                 >
-                                  Corregir (PATCH)
+                                  Corregir
                                 </button>
                                 <button
                                   type="button"
@@ -920,18 +1029,20 @@ export function OwnerOccupationsHttpsPage({
 
           {editingRow && (
             <section className="m02-glass-card cf01-card" aria-label="Corregir ocupación">
-              <h2 className="cf01-card-title">Corregir ocupación (rev. esperada {editingRow.revision})</h2>
+              <h2 className="cf01-card-title">
+                Corregir {describeOccupationVisual(editingRow).categoryLabel.toLowerCase()} · {resourceNames[editingRow.recursoId] ?? "cancha"}
+              </h2>
               <div className="cf01-form-stack" style={{ marginTop: "12px" }}>
                 <div className="cf01-dt-row">
                   <CivilDateTimePicker
-                    label="Nuevo inicio (America/Lima)"
+                    label="Nuevo inicio (hora de Lima)"
                     value={editInicio}
                     onChange={setEditInicio}
                     required
                     idPrefix="p16-edit-inicio"
                   />
                   <CivilDateTimePicker
-                    label="Nuevo fin (America/Lima)"
+                    label="Nuevo fin (hora de Lima)"
                     value={editFin}
                     onChange={setEditFin}
                     required
@@ -956,7 +1067,9 @@ export function OwnerOccupationsHttpsPage({
 
           {revokingRow && (
             <section className="m02-glass-card cf01-card" aria-label="Revocar ocupación">
-              <h2 className="cf01-card-title">Revocar ocupación (rev. esperada {revokingRow.revision})</h2>
+              <h2 className="cf01-card-title">
+                Revocar {describeOccupationVisual(revokingRow).categoryLabel.toLowerCase()} · {resourceNames[revokingRow.recursoId] ?? "cancha"}
+              </h2>
               <div className="cf01-form-stack" style={{ marginTop: "12px" }}>
                 <label>
                   Motivo de revocación (obligatorio)
@@ -976,12 +1089,92 @@ export function OwnerOccupationsHttpsPage({
         </div>
 
         <aside className="cf01-col-side">
+          {seleccion && (
+            <section className="m02-glass-card cf01-card" aria-labelledby="agenda-detalle-title" data-testid="agenda-detalle">
+              <div className="cf01-card-header">
+                <div className="cf01-card-title-group">
+                  <span className={`cf01-dot ${describirEntradaAgenda(seleccion).toneClass}`} aria-hidden="true">
+                    <Cf01Icon kind={describirEntradaAgenda(seleccion).icon} size={14} />
+                  </span>
+                  <div>
+                    <h2 id="agenda-detalle-title" className="cf01-card-title">{describirEntradaAgenda(seleccion).label}</h2>
+                    <p className="cf01-card-subtitle">{nombresAgenda[seleccion.recursoId] ?? "Cancha"}</p>
+                  </div>
+                </div>
+                <button type="button" className="m02-btn m02-btn-secondary cf01-btn-sm" onClick={() => setSeleccion(null)}>
+                  Cerrar
+                </button>
+              </div>
+              <div style={{ display: "grid", gap: 6, fontSize: ".92rem" }}>
+                <div><strong>Fecha:</strong> {formatLimaDateLabel(seleccion.periodo.inicio)}</div>
+                <div><strong>Horario:</strong> {rangoHorasCivil(seleccion.periodo.inicio, seleccion.periodo.fin)}</div>
+                <div><strong>Duración:</strong> {duracionCivil(seleccion.periodo.inicio, seleccion.periodo.fin)}</div>
+                {seleccion.origen === "reserva_urbanpulse" && (
+                  <>
+                    <div><strong>Estado:</strong> Confirmada · Origen: UrbanPulse</div>
+                    {seleccion.reservaId && (
+                      <div style={{ overflowWrap: "anywhere" }}>
+                        <strong>Referencia:</strong> <code>{seleccion.reservaId}</code>
+                      </div>
+                    )}
+                  </>
+                )}
+                {seleccion.origen === "retencion_temporal" && (
+                  <div className="m02-muted">
+                    Un cliente está completando el pago. No es una reserva confirmada
+                    {seleccion.venceEn ? `; si no se confirma, el horario se libera a las ${formatearHora(new Date(seleccion.venceEn))}` : ""}.
+                  </div>
+                )}
+                {seleccion.canal && <div><strong>Canal:</strong> {CANALES_AGENDA[seleccion.canal] ?? seleccion.canal}</div>}
+                {seleccion.motivo && <div><strong>Motivo:</strong> {seleccion.motivo}</div>}
+                {seleccion.canchasRelacionadas.length > 0 && (
+                  <div className="m02-muted">
+                    También deja sin disponibilidad a {seleccion.canchasRelacionadas.map((id) => nombresAgenda[id] ?? "otra cancha").join(", ")}
+                    {" "}porque comparten espacio.
+                  </div>
+                )}
+              </div>
+              {seleccion.origen === "reserva_urbanpulse" && seleccion.reservaId && renderDetalleReserva?.({
+                establecimientoId,
+                reservaId: seleccion.reservaId,
+                recursoId: seleccion.recursoId,
+                fecha: seleccion.periodo.inicio.slice(0, 10),
+              })}
+              {(seleccion.origen === "restriccion" || seleccion.origen === "compromiso_externo") && (() => {
+                const fila = items.find((o) => o.ocupacionId === seleccion.ocupacionId && o.esRevisionActual);
+                return fila ? (
+                  <div className="cf01-list-actions">
+                    <button type="button" className="m02-btn m02-btn-secondary cf01-btn-sm" onClick={() => {
+                      setRevokingRow(null);
+                      setEditingRow(fila);
+                      setEditInicio(fila.periodo.inicio);
+                      setEditFin(fila.periodo.fin);
+                      setEditMotivo(fila.motivo ?? "");
+                    }}>
+                      Corregir
+                    </button>
+                    <button type="button" className="m02-btn m02-btn-secondary cf01-btn-sm" onClick={() => {
+                      setEditingRow(null);
+                      setRevokingRow(fila);
+                      setRevokeMotivo("");
+                    }}>
+                      Revocar
+                    </button>
+                  </div>
+                ) : null;
+              })()}
+            </section>
+          )}
+
           {pendingOp && (
             <section className="m02-glass-card cf01-alert is-warn" role="alert">
               <div>
-                <h2>Operación pendiente (resultado incierto)</h2>
+                <h2>Hay un registro con resultado sin confirmar</h2>
                 <p>{pendingOp.uncertainReason}</p>
-                <p className="m02-muted">Idempotency-Key: <code>{pendingOp.idempotencyKey}</code></p>
+                <details className="m02-muted">
+                  <summary>Datos para soporte</summary>
+                  <code>{pendingOp.idempotencyKey}</code>
+                </details>
                 <div className="m02-row" style={{ marginTop: "10px" }}>
                   <button
                     type="button"
@@ -1034,7 +1227,7 @@ export function OwnerOccupationsHttpsPage({
               </label>
 
               <label>
-                Recurso <span className="cf01-req" aria-hidden="true">*</span>
+                Cancha <span className="cf01-req" aria-hidden="true">*</span>
                 <select value={createRecursoId} onChange={(e) => setCreateRecursoId(e.target.value)}>
                   {resources.map((r) => (
                     <option key={r.recursoId} value={r.recursoId}>{r.nombre}</option>
@@ -1059,7 +1252,7 @@ export function OwnerOccupationsHttpsPage({
               )}
 
               <CivilDateTimePicker
-                label="Inicio (America/Lima)"
+                label="Inicio (hora de Lima)"
                 value={createInicio}
                 onChange={setCreateInicio}
                 required
@@ -1067,7 +1260,7 @@ export function OwnerOccupationsHttpsPage({
               />
 
               <CivilDateTimePicker
-                label="Fin (America/Lima)"
+                label="Fin (hora de Lima)"
                 value={createFin}
                 onChange={setCreateFin}
                 required

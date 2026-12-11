@@ -4,9 +4,12 @@ declare const __URBANPULSE_PROFILE__: "https" | "demo";
 
 export {
   detalleReservaGrasRoute,
+  leerEnfoqueReservaPropietario,
   misReservasGrasRoute,
+  ownerReservaGrasEnfocadaRoute,
   ownerReservasGrasEntryRoute,
   ownerReservasGrasRoute,
+  type EnfoqueReservaPropietario,
 } from "./api/reservasGras.https.api";
 
 export const MisReservasGrasHttpsPage = __URBANPULSE_PROFILE__ === "https"
@@ -23,4 +26,9 @@ export const OwnerReservasGrasEntryPage = __URBANPULSE_PROFILE__ === "https"
 
 export const OwnerReservasGrasHttpsPage = __URBANPULSE_PROFILE__ === "https"
   ? lazy(() => import("./pages/OwnerReservasGrasHttpsPage").then((m) => ({ default: m.OwnerReservasGrasHttpsPage })))
+  : () => null;
+
+/** UX02 R3: importes de una Reserva seleccionada en la agenda operativa (composición en la aplicación). */
+export const ResumenReservaAgenda = __URBANPULSE_PROFILE__ === "https"
+  ? lazy(() => import("./components/ResumenReservaAgenda").then((m) => ({ default: m.ResumenReservaAgenda })))
   : () => null;

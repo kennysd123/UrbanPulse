@@ -39,8 +39,25 @@ export type ReservaGrasBase = {
   resumenFinanciero: ResumenFinancieroGras;
 };
 
+/**
+ * UX02 R3 (OBS-VP-09): cancha y establecimiento de la Reserva con los datos actuales del backend
+ * (no es una instantánea histórica). `null` cuando no son legibles.
+ */
+export type IdentificacionReservaGras = {
+  fuente: "datos_actuales";
+  recurso: { nombre: string; activo: boolean } | null;
+  establecimiento: {
+    nombre: string;
+    distrito: string;
+    direccion: string;
+    referencia: string | null;
+    coordenadas: { latitud: number; longitud: number } | null;
+  } | null;
+};
+
 export type ReservaGrasCliente = ReservaGrasBase & {
   procesoId: string;
+  identificacion?: IdentificacionReservaGras | null;
 };
 
 export type ReservaGrasPropietario = ReservaGrasBase & {

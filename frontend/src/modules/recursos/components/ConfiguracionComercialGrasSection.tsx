@@ -233,7 +233,7 @@ export function ConfiguracionComercialGrasSection({
         </div>
         <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
           <span className="m02-badge is-neutral">
-            {config ? `Revisión ${config.revision}` : "Heredando política general"}
+            {config ? "Configuración propia" : "Heredando política general"}
           </span>
           <button type="button" className="m02-btn m02-btn-secondary" onClick={cargar} disabled={loading || saving}>
             Recargar

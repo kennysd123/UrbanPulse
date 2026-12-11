@@ -207,9 +207,9 @@ export function CivilDateTimePicker({
         <input
           id={`${baseId}-time`}
           type="time"
-          step={1}
-          aria-label={`${label} (hora con segundos)`}
-          value={time}
+          step={60}
+          aria-label={`${label} (hora)`}
+          value={time.slice(0, 5)}
           onChange={(e) => handleTimeChange(e.target.value)}
         />
       </div>

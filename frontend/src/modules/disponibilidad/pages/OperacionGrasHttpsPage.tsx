@@ -311,17 +311,17 @@ export function OperacionGrasHttpsPage({
 
       {isRetenida && (
         <div className="m02-alert m02-alert-warn" role="note" style={{ margin: 0 }}>
-          <strong>Aviso importante:</strong> Esta operación no confirma una reserva ni realiza ningún cobro. Mantiene únicamente una retención temporal sujeta a la obligación inicial.
+          <strong>Tienes una reserva pendiente de pago.</strong> El horario está reservado temporalmente para ti; la reserva se confirma solo cuando el pago requerido se verifica. Esta pantalla no realiza ningún cobro por sí misma.
         </div>
       )}
       {isExpirada && (
         <div className="m02-alert m02-alert-warn" role="note" style={{ margin: 0 }}>
-          <strong>Retención expirada:</strong> El plazo de retención temporal venció sin confirmarse una reserva.
+          <strong>El horario reservado temporalmente ha vencido.</strong> No se confirmó una reserva; puedes volver a «Horarios y tarifas» para elegir un horario disponible.
         </div>
       )}
       {(isInconsistente || (!isRetenida && !isExpirada && !isConfirmada)) && (
         <div className="m02-alert m02-alert-warn" role="alert" style={{ margin: 0 }}>
-          <strong>Estado pendiente de verificación:</strong> El estado recibido no permite habilitar acciones sobre la reserva. Actualiza nuevamente para verificar.
+          <strong>Estamos verificando el estado de tu reserva.</strong> Aún no podemos mostrar acciones seguras. Usa «Actualizar estado» en unos segundos.
         </div>
       )}
 
@@ -340,7 +340,7 @@ export function OperacionGrasHttpsPage({
           <strong style={{ fontSize: "1.25rem", whiteSpace: "nowrap" }}>{formatCentimosSoles(op.requeridoCentimos)}</strong>
         </div>
         <div>
-          <div className="m02-hint">Total acordado</div>
+          <div className="m02-hint">Total</div>
           <strong style={{ whiteSpace: "nowrap" }}>{formatCentimosSoles(op.totalCentimos)}</strong>
           <div className="m02-hint">Modalidad: {formatModalidadPagoLabel(op.modalidadPago)}</div>
         </div>

@@ -17,7 +17,9 @@ import {
 import { loginRoute, useUserSession } from "../../usuarios";
 import {
   getCondicionesGrasHttps,
+  getOperacionGrasHttps,
   isContiguousGrasSelection,
+  parseClaveBloque,
   postIniciarOperacionGrasHttps,
   type CondicionesGrasRespuesta,
   type IniciarOperacionGrasPayload,
@@ -33,6 +35,14 @@ import {
   resumirRangoSeleccionado,
   toggleBloqueConsecutivo,
 } from "../utils/horariosTarifasSelection";
+import {
+  cargarOperacionEnCurso,
+  describirBloqueoInicio,
+  guardarOperacionEnCurso,
+  rutaOperacion,
+  type AvisoOperacionEnCurso,
+  type OperacionEnCurso,
+} from "../utils/operacionEnCurso";
 import "./HorariosTarifasTable.css";
 
 const SCOPE_INICIO = "operaciones-gras:iniciar";
@@ -102,6 +112,9 @@ export function HorariosTarifasTable({
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [pendingOp, setPendingOp] = useState<PendingIdempotentOp<IniciarOperacionGrasPayload> | null>(null);
+  // C2: aviso con acción segura ante RETENCION_ACTIVA_EXISTENTE y reserva temporal en curso de esta pestaña.
+  const [avisoBloqueo, setAvisoBloqueo] = useState<AvisoOperacionEnCurso | null>(null);
+  const [operacionActiva, setOperacionActiva] = useState<OperacionEnCurso | null>(null);
 
   const condGenRef = useRef(0);
   const condAbortRef = useRef<AbortController | null>(null);
@@ -123,6 +136,22 @@ export function HorariosTarifasTable({
       setPendingOp(null);
     }
   }, [actorKey, resourceId, authStatus, principal]);
+
+  // Reserva temporal en curso iniciada en esta pestaña: se confirma su estado con el backend antes de mostrarla.
+  useEffect(() => {
+    setOperacionActiva(null);
+    setAvisoBloqueo(null);
+    if (authStatus !== "authenticated" || !principal?.roles.includes("cliente")) return;
+    const op = cargarOperacionEnCurso(actorKey, Date.now());
+    if (!op) return;
+    const ctrl = new AbortController();
+    getOperacionGrasHttps(op.procesoId, ctrl.signal)
+      .then((res) => {
+        if (!ctrl.signal.aborted && res.estado === "retenida" && !res.reservaId) setOperacionActiva(op);
+      })
+      .catch(() => {});
+    return () => ctrl.abort();
+  }, [actorKey, authStatus, principal]);
 
   const bloques = useMemo(() => {
     if (agenda.estadoConfiguracion !== "generada") return [];
@@ -156,7 +185,7 @@ export function HorariosTarifasTable({
   }, [bloques, condiciones]);
 
   const consultarCondiciones = useCallback(
-    async (keys: string[]) => {
+    async (keys: string[], conservarAviso = false) => {
       if (keys.length === 0 || !isContiguousGrasSelection(keys)) return;
       condAbortRef.current?.abort();
       const ctrl = new AbortController();
@@ -165,7 +194,8 @@ export function HorariosTarifasTable({
 
       setCondLoading(true);
       setCondError(null);
-      setSubmitError(null);
+      // Tras un 409 se vuelve a consultar sin borrar el aviso que explica el rechazo.
+      if (!conservarAviso) setSubmitError(null);
 
       try {
         const res = await getCondicionesGrasHttps(resourceId, agenda.fecha, keys, undefined, ctrl.signal);
@@ -210,6 +240,7 @@ export function HorariosTarifasTable({
     condGenRef.current += 1;
     setCondiciones(null);
     setSubmitError(null);
+    setAvisoBloqueo(null);
 
     const res = toggleBloqueConsecutivo(selectedKeys, clave);
     setSelectedKeys(res.selectedKeys);
@@ -221,12 +252,26 @@ export function HorariosTarifasTable({
     submitLockRef.current = true;
     setSubmitting(true);
     setSubmitError(null);
+    setAvisoBloqueo(null);
 
     try {
       const res = await postIniciarOperacionGrasHttps(payload, idempotencyKey);
       clearPendingOperation(actorKey, resourceId, SCOPE_INICIO);
       setPendingOp(null);
-      onNavigate(`/operaciones-gras/${encodeURIComponent(res.procesoId)}`);
+      const primero = parseClaveBloque(res.clavesDeBloque[0] ?? "");
+      const ultimo = parseClaveBloque(res.clavesDeBloque[res.clavesDeBloque.length - 1] ?? "");
+      if (primero && ultimo) {
+        guardarOperacionEnCurso(actorKey, {
+          procesoId: res.procesoId,
+          recursoId: resourceId,
+          recursoNombre: resourceName,
+          fecha: primero.fecha,
+          horaInicio: primero.hora,
+          horaFin: ultimo.hora + 1,
+          venceEn: res.venceEn,
+        });
+      }
+      onNavigate(rutaOperacion(res.procesoId));
     } catch (err) {
       if (isUncertainOutcome(err)) {
         const op: PendingIdempotentOp<IniciarOperacionGrasPayload> = {
@@ -247,17 +292,27 @@ export function HorariosTarifasTable({
         setSubmitError("Tu sesión expiró o no has iniciado sesión como cliente.");
       } else if (err instanceof ApiError && err.status === 403) {
         setSubmitError("Esta operación requiere una cuenta con perfil de cliente.");
+      } else if (err instanceof ApiError && err.status === 409 && err.code === "RETENCION_ACTIVA_EXISTENTE") {
+        // M05 admite una sola retención activa por cliente. La selección y su tarifa no cambian: se explica el
+        // motivo y se ofrece la acción segura (volver a esa operación), sin reintentar ni liberar nada.
+        clearPendingOperation(actorKey, resourceId, SCOPE_INICIO);
+        setPendingOp(null);
+        const op = cargarOperacionEnCurso(actorKey, Date.now());
+        let consulta = null;
+        if (op) {
+          try {
+            consulta = await getOperacionGrasHttps(op.procesoId);
+          } catch {
+            consulta = null;
+          }
+        }
+        setAvisoBloqueo(describirBloqueoInicio(op, consulta));
       } else if (err instanceof ApiError && err.status === 409) {
         clearPendingOperation(actorKey, resourceId, SCOPE_INICIO);
         setPendingOp(null);
         setCondiciones(null);
-        // M05 admite una sola retención activa por cliente: el código de contrato es RETENCION_ACTIVA_EXISTENTE.
-        setSubmitError(
-          err.code === "RETENCION_ACTIVA_EXISTENTE"
-            ? "Ya tienes una reserva temporal en curso. Complétala o espera a que expire (10 minutos) antes de iniciar otra."
-            : "La disponibilidad o tarifa cambió antes de continuar. Actualizamos la consulta para que revises.",
-        );
-        void consultarCondiciones(selectedKeys);
+        setSubmitError("La disponibilidad o tarifa cambió antes de continuar. Actualizamos la consulta para que revises.");
+        void consultarCondiciones(selectedKeys, true);
       } else if (err instanceof ApiError && err.status === 429) {
         const wait = err.retryAfterSeconds ? ` Espera ${err.retryAfterSeconds} s antes de reintentar.` : "";
         setSubmitError(`Demasiadas solicitudes concurrentes.${wait}`);
@@ -352,6 +407,30 @@ export function HorariosTarifasTable({
           </button>
         )}
       </div>
+
+      {operacionActiva && !pendingOp && (
+        <div
+          className="m02-alert m02-alert-warn"
+          role="status"
+          style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, flexWrap: "wrap" }}
+          data-testid="reserva-temporal-en-curso"
+        >
+          <span>
+            <strong>Tienes una reserva pendiente de pago</strong> ({operacionActiva.recursoNombre}). Complétala antes de
+            iniciar otra.
+          </span>
+          <a
+            href={rutaOperacion(operacionActiva.procesoId)}
+            className="m02-btn m02-btn-primary m02-btn-sm"
+            onClick={(e) => {
+              e.preventDefault();
+              onNavigate(rutaOperacion(operacionActiva.procesoId));
+            }}
+          >
+            Continuar con mi reserva
+          </a>
+        </div>
+      )}
 
       {pendingOp && (
         <div className="m02-alert m02-alert-warn" role="alert" style={{ display: "grid", gap: 10 }}>
@@ -617,6 +696,25 @@ export function HorariosTarifasTable({
           {submitError && (
             <div className="m02-alert m02-alert-danger" role="alert" style={{ margin: 0 }}>
               {submitError}
+            </div>
+          )}
+
+          {avisoBloqueo && (
+            <div className="m02-alert m02-alert-warn" role="alert" style={{ margin: 0, display: "grid", gap: 8 }} data-testid="aviso-retencion-activa">
+              <span>{avisoBloqueo.mensaje}</span>
+              {avisoBloqueo.accion && (
+                <a
+                  href={avisoBloqueo.accion.ruta}
+                  className="m02-btn m02-btn-secondary m02-btn-sm"
+                  style={{ justifySelf: "start" }}
+                  onClick={(e) => {
+                    e.preventDefault();
+                    onNavigate(avisoBloqueo.accion!.ruta);
+                  }}
+                >
+                  {avisoBloqueo.accion.etiqueta}
+                </a>
+              )}
             </div>
           )}
 

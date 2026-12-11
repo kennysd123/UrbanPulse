@@ -263,7 +263,7 @@ export function OwnerBlocksPreviewHttpsPage({
       >
         <div style={{ display: "grid", gap: 6, maxWidth: 640, zIndex: 1 }}>
           <span style={{ fontSize: "0.78rem", fontWeight: 700, letterSpacing: "0.04em", opacity: 0.9 }}>
-            M04 · VISTA PREVIA · UI-P12B V2
+            Vista previa de horarios
           </span>
           <h1 id="blocks-title" style={{ margin: 0, fontSize: "clamp(1.35rem, 2.5vw, 1.9rem)", fontWeight: 800 }}>
             Bloques generados
@@ -305,7 +305,7 @@ export function OwnerBlocksPreviewHttpsPage({
           </div>
 
           <div className="m02-field">
-            <label className="m02-label" htmlFor="bp-fecha">Fecha civil (America/Lima)</label>
+            <label className="m02-label" htmlFor="bp-fecha">Fecha (hora de Lima)</label>
             <div style={{ display: "flex", flexWrap: "wrap", gap: 8, alignItems: "center" }}>
               <button
                 type="button"

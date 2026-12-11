@@ -130,3 +130,52 @@ export function isValidCf01Ventana(v: unknown): v is CF01Ventana {
     (x.cursorSiguiente === null || typeof x.cursorSiguiente === "string")
   );
 }
+
+/** UX02 R3 (OBS-VP-10): agenda operativa centralizada del propietario (GET …/agenda-operativa). */
+export type AgendaOrigen = "reserva_urbanpulse" | "retencion_temporal" | "restriccion" | "compromiso_externo";
+export type AgendaTipoCancha = "independiente" | "completa" | "division" | "sin_espacio";
+
+export interface AgendaCancha {
+  recursoId: string;
+  nombre: string;
+  activo: boolean;
+  tipo: AgendaTipoCancha;
+  completaId?: string;
+  divisiones?: string[];
+}
+
+export interface AgendaEntrada {
+  origen: AgendaOrigen;
+  recursoId: string;
+  periodo: CF01Periodo;
+  canchasRelacionadas: string[];
+  reservaId?: string;
+  venceEn?: string;
+  ocupacionId?: string;
+  revision?: number;
+  revisionEspacial?: number;
+  categoria?: string;
+  canal?: string;
+  motivo?: string;
+}
+
+export interface AgendaOperativa {
+  establecimientoId: string;
+  periodo: CF01Periodo;
+  consultadaEn: string;
+  canchas: AgendaCancha[];
+  entradas: AgendaEntrada[];
+  compromisosFuturos: { total: number; completo: boolean; proximos: AgendaEntrada[] };
+}
+
+export function isValidAgendaOperativa(data: unknown): data is AgendaOperativa {
+  if (!data || typeof data !== "object") return false;
+  const d = data as Record<string, unknown>;
+  const futuros = d.compromisosFuturos as Record<string, unknown> | undefined;
+  return typeof d.establecimientoId === "string" && Array.isArray(d.canchas) && Array.isArray(d.entradas)
+    && d.canchas.every((c) => c && typeof c === "object" && typeof (c as AgendaCancha).recursoId === "string"
+      && typeof (c as AgendaCancha).nombre === "string")
+    && d.entradas.every((e) => e && typeof e === "object" && typeof (e as AgendaEntrada).recursoId === "string"
+      && isValidPeriodo((e as AgendaEntrada).periodo) && Array.isArray((e as AgendaEntrada).canchasRelacionadas))
+    && !!futuros && typeof futuros.total === "number" && Array.isArray(futuros.proximos);
+}

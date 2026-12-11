@@ -1,5 +1,6 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { ApiError } from "../../../shared/api/httpClient";
+import { formatearFecha } from "../../../shared/format/fechaHora";
 import { EmptyState, Loading } from "../../../shared/components/States";
 import { getOwnerEstablishmentHttps, useIdentityIsolation } from "../../establecimientos";
 import { listOwnerResourcesHttps } from "../../recursos";
@@ -8,6 +9,7 @@ import {
   formatPeriodoReserva,
   listEstablecimientoReservasGrasHttps,
   ownerReservasGrasEntryRoute,
+  type EnfoqueReservaPropietario,
 } from "../api/reservasGras.https.api";
 import { ReservaResumenFinanciero } from "../components/ReservaResumenFinanciero";
 import type { ReservaGrasPropietario } from "../types/reservasGras.https";
@@ -24,9 +26,12 @@ const PAGE_LIMIT = 20;
 export function OwnerReservasGrasHttpsPage({
   establecimientoId,
   onNavigate,
+  enfoque = null,
 }: {
   establecimientoId: string;
   onNavigate: (to: string) => void;
+  /** UX02 §8: Reserva elegida en la agenda; filtra por su fecha y su cancha y la resalta. */
+  enfoque?: EnfoqueReservaPropietario | null;
 }) {
   const {
     status,
@@ -46,11 +51,13 @@ export function OwnerReservasGrasHttpsPage({
   const [reloadTick, setReloadTick] = useState(0);
   const [estNombre, setEstNombre] = useState<string | null>(null);
   const [resourceNames, setResourceNames] = useState<Map<string, string>>(new Map());
-  const [modoFecha, setModoFecha] = useState<FiltroFechaModo>("todas");
-  const [fechaEspecifica, setFechaEspecifica] = useState("");
+  const [modoFecha, setModoFecha] = useState<FiltroFechaModo>(enfoque ? "fecha" : "todas");
+  const [fechaEspecifica, setFechaEspecifica] = useState(enfoque?.fecha ?? "");
   const [desde, setDesde] = useState("");
   const [hasta, setHasta] = useState("");
-  const [filtroRecursoId, setFiltroRecursoId] = useState("");
+  const [filtroRecursoId, setFiltroRecursoId] = useState(enfoque?.recursoId ?? "");
+  const resaltadaId = enfoque?.reservaId ?? null;
+  const filaResaltada = useRef<HTMLElement | null>(null);
   const [filtroEstadoFinanciero, setFiltroEstadoFinanciero] = useState<FiltroEstadoFinanciero>("todos");
 
   const currentCursor = cursorHistory[cursorHistory.length - 1];
@@ -89,6 +96,12 @@ export function OwnerReservasGrasHttpsPage({
   );
 
   const gruposPorFecha = useMemo(() => agruparReservasPorFechaUso(reservasFiltradas), [reservasFiltradas]);
+  const resaltadaVisible = Boolean(resaltadaId && reservasFiltradas.some((r) => r.reservaId === resaltadaId));
+
+  // Lleva a la vista la Reserva elegida en la agenda una vez cargada.
+  useEffect(() => {
+    if (!loading && resaltadaVisible) filaResaltada.current?.scrollIntoView({ block: "center" });
+  }, [loading, resaltadaVisible]);
 
   useEffect(() => {
     setReservas([]);
@@ -422,6 +435,18 @@ export function OwnerReservasGrasHttpsPage({
         </section>
       )}
 
+      {enfoque && !loading && !errorMsg && (
+        <section
+          className={`m02-alert ${resaltadaVisible ? "m02-alert-info" : "m02-alert-warn"}`}
+          role="status"
+          data-testid="owner-reservas-enfoque"
+        >
+          {resaltadaVisible
+            ? `Reservas del ${formatearFecha(enfoque.fecha)} en ${resourceNames.get(enfoque.recursoId) ?? "la cancha seleccionada"}. La reserva elegida en la agenda aparece resaltada.`
+            : "La reserva elegida en la agenda no aparece con estos filtros. Cambia o limpia los filtros para ver todas las reservas."}
+        </section>
+      )}
+
       {!loading && !errorMsg && gruposPorFecha.length > 0 && (
         <div style={{ display: "grid", gap: 16, minWidth: 0 }} data-testid="owner-reservas-list">
           {gruposPorFecha.map((grupo) => (
@@ -440,9 +465,12 @@ export function OwnerReservasGrasHttpsPage({
               {grupo.reservas.map((r) => {
                 const { fechaLabel, horarioLabel } = formatPeriodoReserva(r.inicioUso, r.finUso);
                 const recursoTitulo = resourceNames.get(r.recursoId) ?? "Reserva de cancha";
+                const resaltada = r.reservaId === resaltadaId;
                 return (
                   <article
                     key={r.reservaId}
+                    ref={resaltada ? filaResaltada : undefined}
+                    aria-current={resaltada ? "true" : undefined}
                     style={{
                       display: "grid",
                       gap: 12,
@@ -451,6 +479,9 @@ export function OwnerReservasGrasHttpsPage({
                       borderBottom: "1px solid var(--line)",
                       alignItems: "center",
                       minWidth: 0,
+                      ...(resaltada
+                        ? { outline: "2px solid var(--accent, #6d28d9)", outlineOffset: 6, borderRadius: 10, scrollMarginTop: 24 }
+                        : {}),
                     }}
                     data-testid={`owner-reserva-row-${r.reservaId}`}
                   >
@@ -458,6 +489,9 @@ export function OwnerReservasGrasHttpsPage({
                       <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
                         <strong style={{ fontSize: "1.02rem" }}>{recursoTitulo}</strong>
                         <span className="m02-badge is-ok">Confirmada</span>
+                        {resaltada && (
+                          <span className="m02-badge" data-testid="owner-reserva-resaltada">Elegida en la agenda</span>
+                        )}
                       </div>
                       <div className="m02-hint">
                         <strong>{horarioLabel}</strong> · {fechaLabel}

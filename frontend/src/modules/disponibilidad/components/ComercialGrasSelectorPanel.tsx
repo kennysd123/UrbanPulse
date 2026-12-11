@@ -255,7 +255,7 @@ export function ComercialGrasSelectorPanel({
             Selección de bloques y tarifas
           </h2>
           <p className="m02-hint" style={{ margin: 0 }}>
-            Elige hasta 24 bloques consecutivos para consultar cobertura acreditada y precios vigentes.
+            Elige hasta 24 bloques consecutivos para consultar disponibilidad y precios vigentes.
           </p>
         </div>
         <span className={coberturaBadge}>

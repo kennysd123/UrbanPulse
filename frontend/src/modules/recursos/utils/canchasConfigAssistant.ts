@@ -116,7 +116,7 @@ export function generarVistaPreviaDivisible(borrador: BorradorCanchaDivisible): 
 }
 
 const PENDIENTE_LABELS: Record<UX02PendienteCancha, string> = {
-  asignacion_espacial: "Falta asignar distribución",
+  asignacion_espacial: "Sin espacio en la distribución",
   horario: "Falta configurar horario",
   politica_comercial: "Falta configurar tarifas",
   activacion: "Pendiente de activar",
@@ -144,11 +144,11 @@ export function describirEstadoRevision(
 } {
   if (estado.estadoRevision === "programada") {
     const textoActual = estado.revisionVigente
-      ? `Configuración actual (revisión ${estado.revisionVigente.revisionEspacial}, vigente desde ${formatearFechaHora(estado.revisionVigente.vigenteDesde)})`
+      ? `Configuración actual, vigente desde ${formatearFechaHora(estado.revisionVigente.vigenteDesde)}`
       : "Sin configuración en vigor todavía";
     const textoProgramada = estado.vigenteDesde
-      ? `Programada (revisión ${estado.revisionEspacial ?? "—"}) · Entra en vigor el ${formatearFechaHora(estado.vigenteDesde)}`
-      : `Programada (revisión ${estado.revisionEspacial ?? "—"})`;
+      ? `Cambio programado · Entra en vigor el ${formatearFechaHora(estado.vigenteDesde)}`
+      : "Cambio programado";
     return { esProgramada: true, textoActual, textoProgramada };
   }
 
@@ -156,8 +156,8 @@ export function describirEstadoRevision(
     return {
       esProgramada: false,
       textoActual: estado.vigenteDesde
-        ? `Configuración actual (revisión ${estado.revisionEspacial}, vigente desde ${formatearFechaHora(estado.vigenteDesde)})`
-        : `Configuración actual (revisión ${estado.revisionEspacial})`,
+        ? `Configuración actual, vigente desde ${formatearFechaHora(estado.vigenteDesde)}`
+        : "Configuración actual",
       textoProgramada: null,
     };
   }
@@ -244,6 +244,28 @@ export function construirPayloadCanchaIndependiente(params: {
       tipo: "sin_compromisos_pendientes",
       compromisos: [],
     },
+  };
+}
+
+/** C1: canchas existentes sin espacio en la distribución (p. ej. creadas fuera de «Configuración de canchas»). */
+export function canchasSinEspacio(estado: Pick<UX02EstadoCanchas, "canchas"> | null | undefined): { recursoId: string; nombre: string }[] {
+  return (estado?.canchas ?? [])
+    .filter((c) => c.pendientes.includes("asignacion_espacial"))
+    .map(({ recursoId, nombre }) => ({ recursoId, nombre }));
+}
+
+/**
+ * C1: incorpora a la distribución, como independientes, las canchas existentes sin espacio. La operación compuesta
+ * asigna un espacio propio a cada cancha existente que no lo tiene y registra la declaración del titular en la misma
+ * revisión; no crea canchas, no cambia divisiones y no activa nada.
+ */
+export function construirPayloadIncorporarCanchas(revisionEsperada: number | null): UX02ConfiguracionCanchasRequest {
+  return {
+    revisionEsperada,
+    altas: [],
+    divisiones: [],
+    activar: [],
+    declaracion: { tipo: "sin_compromisos_pendientes", compromisos: [] },
   };
 }
 

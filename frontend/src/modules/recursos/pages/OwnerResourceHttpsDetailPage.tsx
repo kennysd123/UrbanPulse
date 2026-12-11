@@ -290,7 +290,7 @@ export function OwnerResourceHttpsDetailPage({
     <section aria-labelledby="res-detail-title" style={{ display: "grid", gap: 18 }}>
       <div className="m02-page-head">
         <div>
-          <span className="m02-hint">Detalle de recurso · UI-P09 V2</span>
+          <span className="m02-hint">Detalle de la cancha</span>
           <h1 id="res-detail-title" className="m02-page-title">{resource.nombre}</h1>
           <p className="m02-page-subtitle">
             {establishment.nombrePublico} · {formatM02Categoria(establishment.categoria)} ·{" "}

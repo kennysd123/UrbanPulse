@@ -27,6 +27,9 @@ try {
     const outFile = join(tmpOut, fileName.replace(/\.ts$/, ".mjs"));
     const bundle = await rolldown({
       input: join(testsDir, fileName),
+      // platform: "node" resuelve react-dom/server a su variante Node (sin MessageChannel persistente),
+      // como en run-incremento-b-tests.mjs; necesario para los renders estáticos de UX02 R3.
+      platform: "node",
       external: ["node:test", "node:assert/strict"],
       transform: {
         define: {

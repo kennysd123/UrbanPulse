@@ -112,7 +112,7 @@ export function OwnerSpatialEntryPage({
     <div className="m02-stack">
       <section className="m02-hero">
         <div className="m02-hero-copy">
-          <div className="m02-eyebrow">Gestión del propietario · UI-P18</div>
+          <div className="m02-eyebrow">Gestión del propietario · Configuración de canchas</div>
           <h1 className="m02-page-title">Configuración espacial</h1>
           <p className="m02-page-subtitle">Selecciona un establecimiento para consultar o proponer unidades físicas estables y asignaciones.</p>
         </div>

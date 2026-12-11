@@ -37,10 +37,12 @@ export {
 } from "./api/politicaComercialGras.https.api";
 export {
   formatM02Categoria,
+  formatM02Distrito,
   M02_ESTADOS,
   isValidEstablishmentId,
   type M02Categoria,
   type M02ColeccionPropia,
+  type M02Distrito,
   type M02EstadoPublicacion,
   type M02Ficha,
   type M02Navegacion,

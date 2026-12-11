@@ -22,9 +22,12 @@ test("Incremento B rutas y formateo de periodo", () => {
   assert.equal(detalleReservaGrasRoute("res 01"), "/reservas-gras/res%2001");
   assert.equal(ownerReservasGrasRoute("est/01"), "/cuenta/establecimientos/est%2F01/reservas-gras");
 
+  // Formato vigente desde d452b13 (UX02, decisión 14 de approval.md, «Horarios AM/PM»): 12 h es-PE en America/Lima.
+  // Sustituye la expectativa histórica de 6a9a669 («10:00 – 11:00 · Hora de Lima», 24 h); la conversión a Lima sigue
+  // comprobándose: 15:00Z son las 10:00 AM.
   const periodo = formatPeriodoReserva("2026-12-06T15:00:00.000Z", "2026-12-06T16:00:00.000Z");
-  assert.match(periodo.horarioLabel, /10:00\s–\s11:00\s·\sHora de Lima/);
-  assert.match(formatClaveBloqueLegible("g1.rec1.2026-12-07.08"), /08:00\s–\s09:00/);
+  assert.match(periodo.horarioLabel, /^10:00\sAM\s–\s11:00\sAM$/);
+  assert.match(formatClaveBloqueLegible("g1.rec1.2026-12-07.08"), /^7 de diciembre de 2026 ·\s0?8:00\sAM\s–\s0?9:00\sAM$/);
 });
 
 test("FE-B05 Incremento A preservado: postIniciarOperacionGrasHttps mantiene Idempotency-Key sin duplicación y recupera tras respuesta perdida", async () => {

@@ -13,6 +13,33 @@ export const ownerReservasGrasEntryRoute = "/cuenta/reservas-gras";
 export const ownerReservasGrasRoute = (establecimientoId: string) =>
   `/cuenta/establecimientos/${encodeURIComponent(establecimientoId)}/reservas-gras`;
 
+/** Reserva a resaltar en el listado del propietario: su fecha civil de uso (Lima), su cancha y su identificador. */
+export type EnfoqueReservaPropietario = { fecha: string; recursoId: string; reservaId: string };
+
+const FECHA_ENFOQUE = /^\d{4}-\d{2}-\d{2}$/;
+const ID_ENFOQUE = /^[A-Za-z0-9_-]{1,64}$/;
+
+/**
+ * UX02 FINAL-REMEDIATION-M05-01 §8: listado de Reservas del establecimiento filtrado por la fecha y la cancha de una
+ * Reserva, con esa Reserva resaltada. No hay vista individual del propietario: se reutiliza el listado autorizado.
+ */
+export const ownerReservaGrasEnfocadaRoute = (establecimientoId: string, enfoque: EnfoqueReservaPropietario) =>
+  `${ownerReservasGrasRoute(establecimientoId)}?${new URLSearchParams({
+    fecha: enfoque.fecha,
+    recurso: enfoque.recursoId,
+    reserva: enfoque.reservaId,
+  })}`;
+
+/** Lee el enfoque de la consulta de la URL; cualquier valor ausente o con formato inválido lo descarta entero. */
+export function leerEnfoqueReservaPropietario(consulta: string): EnfoqueReservaPropietario | null {
+  const p = new URLSearchParams(consulta);
+  const fecha = p.get("fecha") ?? "";
+  const recursoId = p.get("recurso") ?? "";
+  const reservaId = p.get("reserva") ?? "";
+  if (!FECHA_ENFOQUE.test(fecha) || !ID_ENFOQUE.test(recursoId) || !ID_ENFOQUE.test(reservaId)) return null;
+  return { fecha, recursoId, reservaId };
+}
+
 function buildPaginationQuery(params?: { limite?: number; cursor?: string }): string {
   const sp = new URLSearchParams();
   if (params?.limite !== undefined) {

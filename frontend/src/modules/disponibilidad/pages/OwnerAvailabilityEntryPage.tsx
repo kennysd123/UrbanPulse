@@ -170,7 +170,7 @@ export function OwnerAvailabilityEntryPage({
       >
         <div style={{ display: "grid", gap: 6, maxWidth: 620, zIndex: 1 }}>
           <span style={{ fontSize: "0.78rem", fontWeight: 700, letterSpacing: "0.04em", opacity: 0.9 }}>
-            M04 · DISPONIBILIDAD DE GRAS SINTÉTICO
+            Disponibilidad de canchas de gras sintético
           </span>
           <h1 id="disp-entry-title" style={{ margin: 0, fontSize: "clamp(1.4rem, 2.5vw, 1.95rem)", fontWeight: 800 }}>
             Selecciona una cancha

@@ -102,13 +102,15 @@ export function describeM04ApiError(err: unknown): string {
       return "Ya existe una programación registrada para este establecimiento. Recarga el horario para obtener la revisión actual.";
     }
     if (err.code === "vigencia_invalida") {
-      return "La fecha y hora de inicio de vigencia deben ser posteriores al momento actual.";
+      return "La fecha de inicio no es válida: los cambios de un horario ya registrado se aplican desde mañana como pronto, y no antes de una programación futura ya registrada. Elige una fecha posterior.";
     }
     if (err.code === "solapamiento_entre_vigencias") {
       return "La fecha de vigencia entra en conflicto con otra programación registrada.";
     }
     if (err.code === "compromisos_no_acreditados") {
-      return "La configuración necesita validación de tus reservas y horarios ocupados antes de publicarse.";
+      // C1: la regla vigente impide cambiar el horario mientras haya compromisos futuros (CF01, Reservas o
+      // retenciones) o sin la validación técnica del operador; el cambio con compromisos futuros sigue pendiente.
+      return "Todavía no puedes cambiar el horario: hay reservas confirmadas, reservas temporales u ocupaciones registradas desde hoy en adelante, o falta la validación técnica del operador. Podrás cambiarlo cuando esos compromisos concluyan. Revísalos en «Reservas» y en «Agenda operativa».";
     }
     if (err.status === 400) return "Revisa los datos de horarios ingresados antes de continuar.";
     if (err.status === 401) return "Tu sesión expiró o fue revocada. Inicia sesión nuevamente.";

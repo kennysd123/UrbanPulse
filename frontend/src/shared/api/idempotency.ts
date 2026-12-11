@@ -117,7 +117,7 @@ export function describeCf01Error(error: unknown): {
       const map: Record<string, string> = {
         revision_desactualizada: "La información cambió antes de guardar. Recarga el estado actual e inténtalo de nuevo.",
         vigencia_invalida: "La fecha y hora de entrada en vigor deben ser posteriores al momento actual.",
-        compromisos_no_acreditados: "No es posible aplicar esta configuración sin cobertura acreditada: registra o renueva tu declaración de compromisos externos antes de guardar.",
+        compromisos_no_acreditados: "Aún no se puede registrar en este periodo: falta tu declaración vigente sobre reservas tomadas fuera de UrbanPulse o la acreditación operativa del operador de UrbanPulse. Renueva tu declaración en «Configuración de canchas» y vuelve a intentarlo; tus datos se conservan.",
         ocupacion_incompatible: "El periodo o cancha entra en conflicto con una ocupación o reserva existente.",
         clave_idempotencia_reutilizada: "Esta solicitud ya fue procesada con datos distintos. Recarga la página antes de intentar nuevamente.",
         establecimiento_retirado: "El establecimiento fue retirado y no admite nuevos cambios.",

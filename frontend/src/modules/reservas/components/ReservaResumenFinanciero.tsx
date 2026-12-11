@@ -33,16 +33,16 @@ export function ReservaResumenFinanciero({
     return (
       <div style={{ display: "grid", gap: 4, minWidth: 0 }}>
         <div>
-          <span className="m02-hint">Total acordado: </span>
+          <span className="m02-hint">Total: </span>
           <strong>{formatCentimosSoles(totalCentimos)}</strong>
         </div>
         {esVerificado ? (
           <div className="m02-hint" style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
             <span style={{ whiteSpace: "nowrap" }}>
-              Aplicado: <strong>{formatMontoONoDisponible(resumenFinanciero.aplicadoCentimos)}</strong>
+              Pagado: <strong>{formatMontoONoDisponible(resumenFinanciero.aplicadoCentimos)}</strong>
             </span>
             <span style={{ whiteSpace: "nowrap" }}>
-              Pendiente: <strong>{formatMontoONoDisponible(resumenFinanciero.pendienteCentimos)}</strong>
+              Saldo pendiente: <strong>{formatMontoONoDisponible(resumenFinanciero.pendienteCentimos)}</strong>
             </span>
           </div>
         ) : (
@@ -60,7 +60,7 @@ export function ReservaResumenFinanciero({
     <div style={{ display: "grid", gap: 12, minWidth: 0 }} data-testid="reserva-resumen-financiero">
       <div style={{ display: "grid", gap: 10 }}>
         <div style={{ padding: 12, borderRadius: 12, background: "#f8fafc", border: "1px solid #e2e8f0" }}>
-          <div className="m02-hint">Total de la Reserva</div>
+          <div className="m02-hint">Total</div>
           <strong style={{ fontSize: "1.2rem" }}>{formatCentimosSoles(totalCentimos)}</strong>
           <div className="m02-hint" style={{ marginTop: 2 }}>
             Modalidad: {formatModalidadPagoLabel(modalidadPago)} · Opción elegida:{" "}
@@ -71,13 +71,13 @@ export function ReservaResumenFinanciero({
         {esVerificado ? (
           <div style={{ display: "grid", gap: 10, gridTemplateColumns: "repeat(auto-fit, minmax(min(170px, 100%), 1fr))" }}>
             <div style={{ padding: 12, borderRadius: 12, background: "#f8fafc", border: "1px solid #e2e8f0" }}>
-              <div className="m02-hint">Importe aplicado</div>
+              <div className="m02-hint">Pagado (verificado en UrbanPulse)</div>
               <strong style={{ fontSize: "1.15rem" }} data-testid="resumen-aplicado">
                 {formatMontoONoDisponible(resumenFinanciero.aplicadoCentimos)}
               </strong>
             </div>
             <div style={{ padding: 12, borderRadius: 12, background: "#f8fafc", border: "1px solid #e2e8f0" }}>
-              <div className="m02-hint">Importe pendiente</div>
+              <div className="m02-hint">Saldo pendiente</div>
               <strong style={{ fontSize: "1.15rem" }} data-testid="resumen-pendiente">
                 {formatMontoONoDisponible(resumenFinanciero.pendienteCentimos)}
               </strong>
@@ -85,13 +85,13 @@ export function ReservaResumenFinanciero({
           </div>
         ) : (
           <div className="m02-alert m02-alert-warn" role="status" style={{ margin: 0 }} data-testid="resumen-no-verificable">
-            <strong>Resumen financiero no verificable:</strong> No se pudo verificar el detalle de importes aplicados o pendientes en este corte. Los datos operativos de la reserva se conservan intactos.
+            <strong>Importes no verificables por ahora:</strong> no pudimos confirmar lo pagado y el saldo pendiente en esta consulta. Tu reserva se conserva intacta; vuelve a consultar en unos minutos.
           </div>
         )}
       </div>
 
       <p className="m02-hint" style={{ margin: 0 }}>
-        El estado de la Reserva y su situación financiera son independientes; una reserva confirmada no implica pago total.
+        Una reserva confirmada puede tener saldo pendiente: «Pagado» solo incluye el pago electrónico verificado en UrbanPulse.
       </p>
     </div>
   );

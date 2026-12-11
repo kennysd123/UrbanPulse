@@ -202,8 +202,10 @@ test("F2 B1: estadoRevision programada vs vigente, siguientePaso y payloads comp
     revisionVigente: { revisionEspacial: 2, vigenteDesde: "2026-12-09T15:00:00" },
   });
   assert.equal(revProg.esProgramada, true);
-  assert.match(revProg.textoActual, /revisión 2/);
-  assert.match(revProg.textoProgramada ?? "", /revisión 3/);
+  // C3: sin identificadores internos de revisión; se distingue por la fecha de entrada en vigor.
+  assert.match(revProg.textoActual, /^Configuración actual, vigente desde .*2026/);
+  assert.match(revProg.textoProgramada ?? "", /^Cambio programado · Entra en vigor el .*10 de diciembre de 2026/);
+  assert.doesNotMatch(`${revProg.textoActual} ${revProg.textoProgramada}`, /revisi[oó]n/i);
 
   assert.equal(describirSiguientePaso("validacion_tecnica_pendiente", "est-1").accionLabel, null);
   assert.equal(describirSiguientePaso("activar_canchas", "est-1").accionLabel, "Activar canchas pendientes");

@@ -199,7 +199,7 @@ export function OwnerHttpsDetailPage({
         <div>
           <h1 id="owner-detail-title" className="m02-page-title">{item.nombrePublico}</h1>
           <p className="m02-page-subtitle">
-            {formatM02Categoria(item.categoria)} · ID: <code>{item.establecimientoId}</code>
+            {formatM02Categoria(item.categoria)} · Distrito de {formatM02Distrito(item.ubicacion.distrito)}
           </p>
         </div>
         <EstablishmentStatusBadge estado={item.estadoPublicacion} />

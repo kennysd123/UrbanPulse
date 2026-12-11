@@ -1,7 +1,9 @@
 import { useEffect, useState } from "react";
 import { ApiError } from "../../../shared/api/httpClient";
 import { EmptyState, Loading } from "../../../shared/components/States";
-import { useIdentityIsolation } from "../../establecimientos";
+import { formatM02Distrito, useIdentityIsolation, type M02Distrito } from "../../establecimientos";
+
+const formatoDistrito = (d: string) => formatM02Distrito(d as M02Distrito);
 import { loginRoute } from "../../usuarios";
 import {
   detalleReservaGrasRoute,
@@ -9,7 +11,14 @@ import {
   listMisReservasGrasHttps,
 } from "../api/reservasGras.https.api";
 import { ReservaResumenFinanciero } from "../components/ReservaResumenFinanciero";
+import { UbicacionReserva } from "../components/UbicacionReserva";
 import type { ReservaGrasCliente } from "../types/reservasGras.https";
+import {
+  formatDuracionReserva,
+  localidadReserva,
+  nombreCanchaReserva,
+  referenciaCortaReserva,
+} from "../utils/identificacionReserva";
 
 const PAGE_LIMIT = 20;
 
@@ -33,6 +42,7 @@ export function MisReservasGrasHttpsPage({
   const [loading, setLoading] = useState(true);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [reloadTick, setReloadTick] = useState(0);
+  const [ubicacionAbierta, setUbicacionAbierta] = useState<string | null>(null);
 
   const currentCursor = cursorHistory[cursorHistory.length - 1];
   const pageNumber = cursorHistory.length;
@@ -134,7 +144,7 @@ export function MisReservasGrasHttpsPage({
           <span className="m02-badge is-neutral">Cliente</span>
           <h1 style={{ margin: "8px 0 4px", fontSize: "1.6rem" }}>Mis reservas</h1>
           <p className="m02-hint" style={{ margin: 0 }}>
-            Reservas de gras confirmadas · página {pageNumber}
+            Tus reservas de canchas confirmadas{pageNumber > 1 ? ` · página ${pageNumber}` : ""}
           </p>
         </div>
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
@@ -189,7 +199,10 @@ export function MisReservasGrasHttpsPage({
           {reservas.map((r) => {
             const { fechaLabel, horarioLabel } = formatPeriodoReserva(r.inicioUso, r.finUso);
             const detailHref = detalleReservaGrasRoute(r.reservaId);
-            const bloquesCount = r.clavesDeBloque.length;
+            const ident = r.identificacion ?? null;
+            const est = ident?.establecimiento ?? null;
+            const duracion = formatDuracionReserva(r.inicioUso, r.finUso);
+            const abierta = ubicacionAbierta === r.reservaId;
             return (
               <article
                 key={r.reservaId}
@@ -198,11 +211,24 @@ export function MisReservasGrasHttpsPage({
               >
                 <div style={{ display: "grid", gap: 6, minWidth: 0 }}>
                   <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
-                    <h2 style={{ margin: 0, fontSize: "1.12rem" }}>Reserva de cancha</h2>
+                    <h2 style={{ margin: 0, fontSize: "1.12rem" }} data-testid="reserva-cancha">{nombreCanchaReserva(ident)}</h2>
                     <span className="m02-badge is-ok">Confirmada</span>
                   </div>
+                  {est ? (
+                    <div style={{ display: "grid", gap: 2, fontSize: ".92rem", minWidth: 0 }} data-testid="reserva-establecimiento">
+                      <strong>{est.nombre}</strong>
+                      <span className="m02-hint" style={{ overflowWrap: "anywhere" }}>
+                        {est.direccion} · {localidadReserva(ident, formatoDistrito)}
+                      </span>
+                    </div>
+                  ) : (
+                    <span className="m02-hint">Datos del establecimiento no disponibles.</span>
+                  )}
+                  {ident?.recurso && !ident.recurso.activo && (
+                    <span className="m02-hint">Esta cancha ya no está activa en el catálogo; tu reserva se conserva.</span>
+                  )}
                   <div style={{ fontSize: ".95rem" }}>
-                    <strong>{fechaLabel}</strong> · {horarioLabel}
+                    <strong>{fechaLabel}</strong> · {horarioLabel}{duracion ? ` · ${duracion}` : ""}
                   </div>
                   <ReservaResumenFinanciero
                     totalCentimos={r.totalCentimos}
@@ -212,12 +238,22 @@ export function MisReservasGrasHttpsPage({
                     resumenFinanciero={r.resumenFinanciero}
                     compact
                   />
-                  <div className="m02-hint" style={{ fontSize: ".78rem", overflowWrap: "anywhere" }}>
-                    {bloquesCount} {bloquesCount === 1 ? "bloque" : "bloques"} · Ref. {r.reservaId}
+                  <div className="m02-hint" style={{ fontSize: ".78rem" }} title={r.reservaId}>
+                    Ref. {referenciaCortaReserva(r.reservaId)}
                   </div>
+                  {abierta && <UbicacionReserva identificacion={ident} formatoDistrito={formatoDistrito} testId={`ubicacion-${r.reservaId}`} />}
                 </div>
 
                 <div className="up-reserva-card-actions">
+                  <button
+                    type="button"
+                    className="m02-btn m02-btn-secondary"
+                    aria-expanded={abierta}
+                    data-testid={`ver-ubicacion-${r.reservaId}`}
+                    onClick={() => setUbicacionAbierta(abierta ? null : r.reservaId)}
+                  >
+                    {abierta ? "Ocultar ubicación" : "Ver ubicación"}
+                  </button>
                   <a
                     href={detailHref}
                     className="m02-btn m02-btn-primary"

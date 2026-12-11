@@ -103,7 +103,7 @@ export function OwnerOccupationsEntryPage({
     <div className="m02-stack">
       <section className="m02-hero">
         <div className="m02-hero-copy">
-          <div className="m02-eyebrow">Gestión del propietario · UI-P16</div>
+          <div className="m02-eyebrow">Gestión del propietario</div>
           <h1 className="m02-page-title">Agenda operativa</h1>
           <p className="m02-page-subtitle">Selecciona un establecimiento para consultar ocupaciones, restricciones operativas y compromisos externos.</p>
         </div>

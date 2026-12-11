@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { ApiError } from "../../../shared/api/httpClient";
 import { EmptyState, Loading } from "../../../shared/components/States";
-import { formatCentimosSoles, formatLimaReadable, useIdentityIsolation } from "../../establecimientos";
+import { formatCentimosSoles, formatLimaReadable, formatM02Distrito, useIdentityIsolation, type M02Distrito } from "../../establecimientos";
 import { loginRoute } from "../../usuarios";
 import {
   formatClaveBloqueLegible,
@@ -10,6 +10,8 @@ import {
   misReservasGrasRoute,
 } from "../api/reservasGras.https.api";
 import { ReservaResumenFinanciero } from "../components/ReservaResumenFinanciero";
+import { UbicacionReserva } from "../components/UbicacionReserva";
+import { formatDuracionReserva, nombreCanchaReserva } from "../utils/identificacionReserva";
 import type { ReservaGrasCliente } from "../types/reservasGras.https";
 
 export function DetalleReservaGrasHttpsPage({
@@ -204,15 +206,17 @@ export function DetalleReservaGrasHttpsPage({
   }
 
   const { fechaLabel, horarioLabel } = formatPeriodoReserva(reserva.inicioUso, reserva.finUso);
+  const ident = reserva.identificacion ?? null;
+  const duracion = formatDuracionReserva(reserva.inicioUso, reserva.finUso);
 
   return (
     <div className="site-width" style={{ paddingBlock: 28, display: "grid", gap: 18, minWidth: 0 }} data-testid="detalle-reserva-page">
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 12, flexWrap: "wrap" }}>
         <div style={{ minWidth: 0 }}>
           <span className="m02-badge is-neutral">Cliente</span>
-          <h1 style={{ margin: "8px 0 4px", fontSize: "1.6rem" }}>Detalle de reserva</h1>
+          <h1 style={{ margin: "8px 0 4px", fontSize: "1.6rem" }} data-testid="detalle-cancha">{nombreCanchaReserva(ident)}</h1>
           <p className="m02-hint" style={{ margin: 0 }}>
-            Información operativa y resumen financiero separado de tu reserva de cancha.
+            {ident?.establecimiento ? ident.establecimiento.nombre : "Detalle de tu reserva de cancha"}
           </p>
         </div>
         <a
@@ -239,7 +243,7 @@ export function DetalleReservaGrasHttpsPage({
         <section className="m02-glass-card" style={{ display: "grid", gap: 12, minWidth: 0 }} aria-labelledby="detalle-operativo-h2">
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
             <h2 id="detalle-operativo-h2" style={{ margin: 0, fontSize: "1.15rem" }}>
-              Reserva de cancha
+              Tu reserva
             </h2>
             <span className="m02-badge is-ok" data-testid="detalle-estado-reserva">Confirmada</span>
           </div>
@@ -247,7 +251,19 @@ export function DetalleReservaGrasHttpsPage({
           <div style={{ display: "grid", gap: 6, fontSize: ".95rem" }}>
             <div><strong>Fecha:</strong> {fechaLabel}</div>
             <div><strong>Horario:</strong> {horarioLabel}</div>
+            {duracion && <div><strong>Duración:</strong> {duracion}</div>}
             <div><strong>Confirmada el:</strong> {formatLimaReadable(reserva.confirmadaEn)}</div>
+            <div style={{ overflowWrap: "anywhere" }}>
+              <strong>Referencia:</strong> <code data-testid="detalle-referencia">{reserva.reservaId}</code>
+            </div>
+            {ident?.recurso && !ident.recurso.activo && (
+              <div className="m02-hint">Esta cancha ya no está activa en el catálogo; tu reserva se conserva.</div>
+            )}
+          </div>
+
+          <div style={{ borderTop: "1px solid var(--line)", paddingTop: 10, display: "grid", gap: 6 }}>
+            <div className="m02-hint">Ubicación</div>
+            <UbicacionReserva identificacion={ident} formatoDistrito={(d) => formatM02Distrito(d as M02Distrito)} testId="detalle-ubicacion" />
           </div>
 
           <div style={{ borderTop: "1px solid var(--line)", paddingTop: 10 }}>
@@ -255,7 +271,7 @@ export function DetalleReservaGrasHttpsPage({
             <ul style={{ margin: 0, paddingLeft: 18, display: "grid", gap: 4, fontSize: ".92rem" }}>
               {reserva.desglose.map((b) => (
                 <li key={b.claveDeBloque}>
-                  <strong>{formatClaveBloqueLegible(b.claveDeBloque)}</strong> ({b.franja}) —{" "}
+                  <strong>{formatClaveBloqueLegible(b.claveDeBloque)}</strong> ({b.franja === "nocturna" ? "tarifa nocturna" : "tarifa diurna"}) —{" "}
                   <span style={{ whiteSpace: "nowrap" }}>{formatCentimosSoles(b.tarifaCentimos)}</span>
                 </li>
               ))}
@@ -264,7 +280,7 @@ export function DetalleReservaGrasHttpsPage({
 
           <details style={{ borderTop: "1px solid var(--line)", paddingTop: 10 }}>
             <summary style={{ cursor: "pointer", fontWeight: 600, color: "var(--brand-dark)", fontSize: ".9rem" }}>
-              Referencias técnicas
+              Datos para soporte
             </summary>
             <div style={{ display: "grid", gap: 4, fontSize: ".85rem", marginTop: 8, overflowWrap: "anywhere" }}>
               <div><strong>Reserva:</strong> <code>{reserva.reservaId}</code></div>

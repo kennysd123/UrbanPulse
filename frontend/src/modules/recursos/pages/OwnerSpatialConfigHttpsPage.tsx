@@ -36,7 +36,9 @@ import { classifySpatialConfiguration, SpatialLayoutDiagram } from "../component
 import {
   clasificarCanchasEstablecimiento,
   construirPayloadCanchaDivisible,
+  canchasSinEspacio,
   construirPayloadCanchaIndependiente,
+  construirPayloadIncorporarCanchas,
   describirEstadoRevision,
   describirPapelCancha,
   describirPendienteCancha,
@@ -106,7 +108,7 @@ export function OwnerSpatialConfigHttpsPage({
   } = useIdentityIsolation("propietario");
 
   const validId = isValidEstablishmentId(establecimientoId);
-  const [placeName, setPlaceName] = useState<string>(establecimientoId);
+  const [placeName, setPlaceName] = useState<string>("");
   const [placeCategory, setPlaceCategory] = useState<M02Categoria | undefined>(undefined);
   const [resources, setResources] = useState<M03Recurso[]>([]);
   const [espacio, setEspacio] = useState<CF01Espacio | null>(null);
@@ -133,6 +135,7 @@ export function OwnerSpatialConfigHttpsPage({
   const [nuevaCanchaActivar, setNuevaCanchaActivar] = useState(true);
   // La operación compuesta exige una declaración del titular: solo se envía si el propietario la manifiesta.
   const [declaracionAltaConfirmada, setDeclaracionAltaConfirmada] = useState(false);
+  const [declaracionIncorporarConfirmada, setDeclaracionIncorporarConfirmada] = useState(false);
   const [ux02ActionMsg, setUx02ActionMsg] = useState<string>();
   const [ux02ActionError, setUx02ActionError] = useState<string>();
   const [ux02Submitting, setUx02Submitting] = useState(false);
@@ -183,7 +186,7 @@ export function OwnerSpatialConfigHttpsPage({
 
     const consulta = fechaHoraConsulta.trim() || undefined;
     if (consulta && !isValidCivilSecondIso(consulta)) {
-      setLoadError("La fecha y hora de consulta debe tener formato válido en America/Lima.");
+      setLoadError("La fecha y hora de consulta no es válida.");
       setLoading(false);
       return;
     }
@@ -299,7 +302,7 @@ export function OwnerSpatialConfigHttpsPage({
   function buildCanonicalProposal(): CF01Propuesta | null {
     if (!espacio) return null;
     if (!isValidCivilSecondIso(vigenciaDesde.trim())) {
-      setFormError("Selecciona una fecha y hora de entrada en vigor válida en America/Lima.");
+      setFormError("Selecciona una fecha y hora de entrada en vigor válida (hora de Lima).");
       return null;
     }
     const asignaciones: CF01Asignacion[] = [];
@@ -359,7 +362,11 @@ export function OwnerSpatialConfigHttpsPage({
           setConflictReloadNeeded(true);
         }
       }
-      setFormError(info.message);
+      setFormError(
+        info.code === "compromisos_no_acreditados"
+          ? "Este editor avanzado solo aplica distribuciones validadas técnicamente por el operador, y esta no lo está. Para añadir canchas, crear una cancha divisible o incorporar canchas sin espacio, usa las acciones de «Canchas registradas», que registran tu declaración junto con el cambio."
+          : info.message,
+      );
     } finally {
       submitLock.current = false;
       setSubmitting(false);
@@ -389,6 +396,34 @@ export function OwnerSpatialConfigHttpsPage({
     setFormError(undefined);
     setReloadTick((t) => t + 1);
   }
+
+  // Hooks antes de cualquier retorno anticipado: con la sesión «loading» la página devolvía antes y React
+  // detectaba más hooks en el render siguiente (error #310).
+  const canchasResumen = useMemo(
+    () => clasificarCanchasEstablecimiento(resources, draftAsignacionesList),
+    [resources, draftAsignacionesList],
+  );
+
+  const previewDivisible = useMemo(
+    () =>
+      generarVistaPreviaDivisible({
+        nombreCompleta,
+        esDivisible,
+        nombreDivisionA: nombreDivA,
+        nombreDivisionB: nombreDivB,
+      }),
+    [nombreCompleta, esDivisible, nombreDivA, nombreDivB],
+  );
+
+  const infoRevision = useMemo(
+    () => (estadoCanchas ? describirEstadoRevision(estadoCanchas) : null),
+    [estadoCanchas],
+  );
+
+  const pasoSiguiente = useMemo(
+    () => (estadoCanchas ? describirSiguientePaso(estadoCanchas.siguientePaso, establecimientoId) : null),
+    [estadoCanchas, establecimientoId],
+  );
 
   if (!validId) {
     return (
@@ -429,9 +464,9 @@ export function OwnerSpatialConfigHttpsPage({
 
   const revisionStatusLabel = espacio
     ? espacio.revision !== null
-      ? `Versión ${espacio.revision} (vigente)`
+      ? "Configuración vigente"
       : espacio.revisionUltima !== null
-        ? `Sin versión vigente · Última registrada: ${espacio.revisionUltima}`
+        ? "Cambio programado; aún no rige ninguna configuración"
         : "Sin configuración registrada aún"
     : "—";
 
@@ -445,31 +480,30 @@ export function OwnerSpatialConfigHttpsPage({
           ? "Relaciona al menos un espacio con un recurso en el Paso 2 para poder guardar."
           : undefined;
 
-  const canchasResumen = useMemo(
-    () => clasificarCanchasEstablecimiento(resources, draftAsignacionesList),
-    [resources, draftAsignacionesList],
-  );
-
-  const previewDivisible = useMemo(
-    () =>
-      generarVistaPreviaDivisible({
-        nombreCompleta,
-        esDivisible,
-        nombreDivisionA: nombreDivA,
-        nombreDivisionB: nombreDivB,
-      }),
-    [nombreCompleta, esDivisible, nombreDivA, nombreDivB],
-  );
-
-  const infoRevision = useMemo(
-    () => (estadoCanchas ? describirEstadoRevision(estadoCanchas) : null),
-    [estadoCanchas],
-  );
-
-  const pasoSiguiente = useMemo(
-    () => (estadoCanchas ? describirSiguientePaso(estadoCanchas.siguientePaso, establecimientoId) : null),
-    [estadoCanchas, establecimientoId],
-  );
+  async function handleIncorporarCanchas() {
+    if (!declaracionIncorporarConfirmada) {
+      setUx02ActionError("Confirma tu declaración sobre compromisos externos antes de incorporar las canchas.");
+      return;
+    }
+    const pendientes = canchasSinEspacio(estadoCanchas);
+    setUx02Submitting(true);
+    setUx02ActionError(undefined);
+    setUx02ActionMsg(undefined);
+    try {
+      const payload = construirPayloadIncorporarCanchas(estadoCanchas?.revisionEspacial ?? espacio?.revisionUltima ?? null);
+      const res = await postConfiguracionCanchasHttps(establecimientoId, payload, createIdempotencyKey());
+      setEstadoCanchas(res.estado);
+      setDeclaracionIncorporarConfirmada(false);
+      setUx02ActionMsg(
+        `${pendientes.map((c) => `«${c.nombre}»`).join(", ")} ${pendientes.length === 1 ? "quedó incorporada" : "quedaron incorporadas"} como cancha independiente, con su propio espacio.`,
+      );
+      setReloadTick((t) => t + 1);
+    } catch (err) {
+      setUx02ActionError(mensajeAccionUx02(err));
+    } finally {
+      setUx02Submitting(false);
+    }
+  }
 
   async function handleCrearCanchaIndependiente() {
     const nombre = nuevaCanchaNombre.trim();
@@ -496,7 +530,7 @@ export function OwnerSpatialConfigHttpsPage({
       setNuevaCanchaOpen(false);
       setDeclaracionAltaConfirmada(false);
       setUx02ActionMsg(
-        `Cancha «${nombre}» creada (revisión ${res.resultado.revisionEspacial}).`,
+        `Cancha «${nombre}» creada.`,
       );
       setReloadTick((t) => t + 1);
     } catch (err) {
@@ -534,7 +568,7 @@ export function OwnerSpatialConfigHttpsPage({
       setAssistantOpen(false);
       setDeclaracionAltaConfirmada(false);
       setUx02ActionMsg(
-        `Configuración guardada (revisión ${res.resultado.revisionEspacial}).`,
+        "Configuración guardada.",
       );
       setReloadTick((t) => t + 1);
     } catch (err) {
@@ -613,7 +647,7 @@ export function OwnerSpatialConfigHttpsPage({
       <header className="cf01-page-header">
         <div>
           <div className="m02-eyebrow">Configuración de canchas</div>
-          <h1 className="m02-page-title">{placeName}</h1>
+          <h1 className="m02-page-title">{placeName || "Configuración de canchas"}</h1>
           <p className="m02-page-subtitle">
             Administra tus canchas independientes y, si cuentas con una cancha grande, configura sus divisiones opcionales.
           </p>
@@ -790,6 +824,42 @@ export function OwnerSpatialConfigHttpsPage({
             {ux02ActionError && (
               <div className="cf01-alert is-error" role="alert" style={{ marginBottom: 12 }}>
                 {ux02ActionError}
+              </div>
+            )}
+
+            {canchasSinEspacio(estadoCanchas).length > 0 && (
+              <div className="cf01-alert is-warn" style={{ marginBottom: 14, display: "grid", gap: 10 }} data-testid="canchas-sin-espacio">
+                <div>
+                  <strong>Canchas sin espacio en la distribución</strong>
+                  <p style={{ margin: "4px 0 0" }}>
+                    {canchasSinEspacio(estadoCanchas).map((c) => c.nombre).join(", ")}
+                    {canchasSinEspacio(estadoCanchas).length === 1
+                      ? " aún no tiene un espacio propio, por lo que no puede recibir reservas. Incorpórala como cancha independiente; las demás canchas no cambian."
+                      : " aún no tienen un espacio propio, por lo que no pueden recibir reservas. Incorpóralas como canchas independientes; las demás canchas no cambian."}
+                  </p>
+                </div>
+                <label className="up-check-label" data-testid="declaracion-incorporar">
+                  <input
+                    type="checkbox"
+                    checked={declaracionIncorporarConfirmada}
+                    onChange={(e) => setDeclaracionIncorporarConfirmada(e.target.checked)}
+                    disabled={ux02Submitting}
+                  />
+                  <span>{TEXTO_DECLARACION_A}</span>
+                </label>
+                <button
+                  type="button"
+                  className="m02-btn m02-btn-primary m02-btn-sm"
+                  style={{ justifySelf: "start" }}
+                  disabled={ux02Submitting || !declaracionIncorporarConfirmada}
+                  onClick={() => void handleIncorporarCanchas()}
+                >
+                  {ux02Submitting
+                    ? "Incorporando…"
+                    : canchasSinEspacio(estadoCanchas).length === 1
+                      ? "Incorporar como cancha independiente"
+                      : "Incorporar como canchas independientes"}
+                </button>
               </div>
             )}
 
@@ -1346,7 +1416,6 @@ export function OwnerSpatialConfigHttpsPage({
                     <table className="cf01-table">
                       <thead>
                         <tr>
-                          <th>Versión</th>
                           <th>Estado</th>
                           <th>Vigente desde</th>
                         </tr>
@@ -1357,7 +1426,6 @@ export function OwnerSpatialConfigHttpsPage({
                           const isFuture = isFutureTimestamp(h.vigenteDesde);
                           return (
                             <tr key={h.revision}>
-                              <td><strong>Versión {h.revision}</strong></td>
                               <td>
                                 <span className={isCurrent ? "cf01-badge is-ok" : isFuture ? "cf01-badge is-warn" : "cf01-badge is-neutral"}>
                                   {isCurrent ? "Vigente" : isFuture ? "Programada" : "Registrada"}
@@ -1429,6 +1497,22 @@ export function OwnerSpatialConfigHttpsPage({
                       </p>
                     </div>
                   </div>
+                </div>
+
+                <div className="cf01-alert is-warn" role="note" style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
+                  <span>
+                    Editor avanzado: solo guarda distribuciones validadas técnicamente por el operador. Para añadir canchas,
+                    crear una cancha divisible o incorporar canchas sin espacio, usa «Canchas registradas».
+                  </span>
+                  <button
+                    type="button"
+                    className="m02-btn m02-btn-secondary m02-btn-sm"
+                    onClick={() =>
+                      document.querySelector("[data-testid=canchas-registradas-section]")?.scrollIntoView({ behavior: "smooth", block: "start" })
+                    }
+                  >
+                    Ir a Canchas registradas
+                  </button>
                 </div>
 
                 <div className="cf01-wizard-steps" role="tablist" aria-label="Pasos de configuración espacial">

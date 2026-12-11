@@ -1,4 +1,4 @@
-import { lazy, useEffect, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useState } from "react";
 import { appProfile } from "../shared/api/httpClient";
 import { ChunkErrorBoundary } from "../shared/components/ChunkErrorBoundary";
 import {
@@ -55,9 +55,11 @@ import {
   MisReservasGrasHttpsPage,
   misReservasGrasRoute,
   OwnerReservasGrasEntryPage,
+  ResumenReservaAgenda,
   ownerReservasGrasEntryRoute,
   OwnerReservasGrasHttpsPage,
   ownerReservasGrasRoute,
+  leerEnfoqueReservaPropietario,
 } from "../modules/reservas";
 import {
   AccountPage,
@@ -69,6 +71,7 @@ import {
   type UserRole,
 } from "../modules/usuarios";
 import { PortalShellLayout, type PortalNavItem } from "./layouts/PortalShellLayout";
+import { EntradaEstablecimientoActivo } from "./EntradaEstablecimientoActivo";
 import { PublicLayout } from "./layouts/PublicLayout";
 
 declare const __URBANPULSE_PROFILE__: "https" | "demo";
@@ -98,6 +101,11 @@ export function App() {
     if (to !== url) history.pushState(null, "", to);
     setUrl(to);
   };
+  // UX02 R3 (OBS-VP-12): sustituye la entrada actual del historial (redirección a la sección del establecimiento activo).
+  const replaceNavigate = useCallback((to: string) => {
+    history.replaceState(null, "", to);
+    setUrl(to);
+  }, []);
 
   const path = url.split("?")[0].replace(/\/+$/, "") || "/";
 
@@ -362,18 +370,27 @@ export function App() {
       ownerPage = <OwnerVinculoFinancieroPanel onNavigate={navigate} />;
       breadcrumb = "Propietario / Pagos / Vínculo financiero";
     } else if (isOwnerReservasEntry) {
-      ownerPage = <OwnerReservasGrasEntryPage onNavigate={navigate} />;
+      ownerPage = (
+        <EntradaEstablecimientoActivo rutaDe={ownerReservasGrasRoute} onReplace={replaceNavigate}>
+          <OwnerReservasGrasEntryPage onNavigate={navigate} />
+        </EntradaEstablecimientoActivo>
+      );
       breadcrumb = "Propietario / Reservas de gras";
     } else if (ownerReservasDetailMatch) {
       ownerPage = (
         <OwnerReservasGrasHttpsPage
           establecimientoId={segment(ownerReservasDetailMatch[1])}
           onNavigate={navigate}
+          enfoque={leerEnfoqueReservaPropietario(url.split("?")[1] ?? "")}
         />
       );
       breadcrumb = "Propietario / Reservas de gras / Listado";
     } else if (isSpatialEntry) {
-      ownerPage = <OwnerSpatialEntryPage onNavigate={navigate} />;
+      ownerPage = (
+        <EntradaEstablecimientoActivo rutaDe={ownerSpatialHttpsRoute} onReplace={replaceNavigate}>
+          <OwnerSpatialEntryPage onNavigate={navigate} />
+        </EntradaEstablecimientoActivo>
+      );
       breadcrumb = "Propietario / Configuración espacial";
     } else if (spatialDetailMatch) {
       ownerPage = (
@@ -384,18 +401,31 @@ export function App() {
       );
       breadcrumb = "Propietario / Configuración espacial / Revisión y asignaciones";
     } else if (isOccupationsEntry) {
-      ownerPage = <OwnerOccupationsEntryPage onNavigate={navigate} />;
+      ownerPage = (
+        <EntradaEstablecimientoActivo rutaDe={ownerOccupationsHttpsRoute} onReplace={replaceNavigate}>
+          <OwnerOccupationsEntryPage onNavigate={navigate} />
+        </EntradaEstablecimientoActivo>
+      );
       breadcrumb = "Propietario / Agenda operativa";
     } else if (occupationsDetailMatch) {
       ownerPage = (
         <OwnerOccupationsHttpsPage
           establecimientoId={segment(occupationsDetailMatch[1])}
           onNavigate={navigate}
+          renderDetalleReserva={(props) => (
+            <Suspense fallback={null}>
+              <ResumenReservaAgenda {...props} onNavigate={navigate} />
+            </Suspense>
+          )}
         />
       );
       breadcrumb = "Propietario / Agenda operativa / Ocupaciones";
     } else if (isAvailabilityEntry) {
-      ownerPage = <OwnerAvailabilityEntryPage onNavigate={navigate} />;
+      ownerPage = (
+        <EntradaEstablecimientoActivo rutaDe={ownerScheduleHttpsRoute} onReplace={replaceNavigate}>
+          <OwnerAvailabilityEntryPage onNavigate={navigate} />
+        </EntradaEstablecimientoActivo>
+      );
       breadcrumb = "Propietario / Disponibilidad";
     } else if (dispBlocksMatch) {
       ownerPage = (
@@ -414,7 +444,11 @@ export function App() {
       );
       breadcrumb = "Propietario / Disponibilidad / Horario semanal";
     } else if (isResourcesEntry) {
-      ownerPage = <OwnerResourcesEntryPage onNavigate={navigate} />;
+      ownerPage = (
+        <EntradaEstablecimientoActivo rutaDe={ownerResourcesHttpsRoute} onReplace={replaceNavigate}>
+          <OwnerResourcesEntryPage onNavigate={navigate} />
+        </EntradaEstablecimientoActivo>
+      );
       breadcrumb = "Propietario / Recursos";
     } else if (resNewMatch) {
       ownerPage = (

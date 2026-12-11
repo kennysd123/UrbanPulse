@@ -22,6 +22,36 @@ export function classifySpatialConfiguration(asignaciones: CF01Asignacion[]): Sp
   return hasComposite && hasSingle ? "mixta" : "divisible";
 }
 
+export type GrupoDiagrama = {
+  /** Recurso que da nombre al grupo (cancha completa o independiente); `null` si el espacio no está asignado. */
+  recursoId: string | null;
+  tipo: "divisible" | "independiente" | "sin_asignar";
+  unidades: string[];
+};
+
+/**
+ * C1 (solo presentación): una superficie por cancha. Cada cancha completa agrupa los espacios de sus divisiones;
+ * cada cancha independiente tiene su propia superficie; un espacio sin cancha se muestra aparte. No altera el modelo.
+ */
+export function agruparCanchasDiagrama(unidades: string[], asignaciones: CF01Asignacion[]): GrupoDiagrama[] {
+  const usadas = new Set<string>();
+  const grupos: GrupoDiagrama[] = [];
+  for (const a of asignaciones) {
+    if (a.unidades.length < 2) continue;
+    const propias = a.unidades.filter((u) => !usadas.has(u));
+    if (!propias.length) continue;
+    propias.forEach((u) => usadas.add(u));
+    grupos.push({ recursoId: a.recursoId, tipo: "divisible", unidades: propias });
+  }
+  for (const u of unidades) {
+    if (usadas.has(u)) continue;
+    usadas.add(u);
+    const duena = asignaciones.find((a) => a.unidades.length === 1 && a.unidades[0] === u);
+    grupos.push({ recursoId: duena?.recursoId ?? null, tipo: duena ? "independiente" : "sin_asignar", unidades: [u] });
+  }
+  return grupos;
+}
+
 /**
  * Representación visual esquemática basada estrictamente en unidades y asignaciones reales.
  * No infiere dimensiones físicas, no inventa recursos ni sustituye la evaluación del backend.
@@ -46,14 +76,13 @@ export function SpatialLayoutDiagram({
   );
   const [selectedUnitId, setSelectedUnitId] = useState<string | null>(null);
 
-  const kind = classifySpatialConfiguration(asignaciones);
   const activeId =
     selectedResourceId && asignaciones.some((a) => a.recursoId === selectedResourceId)
       ? selectedResourceId
       : (asignaciones[0]?.recursoId ?? null);
   const activeAssignment = asignaciones.find((a) => a.recursoId === activeId) ?? null;
 
-  const labelForUnit = (u: string, idx: number) => unitLabels?.[u] ?? `Unidad ${idx + 1}`;
+  const labelForUnit = (u: string, idx: number) => unitLabels?.[u] ?? `Espacio ${idx + 1}`;
   const labelForUnitId = (u: string) => {
     const idx = unidades.indexOf(u);
     return idx >= 0 ? labelForUnit(u, idx) : u;
@@ -90,9 +119,9 @@ export function SpatialLayoutDiagram({
             <Cf01Icon kind="space" size={20} />
           </span>
           <div>
-            <h2 id="spatial-diagram-title" className="cf01-card-title">Editor del espacio</h2>
+            <h2 id="spatial-diagram-title" className="cf01-card-title">Distribución de tus canchas</h2>
             <p className="cf01-card-subtitle">
-              Visualiza las unidades físicas reales y los recursos asignados ({kind}).
+              Cada cancha independiente aparece por separado; las divisiones se muestran dentro de su cancha completa.
             </p>
           </div>
         </div>
@@ -110,9 +139,9 @@ export function SpatialLayoutDiagram({
 
       {asignaciones.length === 0 ? (
         <div className="cf01-empty-box" role="status">
-          <p>Aún no hay asignaciones espaciales registradas para representar.</p>
+          <p>Aún no hay canchas en la distribución.</p>
           <p className="m02-muted">
-            Asigna unidades físicas a tus recursos en el panel de propuesta para generar el esquema real.
+            Añade una cancha o configura una cancha divisible para ver aquí su esquema.
           </p>
         </div>
       ) : (
@@ -133,71 +162,80 @@ export function SpatialLayoutDiagram({
                   }}
                 >
                   <span>{name}</span>
-                  <span className="cf01-pill-count">{a.unidades.length} u.</span>
+                  <span className="cf01-pill-count">
+                    {a.unidades.length === 1 ? "1 espacio" : `${a.unidades.length} espacios`}
+                  </span>
                 </button>
               );
             })}
           </div>
 
           <div
-            className={isCancha ? "cf01-pitch-board" : "cf01-neutral-board"}
-            role="region"
-            aria-label={isCancha ? "Esquema ilustrativo de cancha" : "Esquema ilustrativo de unidades"}
+            style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(240px, 1fr))", gap: 14 }}
+            data-testid="diagrama-canchas"
           >
-            {isCancha && (
-              <svg
-                className="cf01-pitch-lines"
-                viewBox="0 0 600 280"
-                preserveAspectRatio="none"
-                aria-hidden="true"
-              >
-                <rect x="10" y="10" width="580" height="260" rx="10" fill="none" stroke="rgba(255,255,255,0.85)" strokeWidth="3" />
-                <line x1="300" y1="10" x2="300" y2="270" stroke="rgba(255,255,255,0.75)" strokeWidth="2.5" strokeDasharray="7 6" />
-                <circle cx="300" cy="140" r="38" fill="none" stroke="rgba(255,255,255,0.85)" strokeWidth="2.5" />
-                <rect x="10" y="70" width="66" height="140" fill="none" stroke="rgba(255,255,255,0.8)" strokeWidth="2.5" />
-                <rect x="524" y="70" width="66" height="140" fill="none" stroke="rgba(255,255,255,0.8)" strokeWidth="2.5" />
-                <rect x="10" y="105" width="26" height="70" fill="none" stroke="rgba(255,255,255,0.8)" strokeWidth="2" />
-                <rect x="564" y="105" width="26" height="70" fill="none" stroke="rgba(255,255,255,0.8)" strokeWidth="2" />
-              </svg>
-            )}
-
-            <div className="cf01-units-grid">
-              {unidades.map((u, idx) => {
-                const belongsToActive = activeUnits.has(u);
-                const sharedResources = asignaciones.filter((a) => a.unidades.includes(u));
-                const isUnitSelected = selectedUnitId === u;
-                const unitLabel = labelForUnit(u, idx);
-                const singleOwner = sharedResources.find((a) => a.unidades.length === 1);
-                const unitDisplay = singleOwner
-                  ? (resourceNames[singleOwner.recursoId] ?? unitLabel)
-                  : unitLabel;
-                return (
-                  <button
-                    key={u}
-                    type="button"
-                    title={`ID técnico: ${u}`}
-                    aria-pressed={isUnitSelected}
-                    onClick={() => handleSelectUnit(u)}
-                    className={[
-                      "cf01-unit-node",
-                      belongsToActive ? "is-active" : "",
-                      isUnitSelected ? "is-focused" : "",
-                    ]
-                      .filter(Boolean)
-                      .join(" ")}
+            {agruparCanchasDiagrama(unidades, asignaciones).map((grupo) => {
+              const titulo = grupo.recursoId
+                ? (resourceNames[grupo.recursoId] ?? grupo.recursoId)
+                : "Espacio sin cancha asignada";
+              const subtitulo = grupo.tipo === "divisible"
+                ? "Cancha completa · divisible"
+                : grupo.tipo === "independiente" ? "Cancha independiente" : "Sin asignar";
+              return (
+                <div key={grupo.recursoId ?? grupo.unidades[0]} style={{ display: "grid", gap: 6, minWidth: 0 }} data-grupo={grupo.tipo}>
+                  <div style={{ display: "grid", gap: 2 }}>
+                    <strong>{titulo}</strong>
+                    <span className="m02-hint" style={{ margin: 0 }}>{subtitulo}</span>
+                  </div>
+                  <div
+                    className={isCancha && grupo.tipo !== "sin_asignar" ? "cf01-pitch-board" : "cf01-neutral-board"}
+                    role="region"
+                    aria-label={`Esquema de ${titulo}`}
                   >
-                    <span className="cf01-unit-name">{unitDisplay}</span>
-                    <span className="cf01-unit-meta">
-                      {unitLabel} · {sharedResources.length > 1 ? `Compartida (${sharedResources.length})` : "Exclusiva"}
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
+                    {isCancha && grupo.tipo !== "sin_asignar" && (
+                      <svg className="cf01-pitch-lines" viewBox="0 0 600 280" preserveAspectRatio="none" aria-hidden="true">
+                        <rect x="10" y="10" width="580" height="260" rx="10" fill="none" stroke="rgba(255,255,255,0.85)" strokeWidth="3" />
+                        <line x1="300" y1="10" x2="300" y2="270" stroke="rgba(255,255,255,0.75)" strokeWidth="2.5" strokeDasharray={grupo.tipo === "divisible" ? "7 6" : undefined} />
+                        <circle cx="300" cy="140" r="38" fill="none" stroke="rgba(255,255,255,0.85)" strokeWidth="2.5" />
+                        <rect x="10" y="70" width="66" height="140" fill="none" stroke="rgba(255,255,255,0.8)" strokeWidth="2.5" />
+                        <rect x="524" y="70" width="66" height="140" fill="none" stroke="rgba(255,255,255,0.8)" strokeWidth="2.5" />
+                      </svg>
+                    )}
+                    <div className="cf01-units-grid" style={{ gridTemplateColumns: `repeat(${grupo.unidades.length}, minmax(0, 1fr))` }}>
+                      {grupo.unidades.map((u) => {
+                        const idx = unidades.indexOf(u);
+                        const belongsToActive = activeUnits.has(u);
+                        const sharedResources = asignaciones.filter((a) => a.unidades.includes(u));
+                        const isUnitSelected = selectedUnitId === u;
+                        const unitLabel = labelForUnit(u, idx);
+                        const singleOwner = sharedResources.find((a) => a.unidades.length === 1);
+                        const unitDisplay = singleOwner ? (resourceNames[singleOwner.recursoId] ?? unitLabel) : unitLabel;
+                        return (
+                          <button
+                            key={u}
+                            type="button"
+                            aria-pressed={isUnitSelected}
+                            onClick={() => handleSelectUnit(u)}
+                            className={["cf01-unit-node", belongsToActive ? "is-active" : "", isUnitSelected ? "is-focused" : ""]
+                              .filter(Boolean)
+                              .join(" ")}
+                          >
+                            <span className="cf01-unit-name">{unitDisplay}</span>
+                            <span className="cf01-unit-meta">
+                              {grupo.tipo === "divisible" ? "División" : unitLabel}
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                </div>
+              );
+            })}
           </div>
 
           {compositeAssignments.length > 0 && (
-            <div className="cf01-composite-brackets" aria-label="Recursos compuestos">
+            <div className="cf01-composite-brackets" aria-label="Canchas completas divisibles">
               {compositeAssignments.map((comp) => {
                 const isSelected = comp.recursoId === activeId;
                 const name = resourceNames[comp.recursoId] ?? comp.recursoId;
@@ -224,16 +262,16 @@ export function SpatialLayoutDiagram({
           {activeAssignment && (
             <div className="cf01-diagram-summary">
               <p>
-                <strong>Recurso seleccionado:</strong>{" "}
+                <strong>Cancha seleccionada:</strong>{" "}
                 {resourceNames[activeAssignment.recursoId] ?? activeAssignment.recursoId} (
                 {activeAssignment.unidades.map(labelForUnitId).join(", ")})
               </p>
               <p>
-                <strong>Compatible espacialmente con:</strong>{" "}
+                <strong>Se puede reservar al mismo tiempo que:</strong>{" "}
                 {compatibleResources.length ? compatibleResources.join(", ") : "Ninguno"}
               </p>
               <p>
-                <strong>Comparte unidad (incompatible simultáneamente) con:</strong>{" "}
+                <strong>No se puede reservar al mismo tiempo que:</strong>{" "}
                 {incompatibleResources.length ? incompatibleResources.join(", ") : "Ninguno"}
               </p>
             </div>
@@ -242,7 +280,7 @@ export function SpatialLayoutDiagram({
       )}
 
       <p className="cf01-disclaimer">
-        Este diagrama es una ayuda visual derivada de las asignaciones reales. No infiere dimensiones físicas, no acredita disponibilidad ni reemplaza la evaluación del backend.
+        Este esquema es una ayuda visual de cómo se relacionan tus canchas. No representa medidas reales ni indica disponibilidad.
       </p>
     </section>
   );

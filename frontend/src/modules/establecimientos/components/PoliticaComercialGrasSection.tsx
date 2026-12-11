@@ -251,7 +251,7 @@ export function PoliticaComercialGrasSection({
         </div>
         <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
           <span className="m02-badge is-neutral">
-            {policy ? `Revisión ${policy.revision}` : "Sin política registrada"}
+            {policy ? "Registrada" : "Sin política registrada"}
           </span>
           <button type="button" className="m02-btn m02-btn-secondary" onClick={cargar} disabled={loading || saving}>
             Recargar política

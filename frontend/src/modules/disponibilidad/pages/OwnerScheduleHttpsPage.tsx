@@ -2,6 +2,8 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import arcoImg from "../../../assets/auth/arco-del-triunfo-transparente.webp";
 import { ApiError } from "../../../shared/api/httpClient";
 import { formatearFecha, formatearHora } from "../../../shared/format/fechaHora";
+import { getAgendaOperativaHttps, ownerOccupationsHttpsRoute } from "../api/ocupaciones.https.api";
+import { explicarBloqueoHorario } from "../utils/agendaOperativa";
 import { EmptyState, Loading } from "../../../shared/components/States";
 import {
   ConfirmModal,
@@ -52,6 +54,21 @@ function defaultWeekForAbsent(): M04Dia[] {
   }));
 }
 
+function siguienteDiaCivil(iso: string): string {
+  const [y, m, d] = iso.split("-").map(Number);
+  return new Date(Date.UTC(y, m - 1, d + 1)).toISOString().slice(0, 10);
+}
+
+/**
+ * UX02 R3 (OBS-VP-02): fecha mínima de vigencia que acepta M04. Sin horario, desde hoy; con un horario registrado,
+ * desde mañana y nunca antes de una programación futura ya registrada (regla vigente de `gestion-horario-m04`).
+ */
+function vigenciaMinima(horario: M04Horario | null, hoy: string): string {
+  if (!horario || horario.estadoHorario !== "registrado") return hoy;
+  const manana = siguienteDiaCivil(hoy);
+  return horario.vigenteDesde > manana ? horario.vigenteDesde : manana;
+}
+
 export function OwnerScheduleHttpsPage({
   establecimientoId,
   onNavigate,
@@ -72,6 +89,7 @@ export function OwnerScheduleHttpsPage({
   const [serverSchedule, setServerSchedule] = useState<M04Horario | null>(null);
   const [dias, setDias] = useState<M04Dia[]>(() => createEmptyWeek());
   const [vigenteDesde, setVigenteDesde] = useState<string>(() => limaTodayIso());
+  const [verAgenda, setVerAgenda] = useState(false);
   const [loading, setLoading] = useState(true);
   const [forbidden, setForbidden] = useState(false);
   const [notFound, setNotFound] = useState(false);
@@ -125,7 +143,7 @@ export function OwnerScheduleHttpsPage({
         if (schedData) {
           if (schedData.estadoHorario === "registrado") {
             setDias(cloneWeek(schedData.dias));
-            setVigenteDesde(schedData.vigenteDesde >= todayLima ? schedData.vigenteDesde : todayLima);
+            setVigenteDesde(vigenciaMinima(schedData, todayLima));
           } else {
             setDias(defaultWeekForAbsent());
             setVigenteDesde(todayLima);
@@ -158,12 +176,7 @@ export function OwnerScheduleHttpsPage({
   const baselineJson = useMemo(() => {
     if (!serverSchedule) return "";
     const baseDias = serverSchedule.estadoHorario === "registrado" ? serverSchedule.dias : defaultWeekForAbsent();
-    const baseFecha =
-      serverSchedule.estadoHorario === "registrado"
-        ? serverSchedule.vigenteDesde >= todayLima
-          ? serverSchedule.vigenteDesde
-          : todayLima
-        : todayLima;
+    const baseFecha = vigenciaMinima(serverSchedule, todayLima);
     return JSON.stringify({ dias: baseDias, vigenteDesde: baseFecha });
   }, [serverSchedule, todayLima]);
 
@@ -176,11 +189,14 @@ export function OwnerScheduleHttpsPage({
     const errs = validateWeeklySchedule(dias);
     if (!isValidIsoDate(vigenteDesde)) {
       errs.unshift("La fecha de vigencia debe tener formato válido YYYY-MM-DD.");
-    } else if (vigenteDesde < todayLima) {
-      errs.unshift(`La fecha de vigencia (${vigenteDesde}) no puede ser anterior al día civil actual en Lima (${todayLima}).`);
+    } else if (vigenteDesde < vigenciaMinima(serverSchedule, todayLima)) {
+      const minima = vigenciaMinima(serverSchedule, todayLima);
+      errs.unshift(serverSchedule?.estadoHorario === "registrado"
+        ? `Los cambios de un horario ya registrado se aplican desde el ${formatearFecha(minima)} como pronto. Elige esa fecha o una posterior.`
+        : `La fecha de inicio no puede ser anterior a hoy (${formatearFecha(todayLima)}).`);
     }
     return errs;
-  }, [dias, vigenteDesde, todayLima]);
+  }, [dias, vigenteDesde, todayLima, serverSchedule]);
 
   const navigateSafely = (to: string) => {
     if (isDirty) {
@@ -225,12 +241,12 @@ export function OwnerScheduleHttpsPage({
         dias: updated.dias,
       });
       setDias(cloneWeek(updated.dias));
-      setVigenteDesde(updated.vigenteDesde >= todayLima ? updated.vigenteDesde : todayLima);
+      setVigenteDesde(updated.vigenteDesde > siguienteDiaCivil(todayLima) ? updated.vigenteDesde : siguienteDiaCivil(todayLima));
       setFeedback({
         kind: "ok",
         text: updated.cambioAplicado
-          ? `Programación semanal ${res.status === 201 ? "registrada inicialmente" : "actualizada"} (revisión ${updated.revisionHorario}, vigencia desde ${updated.vigenteDesde}).`
-          : `El servidor confirmó que la programación ya coincidía con la revisión ${updated.revisionHorario} (sin cambios aplicados).`,
+          ? `Horario semanal ${res.status === 201 ? "registrado" : "actualizado"}, vigente desde ${formatearFecha(updated.vigenteDesde)}.`
+          : "El horario ya era igual al registrado; no hubo cambios.",
       });
     } catch (err) {
       if (!guard.isCurrent()) return;
@@ -246,7 +262,7 @@ export function OwnerScheduleHttpsPage({
           setServerSchedule(latest);
           if (latest.estadoHorario === "registrado") {
             setDias(cloneWeek(latest.dias));
-            setVigenteDesde(latest.vigenteDesde >= todayLima ? latest.vigenteDesde : todayLima);
+            setVigenteDesde(vigenciaMinima(latest, todayLima));
           }
           setUncertainState(
             "La confirmación de guardado fue incierta. Reconsultamos el horario actual y mostramos el estado observado en el servidor (sin afirmar autoría automática de la petición interrumpida).",
@@ -261,7 +277,24 @@ export function OwnerScheduleHttpsPage({
         if (err instanceof ApiError && (err.code === "revision_desactualizada" || err.code === "configuracion_ya_registrada")) {
           setConflictReloadable(true);
         }
-        setFeedback({ kind: "error", text: describeM04ApiError(err) });
+        let texto = describeM04ApiError(err);
+        let haciaAgenda = false;
+        if (err instanceof ApiError && err.code === "compromisos_no_acreditados") {
+          // OBS-VP-02: distingue compromisos desde hoy (regla vigente) de la validación técnica pendiente.
+          try {
+            const hoy = `${todayLima}T00:00:00`;
+            const vista = await getAgendaOperativaHttps(establecimientoId, { desde: hoy, hasta: `${todayLima}T23:59:59` });
+            if (!guard.isCurrent()) return;
+            const explicacion = explicarBloqueoHorario(vista.compromisosFuturos,
+              Object.fromEntries(vista.canchas.map((c) => [c.recursoId, c.nombre])));
+            texto = explicacion.texto;
+            haciaAgenda = explicacion.motivo === "compromisos";
+          } catch {
+            /* se conserva el mensaje general */
+          }
+        }
+        setVerAgenda(haciaAgenda);
+        setFeedback({ kind: "error", text: texto });
       }
     } finally {
       if (guard.isCurrent()) setSaving(false);
@@ -353,7 +386,7 @@ export function OwnerScheduleHttpsPage({
       >
         <div style={{ display: "grid", gap: 6, maxWidth: 640, zIndex: 1 }}>
           <span style={{ fontSize: "0.78rem", fontWeight: 700, letterSpacing: "0.04em", opacity: 0.9 }}>
-            M04 · DISPONIBILIDAD · UI-P12A V2
+            Disponibilidad
           </span>
           <h1 id="sched-title" style={{ margin: 0, fontSize: "clamp(1.35rem, 2.5vw, 1.9rem)", fontWeight: 800 }}>
             Horarios de atención
@@ -421,6 +454,19 @@ export function OwnerScheduleHttpsPage({
               Recargar horario actual
             </button>
           )}
+          {verAgenda && feedback.kind === "error" && (
+            <a
+              href={ownerOccupationsHttpsRoute(establecimientoId)}
+              className="m02-btn m02-btn-secondary"
+              data-testid="horario-ver-agenda"
+              onClick={(e) => {
+                e.preventDefault();
+                onNavigate(ownerOccupationsHttpsRoute(establecimientoId));
+              }}
+            >
+              Revisar horarios ocupados
+            </a>
+          )}
         </div>
       )}
 
@@ -466,7 +512,7 @@ export function OwnerScheduleHttpsPage({
                 onClick={() => {
                   if (serverSchedule.estadoHorario === "registrado") {
                     setDias(cloneWeek(serverSchedule.dias));
-                    setVigenteDesde(serverSchedule.vigenteDesde >= todayLima ? serverSchedule.vigenteDesde : todayLima);
+                    setVigenteDesde(vigenciaMinima(serverSchedule, todayLima));
                   } else {
                     setDias(defaultWeekForAbsent());
                     setVigenteDesde(todayLima);
@@ -616,7 +662,7 @@ export function OwnerScheduleHttpsPage({
         {/* Vigencia civil America/Lima */}
         <div className="m02-card" style={{ display: "grid", gap: 10, padding: "14px 16px" }}>
           <label className="m02-label" htmlFor="sched-vigencia">
-            ¿Desde cuándo se aplicará esta programación? (Fecha civil America/Lima)
+            ¿Desde qué fecha se aplicará este horario?
           </label>
           <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 12 }}>
             <input
@@ -624,7 +670,7 @@ export function OwnerScheduleHttpsPage({
               type="date"
               className="m02-input"
               style={{ width: "auto" }}
-              min={todayLima}
+              min={vigenciaMinima(serverSchedule, todayLima)}
               disabled={isRetired || saving}
               value={vigenteDesde}
               onChange={(e) => setVigenteDesde(e.target.value)}
@@ -635,9 +681,9 @@ export function OwnerScheduleHttpsPage({
           </div>
           {serverSchedule.estadoHorario === "registrado" && (
             <span className="m02-hint">
-              Última revisión registrada: {serverSchedule.revisionHorario} desde {serverSchedule.vigenteDesde}.
+              Último cambio registrado: rige desde {formatearFecha(serverSchedule.vigenteDesde)}.
               {serverSchedule.revisionVigente && serverSchedule.revisionVigente !== serverSchedule.revisionHorario
-                ? ` Hoy rige la revisión ${serverSchedule.revisionVigente}.`
+                ? " Hasta entonces se mantiene el horario anterior."
                 : ""}
             </span>
           )}
@@ -691,7 +737,7 @@ export function OwnerScheduleHttpsPage({
           <strong>Establecimiento:</strong> {establishment.nombrePublico}
         </p>
         <p style={{ margin: 0 }}>
-          <strong>Fecha de vigencia:</strong> {vigenteDesde} (America/Lima) · Bloques de 60 min · {openDaysCount}/7 días
+          <strong>Fecha de vigencia:</strong> {formatearFecha(vigenteDesde)} · Bloques de 1 hora · {openDaysCount}/7 días
           abiertos
         </p>
         <div style={{ maxHeight: 200, overflowY: "auto", fontSize: "0.88rem", color: "var(--m02-muted)", display: "grid", gap: 4 }}>
