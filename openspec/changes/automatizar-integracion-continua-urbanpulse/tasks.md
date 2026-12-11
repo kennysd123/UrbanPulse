@@ -46,6 +46,7 @@
 
 - [x] 6.1 Verificar permisos mínimos de solo lectura y ausencia de secretos de despliegue, `id-token` y permisos de escritura en Pull Request; escanear diff/historial acordado sin revelar valores.
 - [x] 6.2 Fijar cada acción externa a SHA completo y verificar que el workflow no usa referencias móviles; conservar la lista de SHAs revisados.
-- [ ] 6.3 Ejecutar el workflow en una rama publicada con autorización separada; verificar que GitHub Actions prueba el SHA declarado y que el resultado remoto no se confunde con Verify local.
+- [x] 6.3 Ejecutar el workflow en una rama publicada con autorización separada; verificar que GitHub Actions prueba el SHA declarado y que el resultado remoto no se confunde con Verify local.
+  - Evidencia (`REPOSITORY-CLEANUP-FINAL-RATIFICATION-01`, 2026-12-11): run 48726186760, evento `push` a `main` (publicación autorizada por `REPOSITORY-CLEANUP-CI-AUTHORSHIP-01`), `head_sha` `85892d0`. El paso «Verify checkout identity» terminó en `success` (comprueba `git rev-parse HEAD` = `TESTED_SHA`). Backend Linux Verify con 20/20 pasos `success` y Frontend Linux Verify con 13/13. El Verify local de esa revisión está registrado aparte, en `perfeccionar-usabilidad-ux02/tasks.md` §11.6.
 - [x] 6.4 Revalidar contratos CF01/M08 integrados —OpenAPI, HTTPS, SQLite/escritores, puertos y permisos— sin asignar esquema/versión SQLite desde F02.
 - [ ] 6.5 Revisar evidencias completas, gates, errores técnicos y hallazgos heredados; solicitar acreditación/integración humana independiente y mantener CD deshabilitado.

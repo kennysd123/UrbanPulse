@@ -160,3 +160,12 @@ Mandato `URBANPULSE — SPRINT03 — UX02 — FINAL-REMEDIATION-M05-01`, recibid
   - **Alcance:** retirada de archivos obsoletos sin consumidores, corrección de los dos pasos fallidos de CI, derivación de la huella CF01 en `npm test` como en CI y directriz de autoría sin atribución automática de agentes. Detalle y evidencias en `tasks.md`, sección 11.
   - **Límites:** sin funcionalidades nuevas, sin cambios de esquema ni de reglas financieras, sin Sync ni Archive. Socket.IO y las solicitudes del Sprint 02 siguen pendientes de integración.
   - **Abiertos:** PC-05, RF13, ADR-012, M08 2.21/2.26, DH-UX02-06, B6, la reversión de divisiones y el cambio de horario con compromisos futuros.
+
+- **2026-12-11 (America/Lima), ratificación de la limpieza.**
+  - **Mandato:** `REPOSITORY-CLEANUP-FINAL-RATIFICATION-01`. El responsable acepta el resultado de `REPOSITORY-CLEANUP-CI-AUTHORSHIP-01` sobre `85892d0` (tree `a814b39`), con CI remota en verde (run 48726186760).
+  - **Decisiones:**
+    - **4:** se acepta la retirada de los siete archivos obsoletos (`tasks.md` 11.2).
+    - **5:** se acepta conservar las implementaciones pendientes de integración: solicitudes del Sprint 02 y piloto Socket.IO de ADR-013 (11.3).
+    - **6:** se acepta la configuración de autoría de los commits futuros (11.5).
+    - **1 a 3**, sobre CI y gitleaks: registradas en `automatizar-integracion-continua-urbanpulse/approval.md`.
+  - **Límites:** sin Sync ni Archive. Las tareas [A] y la sección 7 siguen abiertas, porque esta ratificación no las acepta.
