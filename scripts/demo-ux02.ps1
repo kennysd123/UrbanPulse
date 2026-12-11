@@ -22,7 +22,17 @@ $base = Join-Path (Split-Path -Parent $raiz) '_runtime/UX02'
 if (!$Runtime) { $Runtime = Join-Path $base ('demo-' + (Split-Path -Leaf $raiz)) }
 if (!$Tls) { $Tls = Join-Path $base 'tls-desarrollo' }
 $demo = Join-Path $PSScriptRoot 'demo-pagos.ps1'
-if ($Detener) { & $demo -Detener -Runtime $Runtime; return }
+if ($Detener) {
+    # OBS-VP-13: la detención usa el registro de procesos del runtime; los puertos, si se indican, permiten además
+    # identificar una demo iniciada antes de ese registro. Falla con salida distinta de 0 si no se completa.
+    $argumentos = @{ Detener = $true; Runtime = $Runtime }
+    if ($PSBoundParameters.ContainsKey('PuertoApi') -or $PSBoundParameters.ContainsKey('PuertoWeb')) {
+        $argumentos.PuertoApi = $PuertoApi
+        $argumentos.PuertoWeb = $PuertoWeb
+    }
+    & $demo @argumentos
+    return
+}
 if ($PuertoApi -in 5443, 5188 -or $PuertoWeb -in 5443, 5188) { throw 'Los puertos 5443/5188 pertenecen a la demo joint-r2.' }
 if ([IO.Path]::GetFullPath($Runtime).StartsWith([IO.Path]::GetFullPath($raiz), [StringComparison]::OrdinalIgnoreCase)) {
     throw 'La carpeta de ejecución debe estar fuera del repositorio.'
