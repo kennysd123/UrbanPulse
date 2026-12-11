@@ -14,7 +14,6 @@
   },
   "files": [
     "test/solicitudes/presentacion/documentacion-api-demo.test.ts",
-    "src/app-demo-coleccion.ts",
     "src/solicitudes/aplicacion/consultar-coleccion-solicitudes-evento.ts",
     "src/solicitudes/infraestructura/repositorio-coleccion-solicitudes-evento-sql.ts",
     "src/solicitudes/presentacion/controlador-coleccion-solicitudes-evento.ts",
@@ -107,7 +106,6 @@
     "src/disponibilidad/infraestructura/adaptador-socket-agenda-publica.ts",
     "test/integracion/notificacion-tiempo-real-agenda.test.ts",
     "test/integracion/notificacion-tiempo-real-agenda-limites.test.ts",
-    "src/app-usuarios.ts",
     "src/app-acreditaciones-m04.ts",
     "test/disponibilidad/m04-https.test.ts",
     "test/disponibilidad/m04-piloto.test.ts",

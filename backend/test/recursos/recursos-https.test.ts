@@ -206,7 +206,7 @@ test("HTTPS real M03: 6 operaciones, 4 categorías, paginación, retirada, concu
 
   const origen = `https://127.0.0.1:${port}`;
   const ca = readFileSync(cert);
-  const app = fileURLToPath(new URL("../../src/app-usuarios.js", import.meta.url));
+  const app = fileURLToPath(new URL("../../src/main.js", import.meta.url));
   const env = {
     ...process.env,
     URBANPULSE_USUARIOS_SQLITE: ruta,

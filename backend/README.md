@@ -103,10 +103,10 @@ Swagger UI usa `swagger-ui-dist` 5.35.0 con JS/CSS servidos localmente; no neces
 
 ## Colección paginada G7-F5
 
-Después de compilar, para iniciar la instancia con colección use, en lugar del punto de entrada histórico:
+La colección está disponible en la instancia de `app-demo-establecimientos.js` (sección siguiente). El punto de entrada propio `app-demo-coleccion.js` se retiró por ser un subconjunto exacto de esa instancia:
 
 ```powershell
-node dist/src/app-demo-coleccion.js
+node dist/src/app-demo-establecimientos.js
 ```
 
 Utiliza las mismas variables `URBANPULSE_SQLITE_PATH` y `URBANPULSE_PUERTO`. Use exclusivamente una base de demostración externa al checkout y datos sintéticos. No hay autenticación ni autorización real: `clienteId` y `unidadId` no acreditan titularidad. Ambos servidores escuchan únicamente en `127.0.0.1`; use puertos distintos si los ejecuta simultáneamente.
@@ -114,8 +114,7 @@ Utiliza las mismas variables `URBANPULSE_SQLITE_PATH` y `URBANPULSE_PUERTO`. Use
 | Punto de entrada | Operaciones disponibles | Documentación |
 |---|---|---|
 | `app-demo.js` | POST y GET individual históricos | `/docs`, `/docs/` y `/openapi.json` |
-| `app-demo-coleccion.js` | Las anteriores y GET `/api/v1/demo/solicitudes-evento` | Mismos recursos Swagger, con la colección incluida |
-| `app-demo-establecimientos.js` | Las anteriores, GET `/api/v1/demo/establecimientos` y GET `/api/v1/demo/establecimientos/{id}` | Mismos recursos Swagger, con catálogo y ficha de establecimientos incluidos |
+| `app-demo-establecimientos.js` | Las anteriores, GET `/api/v1/demo/solicitudes-evento` (colección), GET `/api/v1/demo/establecimientos` y GET `/api/v1/demo/establecimientos/{id}` | Mismos recursos Swagger, con catálogo y ficha de establecimientos incluidos |
 
 En `/docs`, abra **Consultar una colección paginada de solicitudes iniciales**, pulse **Try it out**, indique `limite` y `desplazamiento` y pulse **Execute**. La petición utiliza el mismo origen y puerto. También puede consultar `/api/v1/demo/solicitudes-evento?limite=20&desplazamiento=0` directamente.
 
@@ -465,7 +464,7 @@ npm --prefix frontend run preview -- --host 127.0.0.1 --port 5187 --strictPort
 
 ## Piloto HTTPS de Usuarios (Sprint 03)
 
-El punto de entrada separado `dist/src/app-usuarios.js` escucha en `127.0.0.1`. Compilar desde `backend` con la versión de TypeScript del proyecto. Configurar una base SQLite exclusiva para Usuarios y un certificado TLS local cuyo nombre o IP corresponda al origen. El proceso y el cliente deben validar la configuración y el certificado. Conservar la base y la clave TLS en un directorio restringido a las cuentas operativas autorizadas.
+El punto de entrada oficial `dist/src/main.js` escucha en `127.0.0.1`. Compilar desde `backend` con la versión de TypeScript del proyecto. Configurar una base SQLite exclusiva para Usuarios y un certificado TLS local cuyo nombre o IP corresponda al origen. El proceso y el cliente deben validar la configuración y el certificado. Conservar la base y la clave TLS en un directorio restringido a las cuentas operativas autorizadas.
 
 | Variable | Valor |
 |---|---|
@@ -479,9 +478,9 @@ El punto de entrada separado `dist/src/app-usuarios.js` escucha en `127.0.0.1`. 
 | `URBANPULSE_USUARIOS_LIMITE_RED`, `URBANPULSE_USUARIOS_LIMITE_CORREO`, `URBANPULSE_USUARIOS_LIMITE_GLOBAL` | `20`, `5` y `120` intentos admitidos por ventana |
 | `URBANPULSE_USUARIOS_DERIVACIONES` | `2` derivaciones simultáneas por defecto, máximo configurable de `4` |
 
-Ejecutar `node dist/src/app-usuarios.js` desde `backend`. En la instancia controlada con documentación habilitada, abrir `https://127.0.0.1:3443/docs` o consultar `/openapi.json`. Swagger usa la cookie gestionada por el navegador al iniciar, consultar y cerrar sesión. Seleccionar un certificado confiable para el cliente de prueba. El test HTTPS automatizado genera su propio certificado efímero y requiere `openssl` en PATH.
+Ejecutar `node dist/src/main.js` desde `backend`. En la instancia controlada con documentación habilitada, abrir `https://127.0.0.1:3443/docs` o consultar `/openapi.json`. Swagger usa la cookie gestionada por el navegador al iniciar, consultar y cerrar sesión. Seleccionar un certificado confiable para el cliente de prueba. El test HTTPS automatizado genera su propio certificado efímero y requiere `openssl` en PATH.
 
-Para crear una cuenta privilegiada, el operador con acceso al directorio protegido ejecuta `node dist/src/app-usuarios.js --aprovisionar propietario correo@example.test` o usa `administrador` como rol. El invocador autorizado suministra la contraseña UTF-8 exacta por entrada estándar privada no interactiva, sin salto de línea agregado, parámetros de consola ni eco. La operación registra la cuenta efectiva del sistema, el rol y la fecha. Una cuenta existente conserva su rol y credencial.
+Para crear una cuenta privilegiada, el operador con acceso al directorio protegido ejecuta `node dist/src/main.js --aprovisionar propietario correo@example.test` o usa `administrador` como rol. El invocador autorizado suministra la contraseña UTF-8 exacta por entrada estándar privada no interactiva, sin salto de línea agregado, parámetros de consola ni eco. La operación registra la cuenta efectiva del sistema, el rol y la fecha. Una cuenta existente conserva su rol y credencial.
 
 En el piloto controlado, registro, inicio de sesión y aprovisionamiento admiten de 8 a 128 puntos de código Unicode inclusive. La contraseña se procesa íntegra. Las cuentas y sesiones existentes no requieren migración. Antes de la apertura pública se revisará el mínimo, especialmente mientras no exista MFA. PC-11 sigue abierto y el autorregistro está deshabilitado por defecto.
 

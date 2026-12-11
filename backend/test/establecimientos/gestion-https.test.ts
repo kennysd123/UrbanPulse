@@ -145,7 +145,7 @@ test("HTTPS real: alta, edición, revisión, publicación, contacto revocado, re
   await new Promise<void>(ok => reserva.close(() => ok()));
   const origen = "https://127.0.0.1:" + port;
   const ca = readFileSync(cert);
-  const app = fileURLToPath(new URL("../../src/app-usuarios.js",import.meta.url));
+  const app = fileURLToPath(new URL("../../src/main.js",import.meta.url));
   const env = { ...process.env, URBANPULSE_USUARIOS_SQLITE:ruta, URBANPULSE_USUARIOS_DOCS:"1",
     URBANPULSE_USUARIOS_ORIGEN:origen, URBANPULSE_USUARIOS_TLS_CLAVE:clave,
     URBANPULSE_USUARIOS_TLS_CERT:cert, URBANPULSE_USUARIOS_PUERTO:String(port) };

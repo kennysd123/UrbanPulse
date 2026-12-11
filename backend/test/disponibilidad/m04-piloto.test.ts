@@ -37,7 +37,7 @@ test("Piloto HTTPS real y CLI OBS01: emisión, 16/17 bloques, concurrencia, revo
   await new Promise<void>(ok => listener.close(() => ok()));
   const origen = "https://127.0.0.1:" + local.port;
   const ca = readFileSync(cert);
-  const app = fileURLToPath(new URL("../../src/app-usuarios.js", import.meta.url));
+  const app = fileURLToPath(new URL("../../src/main.js", import.meta.url));
   const cli = fileURLToPath(new URL("../../src/app-acreditaciones-m04.js", import.meta.url));
   const env: NodeJS.ProcessEnv = { ...process.env, URBANPULSE_USUARIOS_SQLITE: ruta,
     URBANPULSE_USUARIOS_DOCS: "1", URBANPULSE_USUARIOS_ORIGEN: origen, URBANPULSE_USUARIOS_PUERTO: String(local.port),

@@ -218,7 +218,7 @@ test("HTTPS real: proyección, validación, privacidad, degradación, calendario
   assert.ok(addr && typeof addr !== "string");
   await new Promise<void>(ok => socket.close(() => ok()));
   const origen = "https://127.0.0.1:" + addr.port;
-  const app = fileURLToPath(new URL("../../src/app-usuarios.js", import.meta.url));
+  const app = fileURLToPath(new URL("../../src/main.js", import.meta.url));
   const ca = readFileSync(tls.ca);
   const env: NodeJS.ProcessEnv = { ...process.env, URBANPULSE_USUARIOS_SQLITE: ruta, URBANPULSE_USUARIOS_DOCS: "1",
     URBANPULSE_USUARIOS_ORIGEN: origen, URBANPULSE_USUARIOS_PUERTO: String(addr.port),

@@ -6,7 +6,7 @@
  *
  * Lee y valida la configuración (`configuracion.ts`), abre la base SQLite v8, compone la aplicación (`app.ts`) y
  * escucha solo en loopback. Cierre ordenado con SIGINT, SIGTERM o la señal de archivo del lanzador oficial.
- * `app-usuarios.ts` se conserva como adaptador histórico que delega aquí.
+ * El antiguo adaptador `app-usuarios.ts` se retiró: sus consumidores arrancan este archivo directamente.
  */
 import { existsSync, readFileSync } from "node:fs";
 import { createServer } from "node:https";

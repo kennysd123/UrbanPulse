@@ -40,10 +40,10 @@ $senalDetener = Join-Path $runtime 'detener'
 # OBS-VP-13: registro de los procesos de esta demo (PID, instante de inicio, linea de ordenes y puertos). Permite
 # detenerla desde otra consola aunque el lanzador original haya desaparecido sin ejecutar su bloque finally.
 $registroProcesos = Join-Path $runtime 'demo-procesos.json'
-# Punto de entrada oficial del backend; el patron historico identifica demos iniciadas antes de la consolidacion.
+# Punto de entrada oficial y unico del backend.
 $salidaBackend = 'dist/urbanpulse'
 $patronApi = "$salidaBackend/src/main.js"
-$patronesApi = @($patronApi, 'dist/pagos-demostracion/src/app-usuarios.js')
+$patronesApi = @($patronApi)
 $patronWeb = 'node_modules/vite/bin/vite.js'
 function Test-PatronApi([string]$Linea) {
     foreach ($p in $patronesApi) { if ($Linea.IndexOf($p, [StringComparison]::OrdinalIgnoreCase) -ge 0) { return $true } }
