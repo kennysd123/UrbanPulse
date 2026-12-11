@@ -765,6 +765,15 @@ jobs:
           set -euo pipefail
           npm run build 2>&1 | tee "$EVIDENCE_DIR/frontend-build.log"
 
+      - name: Frontend ADM01 tests
+        id: adm01_tests
+        if: ${{ always() && steps.npm_ci.outcome == 'success' }}
+        working-directory: frontend
+        shell: bash
+        run: |
+          set -euo pipefail
+          npm run test:adm01 2>&1 | tee "$EVIDENCE_DIR/frontend-adm01-tests.log"
+
       - name: Evaluate frontend npm audits
         id: audit
         if: ${{ always() && steps.checkout_identity.outcome == 'success' && steps.toolchain.outcome == 'success' }}
@@ -790,6 +799,7 @@ jobs:
           STEP_TYPECHECK: ${{ steps.typecheck.outcome }}
           STEP_BOUNDARIES: ${{ steps.boundaries.outcome }}
           STEP_BUILD: ${{ steps.build.outcome }}
+          STEP_ADM01_TESTS: ${{ steps.adm01_tests.outcome }}
           STEP_AUDIT: ${{ steps.audit.outcome }}
         run: |
           set -euo pipefail
@@ -801,7 +811,7 @@ jobs:
           const root = process.argv[3];
           const metadata = JSON.parse(readFileSync(metadataPath, "utf8"));
           const names = [
-            "CHECKOUT", "TOOLCHAIN", "NPM_CI", "TYPECHECK", "BOUNDARIES", "BUILD", "AUDIT",
+            "CHECKOUT", "TOOLCHAIN", "NPM_CI", "TYPECHECK", "BOUNDARIES", "BUILD", "ADM01_TESTS", "AUDIT",
           ];
           metadata.steps = Object.fromEntries(names.map((name) =>
             [name.toLowerCase(), process.env[`STEP_${name}`] || "not_run"]));

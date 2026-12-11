@@ -143,6 +143,7 @@ function test() {
   for (const [nombre, script] of [
     ["Frontend: UX02", "run-ux02-tests.mjs"], ["Frontend: CF01", "run-cf01-tests.mjs"], ["Frontend: M08", "run-m08-tests.mjs"],
     ["Frontend: A5.2", "run-a52-tests.mjs"], ["Frontend: Incremento B", "run-incremento-b-tests.mjs"],
+    ["Frontend: ADM01", "run-adm01-tests.mjs"],
   ]) resultados.push(ejecutar(nombre, [join(frontend, "scripts", script)], { cwd: frontend }));
   resultados.push(ejecutar("Frontend: paginación de disponibilidad",
     ["--test", "--test-reporter=tap", join(frontend, "scripts", "test-availability-pagination.mjs")], { cwd: frontend }));
