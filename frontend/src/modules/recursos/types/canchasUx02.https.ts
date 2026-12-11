@@ -30,6 +30,41 @@ export type UX02DeclaracionEstado =
   | "invalidada"
   | "requiere_revision";
 
+export type ADM01ConflictoTipo =
+  | "reserva"
+  | "retencion"
+  | "compromiso_externo"
+  | "bloqueo_operativo";
+
+export type ADM01ConflictoCompromiso = {
+  fecha: string;
+  inicio: string;
+  fin: string;
+  diaSiguiente: boolean;
+  recursoId: string;
+  recursoNombre: string;
+  tipo: ADM01ConflictoTipo;
+};
+
+export type ADM01DetalleConflictos = {
+  conflictos: ADM01ConflictoCompromiso[];
+  totalConflictos: number;
+  hayMasConflictos: boolean;
+  vigenciaSugerida?: string;
+};
+
+export type UX02SalidaProgramada = {
+  recursoId: string;
+  nombre: string;
+  desde: string;
+  motivo: "retiro" | "separacion";
+};
+
+export type UX02SeparacionInput = {
+  principal: string;
+  conservar: "completa" | "partes";
+};
+
 export type UX02Declaracion = {
   declaracionId: string;
   origen: "declaracion-propietario";
@@ -52,11 +87,12 @@ export type UX02CanchaEstado = {
   activo: boolean;
   tipo: UX02TipoCancha;
   papelVigente: UX02TipoCancha | null;
-  divisiones?: [string, string];
+  divisiones?: [string, string] | string[];
   principalId?: string;
   configuracionComercial: "propia" | "heredada" | "sin_configurar";
   publicable: boolean;
   pendientes: UX02PendienteCancha[];
+  fueraDeDistribucion?: boolean;
 };
 
 export type UX02EstadoCanchas = {
@@ -76,6 +112,7 @@ export type UX02EstadoCanchas = {
   declaracion: UX02Declaracion | { estado: "ausente" };
   canchas: UX02CanchaEstado[];
   siguientePaso: UX02SiguientePaso;
+  salidasProgramadas?: UX02SalidaProgramada[];
 };
 
 export type UX02CanalCompromiso = "presencial" | "telefono" | "whatsapp" | "otro";
@@ -96,6 +133,8 @@ export type UX02ConfiguracionCanchasRequest = {
   vigenciaDesde?: string;
   altas?: Array<{ ref: string; nombre: string }>;
   divisiones?: Array<{ principal: string; partes: [string, string] }>;
+  separaciones?: UX02SeparacionInput[];
+  retiros?: string[];
   activar?: string[];
   declaracion: {
     tipo: "sin_compromisos_pendientes" | "compromisos_registrados";
@@ -113,6 +152,8 @@ export type UX02ResultadoConfiguracion = {
     noActivados: Array<{ recursoId: string; pendientes: UX02PendienteCancha[] }>;
     declaracionId: string;
     compromisosRegistrados: string[];
+    retirados?: string[];
+    separados?: Array<{ principal: string; conservar: "completa" | "partes"; salen: string[] }>;
   };
   estado: UX02EstadoCanchas;
 };

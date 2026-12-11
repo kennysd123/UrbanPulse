@@ -18,9 +18,17 @@ export {
 } from "./components/M02Ui";
 export { useIdentityIsolation } from "./hooks/useIdentityIsolation";
 export {
+  getAdminEstablishmentHttps,
   getOwnerEstablishmentHttps,
   getPublicEstablishmentHttps,
+  isUncertainM02MutationError,
+  listAdminEstablishmentsHttps,
   listOwnerEstablishmentsHttps,
+  M02HttpError,
+  patchAdminEstablishmentAdminStateHttps,
+  patchOwnerEstablishmentHttps,
+  postAdminEstablishmentObservationHttps,
+  transitionAdminEstablishmentHttps,
 } from "./api/establecimientos.https.api";
 export {
   centimosToSolesInput,
@@ -40,13 +48,22 @@ export {
   formatM02Distrito,
   M02_ESTADOS,
   isValidEstablishmentId,
+  type M02AdministracionDetalle,
+  type M02AdminRevisionQuery,
+  type M02CambioEstadoAdministrativo,
   type M02Categoria,
   type M02ColeccionPropia,
+  type M02ColeccionRevision,
   type M02Distrito,
+  type M02EstadoAdministrativo,
   type M02EstadoPublicacion,
   type M02Ficha,
   type M02Navegacion,
+  type M02Observacion,
   type M02Propia,
+  type M02ResultadoEstadoAdministrativo,
+  type M02Revision,
+  type M02TitularResumen,
 } from "./types/establecimiento.https";
 
 export const HomePage = lazy(() =>

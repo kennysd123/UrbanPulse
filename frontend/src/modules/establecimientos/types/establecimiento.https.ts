@@ -10,6 +10,30 @@ export type M02Distrito =
 
 export type M02EstadoPublicacion = "borrador" | "publicado" | "retirado";
 
+export type M02EstadoAdministrativo = "activo" | "suspendido";
+
+export interface M02TitularResumen {
+  usuarioId?: string;
+  correo: string;
+  estado?: "habilitada" | "suspendida";
+}
+
+export interface M02AdministracionDetalle {
+  estado: M02EstadoAdministrativo;
+  motivo?: string;
+  desde?: string;
+}
+
+export interface M02Observacion {
+  observacionId: string;
+  texto: string;
+  creadaEn: string;
+  autor: {
+    correo: string;
+  };
+  estado: "abierta" | "atendida";
+}
+
 export interface M02Coordenadas {
   latitud: number;
   longitud: number;
@@ -99,6 +123,9 @@ export interface M02Propia {
   ubicacion: M02Ubicacion;
   estadoPublicacion: M02EstadoPublicacion;
   contactoWhatsApp?: M02Contacto;
+  estadoAdministrativo?: M02EstadoAdministrativo;
+  motivoSuspension?: string;
+  observaciones?: M02Observacion[];
 }
 
 export interface M02ColeccionPropia {
@@ -114,6 +141,11 @@ export interface M02Revision {
   ubicacion: M02Ubicacion;
   estadoPublicacion: M02EstadoPublicacion;
   titularidadAcreditada: boolean;
+  titular?: M02TitularResumen;
+  estadoAdministrativo?: M02EstadoAdministrativo;
+  administracion?: M02AdministracionDetalle;
+  observacionAbierta?: boolean;
+  observaciones?: M02Observacion[];
 }
 
 export interface M02ColeccionRevision {
@@ -164,6 +196,27 @@ export interface M02CatalogoQuery {
 export interface M02PageQuery {
   limite?: number;
   desplazamiento?: number;
+}
+
+export interface M02AdminRevisionQuery extends M02PageQuery {
+  q?: string;
+  ubicacion?: string;
+  distrito?: M02Distrito;
+  estado?: M02EstadoPublicacion;
+  estadoAdministrativo?: M02EstadoAdministrativo;
+  observacion?: "abierta";
+}
+
+export interface M02CambioEstadoAdministrativo {
+  estadoEsperado: M02EstadoAdministrativo;
+  estado: M02EstadoAdministrativo;
+  motivo: string;
+}
+
+export interface M02ResultadoEstadoAdministrativo {
+  establecimientoId: string;
+  estadoAdministrativo: M02EstadoAdministrativo;
+  reservasConfirmadasFuturas: number;
 }
 
 export const M02_CATEGORIAS: { value: M02Categoria; label: string; plural: string }[] = [

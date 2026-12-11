@@ -194,7 +194,14 @@ export function OwnerHttpsListPage({ onNavigate }: { onNavigate: (to: string) =>
                     <td><strong>{item.nombrePublico}</strong></td>
                     <td>{formatM02Categoria(item.categoria)}</td>
                     <td>{item.ubicacion.direccionCivil} · {formatM02Distrito(item.ubicacion.distrito)}</td>
-                    <td><EstablishmentStatusBadge estado={item.estadoPublicacion} /></td>
+                    <td>
+                      <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+                        <EstablishmentStatusBadge estado={item.estadoPublicacion} />
+                        {item.estadoAdministrativo === "suspendido" && (
+                          <span className="m02-badge is-retirado">Suspendido</span>
+                        )}
+                      </div>
+                    </td>
                     <td>
                       <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
                         <a
@@ -217,7 +224,7 @@ export function OwnerHttpsListPage({ onNavigate }: { onNavigate: (to: string) =>
                         >
                           Recursos
                         </a>
-                        {item.estadoPublicacion === "borrador" && (
+                        {(item.estadoPublicacion === "borrador" || item.estadoPublicacion === "publicado") && (
                           <a
                             href={`/cuenta/establecimientos/${encodeURIComponent(item.establecimientoId)}/editar`}
                             className="m02-btn m02-btn-primary"
@@ -268,7 +275,7 @@ export function OwnerHttpsListPage({ onNavigate }: { onNavigate: (to: string) =>
                   >
                     Recursos
                   </a>
-                  {item.estadoPublicacion === "borrador" && (
+                  {(item.estadoPublicacion === "borrador" || item.estadoPublicacion === "publicado") && (
                     <a
                       href={`/cuenta/establecimientos/${encodeURIComponent(item.establecimientoId)}/editar`}
                       className="m02-btn m02-btn-primary"

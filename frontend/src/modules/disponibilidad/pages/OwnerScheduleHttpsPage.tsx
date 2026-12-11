@@ -2,8 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import arcoImg from "../../../assets/auth/arco-del-triunfo-transparente.webp";
 import { ApiError } from "../../../shared/api/httpClient";
 import { formatearFecha, formatearHora } from "../../../shared/format/fechaHora";
-import { getAgendaOperativaHttps, ownerOccupationsHttpsRoute } from "../api/ocupaciones.https.api";
-import { explicarBloqueoHorario } from "../utils/agendaOperativa";
+import { ownerOccupationsHttpsRoute } from "../api/ocupaciones.https.api";
 import { EmptyState, Loading } from "../../../shared/components/States";
 import {
   ConfirmModal,
@@ -16,12 +15,17 @@ import {
   type M02EstadoPublicacion,
   type M02Propia,
 } from "../../establecimientos";
+import {
+  ConflictosCompromisosPanel,
+  type ADM01DetalleConflictos,
+} from "../../recursos";
 import { loginRoute } from "../../usuarios";
 import {
   availabilityEntryHttpsRoute,
   describeM04ApiError,
   getOwnerScheduleHttps,
   isUncertainM04Error,
+  M04ScheduleConflictError,
   ownerBlocksPreviewHttpsRoute,
   putOwnerScheduleHttps,
 } from "../api/disponibilidad.https.api";
@@ -95,6 +99,7 @@ export function OwnerScheduleHttpsPage({
   const [notFound, setNotFound] = useState(false);
   const [saving, setSaving] = useState(false);
   const [feedback, setFeedback] = useState<{ kind: "ok" | "warn" | "error"; text: string }>();
+  const [conflictosHorario, setConflictosHorario] = useState<ADM01DetalleConflictos | null>(null);
   const [conflictReloadable, setConflictReloadable] = useState(false);
   const [uncertainState, setUncertainState] = useState<string>();
   const [confirmOpen, setConfirmOpen] = useState(false);
@@ -124,6 +129,8 @@ export function OwnerScheduleHttpsPage({
     loadRef.current = ctrl;
     setLoading(true);
     setFeedback(undefined);
+    setConflictosHorario(null);
+    setVerAgenda(false);
     setConflictReloadable(false);
     setUncertainState(undefined);
     setForbidden(false);
@@ -210,21 +217,29 @@ export function OwnerScheduleHttpsPage({
     setDias((prev) => prev.map((d) => (d.diaSemana === dia ? updater(d) : d)));
   };
 
-  const handleConfirmSave = async () => {
-    if (saving || operationsSuspended || !serverSchedule || validationErrors.length > 0) return;
+  const ejecutarGuardadoHorario = async (vigenciaObjetivo: string) => {
+    if (saving || operationsSuspended || !serverSchedule) return;
+    const errs = validateWeeklySchedule(dias);
+    if (!isValidIsoDate(vigenciaObjetivo) || vigenciaObjetivo < vigenciaMinima(serverSchedule, todayLima)) {
+      return;
+    }
+    if (errs.length > 0) return;
+
     const revisionEsperada =
       serverSchedule.estadoHorario === "registrado" ? serverSchedule.revisionHorario : null;
 
     const guard = beginRequest();
     setSaving(true);
     setFeedback(undefined);
+    setConflictosHorario(null);
+    setVerAgenda(false);
     setConflictReloadable(false);
     setUncertainState(undefined);
 
     try {
       const res = await putOwnerScheduleHttps(establecimientoId, {
         revisionEsperada,
-        vigenteDesde,
+        vigenteDesde: vigenciaObjetivo,
         dias,
       });
       if (!guard.isCurrent()) return;
@@ -265,40 +280,40 @@ export function OwnerScheduleHttpsPage({
             setVigenteDesde(vigenciaMinima(latest, todayLima));
           }
           setUncertainState(
-            "La confirmación de guardado fue incierta. Reconsultamos el horario actual y mostramos el estado observado en el servidor (sin afirmar autoría automática de la petición interrumpida).",
+            "No pudimos confirmar el resultado de inmediato. Consultamos nuevamente tu horario y mostramos el estado actual registrado.",
           );
         } catch {
           if (!guard.isCurrent()) return;
           setUncertainState(
-            "La confirmación de guardado fue incierta y no pudimos reconsultar el horario actual. No se emitieron reintentos automáticos.",
+            "No pudimos confirmar el resultado. Vuelve a consultar el horario actual antes de intentar otro cambio.",
           );
         }
       } else {
         if (err instanceof ApiError && (err.code === "revision_desactualizada" || err.code === "configuracion_ya_registrada")) {
           setConflictReloadable(true);
         }
-        let texto = describeM04ApiError(err);
-        let haciaAgenda = false;
-        if (err instanceof ApiError && err.code === "compromisos_no_acreditados") {
-          // OBS-VP-02: distingue compromisos desde hoy (regla vigente) de la validación técnica pendiente.
-          try {
-            const hoy = `${todayLima}T00:00:00`;
-            const vista = await getAgendaOperativaHttps(establecimientoId, { desde: hoy, hasta: `${todayLima}T23:59:59` });
-            if (!guard.isCurrent()) return;
-            const explicacion = explicarBloqueoHorario(vista.compromisosFuturos,
-              Object.fromEntries(vista.canchas.map((c) => [c.recursoId, c.nombre])));
-            texto = explicacion.texto;
-            haciaAgenda = explicacion.motivo === "compromisos";
-          } catch {
-            /* se conserva el mensaje general */
-          }
+        if (err instanceof M04ScheduleConflictError && err.code === "horario_incompatible") {
+          setConflictosHorario(
+            err.detalleConflictos ?? {
+              conflictos: [],
+              totalConflictos: 0,
+              hayMasConflictos: false,
+            },
+          );
+          setVerAgenda(true);
+        } else {
+          setVerAgenda(false);
         }
-        setVerAgenda(haciaAgenda);
-        setFeedback({ kind: "error", text: texto });
+        setFeedback({ kind: "error", text: describeM04ApiError(err) });
       }
     } finally {
       if (guard.isCurrent()) setSaving(false);
     }
+  };
+
+  const handleConfirmSave = async () => {
+    if (validationErrors.length > 0) return;
+    await ejecutarGuardadoHorario(vigenteDesde);
   };
 
   if (status === "loading" || loading) {
@@ -347,7 +362,7 @@ export function OwnerScheduleHttpsPage({
   if (establishment.categoria !== "cancha" || !serverSchedule) {
     return (
       <div className="m02-glass-card">
-        <EmptyState title="Modalidad no compatible con M04 R1">
+        <EmptyState title="Modalidad no compatible">
           <p style={{ margin: "0 0 12px" }}>
             La programación semanal de 60 minutos está habilitada únicamente para establecimientos de categoría cancha.
           </p>
@@ -428,6 +443,16 @@ export function OwnerScheduleHttpsPage({
         </div>
       </div>
 
+      {establishment.estadoAdministrativo === "suspendido" && (
+        <div className="m02-alert m02-alert-warn" role="status" data-testid="adm01-sched-suspension-banner">
+          <div>
+            <strong>Establecimiento suspendido temporalmente por la administración.</strong>{" "}
+            Mientras dure la suspensión no aparece en el catálogo público; tus reservas confirmadas y tu agenda privada se mantienen.
+            {establishment.motivoSuspension ? ` Motivo informado: «${establishment.motivoSuspension}».` : ""}
+          </div>
+        </div>
+      )}
+
       {isRetired && (
         <div className="m02-alert m02-alert-warn" role="status">
           El establecimiento está <strong>retirado</strong>. Puedes consultar el horario semanal y los bloques
@@ -437,8 +462,8 @@ export function OwnerScheduleHttpsPage({
 
       {serverSchedule.estadoHorario === "ausente" && (
         <div className="m02-alert m02-alert-info" role="status">
-          Este establecimiento aún no tiene horario semanal registrado (estado <strong>ausente</strong>). Puedes definir
-          los 7 días y guardar la programación inicial.
+          Este establecimiento aún no tiene horario semanal registrado. Puedes definir los 7 días y guardar la
+          programación inicial.
         </div>
       )}
 
@@ -479,6 +504,20 @@ export function OwnerScheduleHttpsPage({
         </div>
       )}
 
+      {conflictosHorario && (
+        <ConflictosCompromisosPanel
+          titulo="Reservas u ocupaciones afectadas por el nuevo horario"
+          explicacion="El horario propuesto dejaría fuera estos compromisos ya registrados. Tus cambios siguen en pantalla: puedes ajustar las horas, elegir otra fecha o aplicar desde la vigencia sugerida."
+          detalle={conflictosHorario}
+          modoVigencia="fecha"
+          aplicando={saving}
+          onConfirmarVigenciaSugerida={(fechaSugerida) => {
+            setVigenteDesde(fechaSugerida);
+            void ejecutarGuardadoHorario(fechaSugerida);
+          }}
+        />
+      )}
+
       {/* Editor semanal de 7 días ISO */}
       <div className="m02-glass-card" style={{ display: "grid", gap: 14 }}>
         <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "space-between", alignItems: "center", gap: 10 }}>
@@ -510,6 +549,8 @@ export function OwnerScheduleHttpsPage({
                 className="m02-btn m02-btn-secondary"
                 disabled={!isDirty}
                 onClick={() => {
+                  setConflictosHorario(null);
+                  setFeedback(undefined);
                   if (serverSchedule.estadoHorario === "registrado") {
                     setDias(cloneWeek(serverSchedule.dias));
                     setVigenteDesde(vigenciaMinima(serverSchedule, todayLima));
@@ -746,7 +787,7 @@ export function OwnerScheduleHttpsPage({
           ))}
         </div>
         <div className="m02-alert m02-alert-warn" role="note" style={{ margin: 0 }}>
-          Los cambios se aplicarán según la fecha de vigencia seleccionada y la acreditación operativa vigente. La
+          Los cambios se aplicarán desde la fecha de vigencia seleccionada sin afectar las reservas anteriores. La
           configuración de horarios no garantiza disponibilidad ni reservas.
         </div>
         <div className="m02-modal-actions">

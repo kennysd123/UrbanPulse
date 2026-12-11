@@ -5,7 +5,9 @@ import type {
   UX02ConfiguracionCanchasRequest,
   UX02EstadoCanchas,
   UX02PendienteCancha,
+  UX02SalidaProgramada,
   UX02SiguientePaso,
+  UX02TipoCancha,
 } from "../types/canchasUx02.https";
 import type { M03Recurso } from "../types/recurso.https";
 
@@ -121,7 +123,7 @@ const PENDIENTE_LABELS: Record<UX02PendienteCancha, string> = {
   politica_comercial: "Falta configurar tarifas",
   activacion: "Pendiente de activar",
   declaracion_propietario: "Falta declaración de compromisos",
-  validacion_tecnica: "Validación técnica pendiente (operador)",
+  validacion_tecnica: "Habilitación de la plataforma en proceso",
   vigencia_programada: "Programada (entra en vigor en fecha indicada)",
 };
 
@@ -129,10 +131,142 @@ export function describirPendienteCancha(pendiente: UX02PendienteCancha): string
   return PENDIENTE_LABELS[pendiente];
 }
 
-export function describirPapelCancha(cancha: UX02CanchaEstado): string {
-  if (cancha.tipo === "divisible") return "Cancha completa (divisible)";
-  if (cancha.tipo === "division") return "División";
+export function etiquetaTipoCancha(tipo: UX02TipoCancha): string {
+  if (tipo === "divisible") return "Cancha completa (divisible)";
+  if (tipo === "division") return "División";
   return "Independiente";
+}
+
+export function describirPapelCancha(cancha: UX02CanchaEstado): string {
+  return etiquetaTipoCancha(cancha.tipo);
+}
+
+/**
+ * ADM01 §5 (Canchas programadas):
+ * Evalúa conjuntamente revisión vigente, revisión programada, `papelVigente`, `salidasProgramadas`
+ * y fecha efectiva de salida, sin usar `fueraDeDistribucion` aisladamente.
+ * Antes de la vigencia de salida, representa la cancha según su papel efectivo (`papelVigente`).
+ */
+export interface EvaluacionEfectivaCancha {
+  situacion:
+    | "vigente"
+    | "salida_programada"
+    | "alta_programada"
+    | "cambio_papel_programado"
+    | "retirada_efectiva";
+  enDistribucionEfectivaHoy: boolean;
+  enUltimaConfiguracion: boolean;
+  papelEfectivo: UX02TipoCancha | null;
+  papelEfectivoLabel: string;
+  papelProgramadoLabel: string | null;
+  salidaProgramada: {
+    desde: string;
+    desdeLabel: string;
+    motivo: "retiro" | "separacion";
+  } | null;
+  vigenciaTexto: string;
+}
+
+export function evaluarEstadoEfectivoCancha(
+  cancha: UX02CanchaEstado,
+  estado: Pick<
+    UX02EstadoCanchas,
+    "estadoRevision" | "vigenteDesde" | "revisionVigente" | "salidasProgramadas"
+  >,
+): EvaluacionEfectivaCancha {
+  const salida: UX02SalidaProgramada | undefined = (estado.salidasProgramadas ?? []).find(
+    (s) => s.recursoId === cancha.recursoId,
+  );
+  const tieneRevisionProgramada = estado.estadoRevision === "programada";
+  const tieneRevisionVigente = estado.revisionVigente !== null;
+  const enEfectivaHoy = cancha.papelVigente !== null;
+  const excluidaDeUltima = Boolean(cancha.fueraDeDistribucion);
+
+  // Caso 1: excluida de la última configuración, pero todavía en vigor hasta la fecha efectiva de salida.
+  if (excluidaDeUltima && (enEfectivaHoy || salida !== undefined)) {
+    const papelActual = cancha.papelVigente ?? "independiente";
+    const fechaSalida = salida?.desde ?? estado.vigenteDesde ?? "";
+    const desdeLabel = fechaSalida ? formatearFechaHora(fechaSalida) : "la fecha programada";
+    const motivo = salida?.motivo ?? (papelActual === "independiente" ? "retiro" : "separacion");
+    return {
+      situacion: "salida_programada",
+      enDistribucionEfectivaHoy: true,
+      enUltimaConfiguracion: false,
+      papelEfectivo: papelActual,
+      papelEfectivoLabel: etiquetaTipoCancha(papelActual),
+      papelProgramadoLabel: motivo === "retiro" ? "Retiro programado" : "Sale al separarse",
+      salidaProgramada: {
+        desde: fechaSalida,
+        desdeLabel,
+        motivo,
+      },
+      vigenciaTexto: `${
+        motivo === "retiro" ? "Retiro programado" : "Separación programada"
+      } · Vigente como ${etiquetaTipoCancha(papelActual).toLowerCase()} hasta el ${desdeLabel}`,
+    };
+  }
+
+  // Caso 2: salida ya efectiva (no tiene papel vigente ni salida futura pendiente).
+  if (excluidaDeUltima && !enEfectivaHoy) {
+    return {
+      situacion: "retirada_efectiva",
+      enDistribucionEfectivaHoy: false,
+      enUltimaConfiguracion: false,
+      papelEfectivo: null,
+      papelEfectivoLabel: "Fuera de la distribución actual",
+      papelProgramadoLabel: null,
+      salidaProgramada: null,
+      vigenciaTexto: "Retirada de la distribución (conservada para el historial de reservas)",
+    };
+  }
+
+  // Caso 3: cancha creada o añadida únicamente en una revisión programada futura.
+  if (!enEfectivaHoy && (tieneRevisionProgramada || cancha.pendientes.includes("vigencia_programada"))) {
+    const entradaLabel = estado.vigenteDesde ? formatearFechaHora(estado.vigenteDesde) : "la fecha programada";
+    return {
+      situacion: "alta_programada",
+      enDistribucionEfectivaHoy: false,
+      enUltimaConfiguracion: true,
+      papelEfectivo: null,
+      papelEfectivoLabel: `${etiquetaTipoCancha(cancha.tipo)} (programada)`,
+      papelProgramadoLabel: etiquetaTipoCancha(cancha.tipo),
+      salidaProgramada: null,
+      vigenciaTexto: `Entra en vigor el ${entradaLabel}`,
+    };
+  }
+
+  // Caso 4: cancha vigente cuyo papel cambiará cuando entre en vigor la revisión programada.
+  if (
+    enEfectivaHoy &&
+    tieneRevisionVigente &&
+    tieneRevisionProgramada &&
+    cancha.papelVigente !== cancha.tipo
+  ) {
+    const cambioLabel = estado.vigenteDesde ? formatearFechaHora(estado.vigenteDesde) : "la fecha programada";
+    return {
+      situacion: "cambio_papel_programado",
+      enDistribucionEfectivaHoy: true,
+      enUltimaConfiguracion: true,
+      papelEfectivo: cancha.papelVigente,
+      papelEfectivoLabel: etiquetaTipoCancha(cancha.papelVigente!),
+      papelProgramadoLabel: etiquetaTipoCancha(cancha.tipo),
+      salidaProgramada: null,
+      vigenciaTexto: `Vigente hoy · Pasará a ${etiquetaTipoCancha(cancha.tipo).toLowerCase()} el ${cambioLabel}`,
+    };
+  }
+
+  // Caso 5: cancha vigente ordinaria.
+  const papelHoy = cancha.papelVigente ?? cancha.tipo;
+  return {
+    situacion: "vigente",
+    enDistribucionEfectivaHoy: enEfectivaHoy,
+    enUltimaConfiguracion: true,
+    papelEfectivo: papelHoy,
+    papelEfectivoLabel: etiquetaTipoCancha(papelHoy),
+    papelProgramadoLabel: null,
+    salidaProgramada: null,
+    vigenciaTexto: "Vigente",
+  };
 }
 
 export function describirEstadoRevision(
@@ -214,8 +348,8 @@ export function describirSiguientePaso(
       };
     case "validacion_tecnica_pendiente":
       return {
-        titulo: "Validación técnica del entorno pendiente (operador)",
-        descripcion: "El operador debe completar la validación técnica inicial antes de publicar este establecimiento.",
+        titulo: "Habilitación del establecimiento en proceso",
+        descripcion: "No podemos habilitar las reservas públicas de este establecimiento en este momento. Inténtalo más tarde.",
         accionLabel: null,
       };
     case "listo":
@@ -248,17 +382,14 @@ export function construirPayloadCanchaIndependiente(params: {
 }
 
 /** C1: canchas existentes sin espacio en la distribución (p. ej. creadas fuera de «Configuración de canchas»). */
-export function canchasSinEspacio(estado: Pick<UX02EstadoCanchas, "canchas"> | null | undefined): { recursoId: string; nombre: string }[] {
+export function canchasSinEspacio(
+  estado: Pick<UX02EstadoCanchas, "canchas"> | null | undefined,
+): { recursoId: string; nombre: string }[] {
   return (estado?.canchas ?? [])
-    .filter((c) => c.pendientes.includes("asignacion_espacial"))
+    .filter((c) => !c.fueraDeDistribucion && c.pendientes.includes("asignacion_espacial"))
     .map(({ recursoId, nombre }) => ({ recursoId, nombre }));
 }
 
-/**
- * C1: incorpora a la distribución, como independientes, las canchas existentes sin espacio. La operación compuesta
- * asigna un espacio propio a cada cancha existente que no lo tiene y registra la declaración del titular en la misma
- * revisión; no crea canchas, no cambia divisiones y no activa nada.
- */
 export function construirPayloadIncorporarCanchas(revisionEsperada: number | null): UX02ConfiguracionCanchasRequest {
   return {
     revisionEsperada,
@@ -272,6 +403,8 @@ export function construirPayloadIncorporarCanchas(revisionEsperada: number | nul
 export function construirPayloadCanchaDivisible(params: {
   revisionEsperada: number | null;
   principalExistenteId?: string | null;
+  divisionAExistenteId?: string | null;
+  divisionBExistenteId?: string | null;
   nombreCompleta: string;
   nombreDivisionA: string;
   nombreDivisionB: string;
@@ -281,23 +414,70 @@ export function construirPayloadCanchaDivisible(params: {
   const altas: Array<{ ref: string; nombre: string }> = [];
   const activar: string[] = [];
   const principalRef = params.principalExistenteId || "principal";
+  const divARef = params.divisionAExistenteId || "div_a";
+  const divBRef = params.divisionBExistenteId || "div_b";
 
   if (!params.principalExistenteId) {
     altas.push({ ref: principalRef, nombre: params.nombreCompleta.trim() || "Cancha Principal" });
   }
-  altas.push({ ref: "div_a", nombre: params.nombreDivisionA.trim() || "Cancha A" });
-  altas.push({ ref: "div_b", nombre: params.nombreDivisionB.trim() || "Cancha B" });
+  if (!params.divisionAExistenteId) {
+    altas.push({ ref: divARef, nombre: params.nombreDivisionA.trim() || "Cancha A" });
+  }
+  if (!params.divisionBExistenteId) {
+    altas.push({ ref: divBRef, nombre: params.nombreDivisionB.trim() || "Cancha B" });
+  }
 
   if (params.activarAhora) {
-    activar.push(principalRef, "div_a", "div_b");
+    activar.push(principalRef, divARef, divBRef);
   }
 
   return {
     revisionEsperada: params.revisionEsperada,
     ...(params.vigenciaDesde ? { vigenciaDesde: params.vigenciaDesde } : {}),
     altas,
-    divisiones: [{ principal: principalRef, partes: ["div_a", "div_b"] }],
+    divisiones: [{ principal: principalRef, partes: [divARef, divBRef] }],
     ...(activar.length > 0 ? { activar } : {}),
+    declaracion: {
+      tipo: "sin_compromisos_pendientes",
+      compromisos: [],
+    },
+  };
+}
+
+/** D-08 (ADM01): separar una cancha divisible conservando la cancha completa o sus partes independientes. */
+export function construirPayloadSepararCancha(params: {
+  revisionEsperada: number | null;
+  principalId: string;
+  conservar: "completa" | "partes";
+  vigenciaDesde?: string;
+}): UX02ConfiguracionCanchasRequest {
+  return {
+    revisionEsperada: params.revisionEsperada,
+    ...(params.vigenciaDesde ? { vigenciaDesde: params.vigenciaDesde } : {}),
+    altas: [],
+    divisiones: [],
+    activar: [],
+    separaciones: [{ principal: params.principalId, conservar: params.conservar }],
+    declaracion: {
+      tipo: "sin_compromisos_pendientes",
+      compromisos: [],
+    },
+  };
+}
+
+/** D-08 (ADM01): retirar una cancha independiente de la distribución conservando su historial. */
+export function construirPayloadRetirarCancha(params: {
+  revisionEsperada: number | null;
+  recursoId: string;
+  vigenciaDesde?: string;
+}): UX02ConfiguracionCanchasRequest {
+  return {
+    revisionEsperada: params.revisionEsperada,
+    ...(params.vigenciaDesde ? { vigenciaDesde: params.vigenciaDesde } : {}),
+    altas: [],
+    divisiones: [],
+    activar: [],
+    retiros: [params.recursoId],
     declaracion: {
       tipo: "sin_compromisos_pendientes",
       compromisos: [],

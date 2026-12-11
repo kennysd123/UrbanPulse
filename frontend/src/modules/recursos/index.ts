@@ -9,6 +9,31 @@ export {
   ownerSpatialHttpsRoute,
   spatialEntryHttpsRoute,
 } from "./api/espacio.https.api";
+export {
+  describeOwnerCanchasError,
+  getConfiguracionCanchasHttps,
+  isUncertainOwnerCanchasError,
+  postConfiguracionCanchasHttps,
+  UX02ConfiguracionConflictError,
+} from "./api/canchasUx02.https.api";
+export {
+  calcularConflictosAdicionales,
+  ConflictosCompromisosPanel,
+  describirTipoConflicto,
+  extraerDetalleConflictos,
+  formatearConflictoCompromiso,
+} from "./components/ConflictosCompromisosPanel";
+export type {
+  ADM01ConflictoCompromiso,
+  ADM01ConflictoTipo,
+  ADM01DetalleConflictos,
+  UX02CanchaEstado,
+  UX02ConfiguracionCanchasRequest,
+  UX02EstadoCanchas,
+  UX02ResultadoConfiguracion,
+  UX02SalidaProgramada,
+  UX02SeparacionInput,
+} from "./types/canchasUx02.https";
 export type { CF01Espacio } from "./types/espacio.https";
 export type { M03Recurso } from "./types/recurso.https";
 

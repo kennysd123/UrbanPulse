@@ -5,8 +5,13 @@ declare const __URBANPULSE_PROFILE__: "https" | "demo";
 export { courtAgendaRoute, ownerCalendarRoute } from "./api/disponibilidad.api";
 export {
   availabilityEntryHttpsRoute,
+  describeM04ApiError,
+  getOwnerScheduleHttps,
+  isUncertainM04Error,
+  M04ScheduleConflictError,
   ownerBlocksPreviewHttpsRoute,
   ownerScheduleHttpsRoute,
+  putOwnerScheduleHttps,
 } from "./api/disponibilidad.https.api";
 export {
   occupationsEntryHttpsRoute,
