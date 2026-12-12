@@ -42,6 +42,8 @@ function Get-Configuracion {
         multimedia = 'local'
         multimediaDirectorio = $null
         multimediaArchivoR2 = $null
+        # Prefijo opcional de las claves de objeto (por defecto urbanpulse/<entorno>); separa runtimes que comparten bucket.
+        multimediaPrefijo = $null
     }
     $archivo = if ($env:URBANPULSE_CONFIG) { Resolve-Ruta $env:URBANPULSE_CONFIG } else { Join-Path $raiz 'urbanpulse.local.json' }
     $origen = 'valores por defecto'
@@ -78,6 +80,7 @@ function Get-Configuracion {
     $c.multimediaDirectorio = if ($c.multimediaDirectorio) { Resolve-Ruta $c.multimediaDirectorio } else { Join-Path $c.runtime 'multimedia' }
     $c.multimediaArchivoR2 = Resolve-Ruta $c.multimediaArchivoR2
     if ($c.multimedia -eq 'r2' -and !$c.multimediaArchivoR2) { throw 'Con multimedia = r2 indique multimediaArchivoR2 (ruta del archivo privado, fuera del repositorio).' }
+    if ($c.multimediaPrefijo -and $c.multimediaPrefijo -cnotmatch '^[a-z0-9][a-z0-9_-]*(/[a-z0-9][a-z0-9_-]*){0,5}$') { throw 'multimediaPrefijo solo admite segmentos en minusculas, digitos, - y _ separados por /.' }
     $c.tls = Resolve-Ruta $c.tls
     $c.node = Resolve-Ruta $c.node
     foreach ($nombre in @('runtime', 'tls', 'multimediaDirectorio', 'multimediaArchivoR2')) {
@@ -114,7 +117,7 @@ function Get-Tls($Config) {
 function Get-DescripcionMultimedia($Config) {
     switch ($Config.multimedia) {
         'local' { return "almacenamiento local ($($Config.multimediaDirectorio))" }
-        'r2' { return 'Cloudflare R2 (credenciales en archivo privado; valores no mostrados)' }
+        'r2' { return "Cloudflare R2 (credenciales en archivo privado; valores no mostrados; prefijo $(if ($Config.multimediaPrefijo) { $Config.multimediaPrefijo } else { "urbanpulse/$($Config.entorno)" }))" }
         default { return 'deshabilitadas' }
     }
 }
@@ -126,7 +129,7 @@ try {
     switch ($Accion) {
         'configuracion' {
             Write-Output "Configuracion ($($config.origen)):"
-            $config | Select-Object entorno, puertoApi, puertoWeb, runtime, tls, node, registroClientes, swagger, sesionMinutos, multimedia, multimediaDirectorio, multimediaArchivoR2 | Format-List
+            $config | Select-Object entorno, puertoApi, puertoWeb, runtime, tls, node, registroClientes, swagger, sesionMinutos, multimedia, multimediaDirectorio, multimediaArchivoR2, multimediaPrefijo | Format-List
         }
         'certificados' {
             $script = Join-Path $PSScriptRoot 'certificados-desarrollo.ps1'
@@ -199,6 +202,7 @@ try {
                 URBANPULSE_MEDIA_PROVIDER = $config.multimedia
                 URBANPULSE_MEDIA_LOCAL_DIR = $(if ($config.multimedia -eq 'local') { $config.multimediaDirectorio } else { $null })
                 URBANPULSE_MEDIA_R2_ARCHIVO = $(if ($config.multimedia -eq 'r2') { $config.multimediaArchivoR2 } else { $null })
+                URBANPULSE_MEDIA_PREFIJO = $(if ($config.multimediaPrefijo) { $config.multimediaPrefijo } else { $null })
             }
             foreach ($nombre in $mediaVariables.Keys) {
                 $mediaPrevias[$nombre] = [Environment]::GetEnvironmentVariable($nombre, 'Process')

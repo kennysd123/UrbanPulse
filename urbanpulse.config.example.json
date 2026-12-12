@@ -12,5 +12,7 @@
   "_multimedia": "Fotografias: local (por defecto, en <runtime>/multimedia), r2 o deshabilitado. Con r2, multimediaArchivoR2 es la ruta de un archivo privado FUERA del repositorio con R2_ACCOUNT_ID, R2_ENDPOINT, R2_BUCKET_NAME, R2_REGION, R2_ACCESS_KEY_ID y R2_SECRET_ACCESS_KEY; nunca copiar credenciales aqui.",
   "multimedia": "local",
   "multimediaDirectorio": null,
-  "multimediaArchivoR2": null
+  "multimediaArchivoR2": null,
+  "_multimediaPrefijo": "Opcional: prefijo de las claves de objeto (por defecto urbanpulse/<entorno>), p. ej. para separar un runtime de pruebas de otro de aceptacion que comparten bucket.",
+  "multimediaPrefijo": null
 }
