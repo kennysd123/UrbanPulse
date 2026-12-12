@@ -19,6 +19,9 @@ export function PhotoLightboxModal({
   const previousFocusRef = useRef<HTMLElement | null>(null);
   const [index, setIndex] = useState(initialIndex);
   const [failedUrls, setFailedUrls] = useState<Record<string, boolean>>({});
+  // Referencia estable: un `onClose` nuevo del padre no debe reiniciar el foco ni el atrapado del diálogo.
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
 
   useEffect(() => {
     if (open) {
@@ -37,7 +40,7 @@ export function PhotoLightboxModal({
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
         event.preventDefault();
-        onClose();
+        onCloseRef.current();
         return;
       }
       if (event.key === "ArrowLeft" && fotografias.length > 1) {
@@ -59,7 +62,10 @@ export function PhotoLightboxModal({
         if (focusables.length === 0) return;
         const first = focusables[0];
         const last = focusables[focusables.length - 1];
-        if (event.shiftKey && document.activeElement === first) {
+        if (!container.contains(document.activeElement)) {
+          event.preventDefault();
+          (event.shiftKey ? last : first).focus();
+        } else if (event.shiftKey && document.activeElement === first) {
           event.preventDefault();
           last.focus();
         } else if (!event.shiftKey && document.activeElement === last) {
@@ -74,7 +80,7 @@ export function PhotoLightboxModal({
       window.removeEventListener("keydown", onKeyDown);
       previousFocusRef.current?.focus();
     };
-  }, [open, fotografias.length, onClose]);
+  }, [open, fotografias.length]);
 
   if (!open || fotografias.length === 0) return null;
 

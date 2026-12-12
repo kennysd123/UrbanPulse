@@ -26,6 +26,8 @@ export function PublicCatalogPage({ onNavigate }: { onNavigate: (to: string) => 
   const [ubicacionInput, setUbicacionInput] = useState("");
   const [categoria, setCategoria] = useState<M02Categoria | "">(initialCat);
   const [distrito, setDistrito] = useState<M02Distrito | "">("");
+  // ADM01-E §8.2: en móvil los filtros secundarios se pliegan (los campos siguen montados y conservan sus valores).
+  const [filtrosAbiertos, setFiltrosAbiertos] = useState(false);
   const [applied, setApplied] = useState<{
     q: string;
     ubicacion: string;
@@ -119,6 +121,7 @@ export function PublicCatalogPage({ onNavigate }: { onNavigate: (to: string) => 
             src={huamangaSilhouette}
             alt=""
             width="210"
+            className="catalog-hero-art"
             style={{ opacity: 0.65, pointerEvents: "none" }}
           />
         </div>
@@ -136,6 +139,22 @@ export function PublicCatalogPage({ onNavigate }: { onNavigate: (to: string) => 
                 onChange={(e) => setQInput(e.target.value)}
               />
             </div>
+            <button
+              type="button"
+              className="m02-btn m02-btn-secondary catalog-filters-toggle"
+              aria-expanded={filtrosAbiertos}
+              aria-controls="catalog-filtros-extra"
+              onClick={() => setFiltrosAbiertos((v) => !v)}
+            >
+              {filtrosAbiertos ? "Ocultar filtros" : "Más filtros"}
+              {!filtrosAbiertos && [ubicacionInput.trim(), distrito, categoria].filter(Boolean).length > 0
+                ? ` (${[ubicacionInput.trim(), distrito, categoria].filter(Boolean).length})`
+                : ""}
+            </button>
+            <div
+              id="catalog-filtros-extra"
+              className={`catalog-filters-extra${filtrosAbiertos ? " is-open" : ""}`}
+            >
             <div className="m02-field">
               <label className="m02-label" htmlFor="cat-ubicacion">Ubicación (dirección o referencia)</label>
               <input
@@ -174,6 +193,7 @@ export function PublicCatalogPage({ onNavigate }: { onNavigate: (to: string) => 
                   <option key={c.value} value={c.value}>{c.plural}</option>
                 ))}
               </select>
+            </div>
             </div>
           </div>
 

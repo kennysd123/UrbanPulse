@@ -63,3 +63,10 @@ test("activación: sin activación solicitada no hay aviso", () => {
   const r = resumirActivacionCanchas({ ...base, recursosCreados: [], activados: [], noActivados: [] }, []);
   assert.equal(r.mensaje, "");
 });
+
+test("asistente móvil: contexto del paso actual («Paso 4 de 6 · Fotografías»)", async () => {
+  const { pasoActualTexto } = await import("../src/modules/establecimientos/components/M02Ui");
+  assert.equal(pasoActualTexto(3), "Paso 4 de 6 · Fotografías");
+  assert.equal(pasoActualTexto(0), "Paso 1 de 6 · Información general");
+  assert.equal(pasoActualTexto(9), "Paso 6 de 6 · Confirmación");
+});

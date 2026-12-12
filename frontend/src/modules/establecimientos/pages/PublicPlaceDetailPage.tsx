@@ -167,16 +167,17 @@ export function PublicPlaceDetailPage({
               border: "1px solid rgba(124, 58, 237, 0.18)",
               borderRadius: 16,
               overflow: "hidden",
-              aspectRatio: "16 / 10",
+              // ADM01-E §8.3: altura acotada para no desplazar en exceso horarios, recursos y acciones de reserva.
+              aspectRatio: "16 / 9",
+              maxHeight: "min(360px, 42vh)",
               width: "100%",
               background: "linear-gradient(135deg, #f5f3ff, #ede9fe)",
               cursor: "pointer",
             }}
           >
             <img
-              src={coverPhoto.urls.miniatura}
+              src={coverPhoto.urls.principal}
               alt={`Foto principal de ${ficha.nombrePublico}`}
-              loading="lazy"
               decoding="async"
               style={{ width: "100%", height: "100%", objectFit: "cover", display: "block" }}
               onError={() =>

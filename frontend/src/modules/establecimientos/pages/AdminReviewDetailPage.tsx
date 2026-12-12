@@ -485,7 +485,7 @@ export function AdminReviewDetailPage({
             {item.nombrePublico}
           </h1>
           <p className="m02-page-subtitle">
-            {formatM02Categoria(item.categoria)} · ID: <code>{item.establecimientoId}</code>
+            {formatM02Categoria(item.categoria)}
           </p>
         </div>
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
@@ -578,6 +578,10 @@ export function AdminReviewDetailPage({
                 <strong>Titularidad registrada:</strong> {item.titularidadAcreditada ? "Sí" : "No"}
               </p>
             )}
+            {/* ADM01-E §8.5: el identificador interno queda como dato secundario de soporte, fuera del encabezado. */}
+            <p className="m02-muted" style={{ margin: 0, fontSize: "0.82rem" }}>
+              Referencia interna: <code>{item.establecimientoId}</code>
+            </p>
           </div>
         </div>
 

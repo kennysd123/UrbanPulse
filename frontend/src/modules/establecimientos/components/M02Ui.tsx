@@ -101,6 +101,7 @@ export function EstablishmentFormStepper({
   onSelectStep: (step: number) => void;
 }) {
   return (
+    <>
     <nav className="m02-stepper" aria-label="Pasos del formulario">
       {M02_FORM_STEPS.map((label, index) => {
         const active = index === currentStep;
@@ -120,7 +121,17 @@ export function EstablishmentFormStepper({
         );
       })}
     </nav>
+    {/* ADM01-E §8.4: en móvil las etiquetas se ocultan; se muestra el contexto del paso actual. */}
+    <p className="m02-step-context" aria-live="polite">
+      {pasoActualTexto(currentStep)}
+    </p>
+    </>
   );
+}
+
+export function pasoActualTexto(currentStep: number): string {
+  const indice = Math.min(Math.max(currentStep, 0), M02_FORM_STEPS.length - 1);
+  return `Paso ${indice + 1} de ${M02_FORM_STEPS.length} · ${M02_FORM_STEPS[indice]}`;
 }
 
 export function ConfirmModal({

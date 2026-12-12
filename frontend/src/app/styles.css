@@ -98,7 +98,11 @@ input::placeholder, textarea::placeholder { color: #59675d; opacity: 1; }
 .results { margin-top: 26px; }
 .results-count { color: var(--muted); font-size: .9rem; font-weight: 650; margin-bottom: 10px; }
 .place-card { position: relative; display: flex; flex-direction: column; background: var(--surface); border: 1px solid var(--line); border-radius: 14px; overflow: hidden; min-width: 0; }
-.place-banner { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 15px; min-height: 78px; background: var(--wash); }
+/* ADM01-E: misma geometría (16:9) para fotografía real e ilustración predeterminada; la foto completa queda en el visor. */
+.place-banner { position: relative; display: grid; place-items: center; aspect-ratio: 16 / 9; overflow: hidden; background: var(--wash); }
+.place-banner > img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: block; }
+.place-banner > .category-label { position: absolute; left: 10px; bottom: 10px; }
+.place-banner.has-photo > .category-label { background: rgba(30, 14, 62, .82); color: #fff; }
 .category-label { padding: .3rem .58rem; border-radius: 20px; background: var(--surface); color: var(--tint-ink); font-size: .74rem; font-weight: 740; }
 .place-body { flex: 1; display: flex; flex-direction: column; gap: 5px; padding: 16px; overflow-wrap: anywhere; }
 .place-body h2 { font-size: 1.16rem; line-height: 1.3; font-weight: 780; letter-spacing: -.025em; }

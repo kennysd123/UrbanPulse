@@ -1129,3 +1129,20 @@
     grid-template-columns: 1fr;
   }
 }
+
+/* ADM01-E §8.2: filtros secundarios del catálogo plegables en móvil; en escritorio se muestran siempre. */
+.catalog-filters-toggle { display: none; }
+.catalog-filters-extra { display: contents; }
+@media (max-width: 640px) {
+  .catalog-hero-art { display: none; }
+  .catalog-filters-toggle { display: inline-flex; justify-content: center; width: 100%; min-height: 44px; }
+  .catalog-filters-extra { display: none; }
+  .catalog-filters-extra.is-open { display: grid; gap: 10px; }
+}
+
+/* ADM01-E §8.4: contexto del paso actual solo en móvil (donde las etiquetas del stepper se ocultan). */
+.m02-step-context { display: none; }
+@media (max-width: 640px) {
+  .m02-step-context { display: block; margin: 6px 2px 0; font-weight: 700; color: var(--m02-ink); }
+}
+

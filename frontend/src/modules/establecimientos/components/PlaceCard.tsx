@@ -12,7 +12,7 @@ export function PlaceCard({ place }: { place: Place }) {
   const showPhoto = Boolean(portada?.urls.miniatura) && !imgFailed;
   return (
     <article className="place-card">
-      <div className={"place-banner tone-" + categoria} style={showPhoto ? { padding: 0, position: "relative", overflow: "hidden" } : undefined}>
+      <div className={"place-banner tone-" + categoria + (showPhoto ? " has-photo" : "")}>
         {showPhoto && portada ? (
           <>
             <img
@@ -20,23 +20,9 @@ export function PlaceCard({ place }: { place: Place }) {
               alt={`Foto de ${nombrePublico}`}
               loading="lazy"
               decoding="async"
-              style={{ width: "100%", height: "100%", objectFit: "cover", display: "block" }}
               onError={() => setImgFailed(true)}
             />
-            <span
-              className="category-label"
-              style={{
-                position: "absolute",
-                bottom: 8,
-                left: 8,
-                background: "rgba(30, 14, 62, 0.78)",
-                color: "#ffffff",
-                padding: "3px 10px",
-                borderRadius: 999,
-              }}
-            >
-              {categories[categoria].singular}
-            </span>
+            <span className="category-label">{categories[categoria].singular}</span>
           </>
         ) : (
           <>
