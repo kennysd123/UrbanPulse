@@ -291,7 +291,7 @@ export function OwnerResourceHttpsDetailPage({
     <section aria-labelledby="res-detail-title" style={{ display: "grid", gap: 18 }}>
       <div className="m02-page-head">
         <div>
-          <span className="m02-hint">Detalle de la cancha</span>
+          <span className="m02-hint">{resource.modalidad === "gras_sintetico" ? "Detalle de la cancha" : "Detalle del recurso"}</span>
           <h1 id="res-detail-title" className="m02-page-title">{resource.nombre}</h1>
           <p className="m02-page-subtitle">
             {establishment.nombrePublico} · {formatM02Categoria(establishment.categoria)} ·{" "}

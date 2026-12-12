@@ -274,21 +274,12 @@ export function PublicCatalogPage({ onNavigate }: { onNavigate: (to: string) => 
                 <article key={item.establecimientoId} className="m02-glass-card m02-catalog-card">
                   <div className="m02-catalog-card-body">
                     {showCoverPhoto && item.portada ? (
-                      <div
-                        style={{
-                          borderRadius: 14,
-                          overflow: "hidden",
-                          aspectRatio: "16 / 10",
-                          background: "linear-gradient(135deg, #f5f3ff, #ede9fe)",
-                          border: "1px solid rgba(124, 58, 237, 0.16)",
-                        }}
-                      >
+                      <div className="m02-catalog-cover">
                         <img
                           src={item.portada.urls.miniatura}
                           alt={`Foto de ${item.nombrePublico}`}
                           loading="lazy"
                           decoding="async"
-                          style={{ width: "100%", height: "100%", objectFit: "cover", display: "block" }}
                           onError={() =>
                             setFailedThumbIds((prev) => ({ ...prev, [item.establecimientoId]: true }))
                           }
