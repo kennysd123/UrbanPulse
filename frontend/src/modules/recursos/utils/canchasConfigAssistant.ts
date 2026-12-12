@@ -5,6 +5,7 @@ import type {
   UX02ConfiguracionCanchasRequest,
   UX02EstadoCanchas,
   UX02PendienteCancha,
+  UX02ResultadoConfiguracion,
   UX02SalidaProgramada,
   UX02SiguientePaso,
   UX02TipoCancha,
@@ -483,4 +484,50 @@ export function construirPayloadRetirarCancha(params: {
       compromisos: [],
     },
   };
+}
+
+export type ResumenActivacionCanchas = {
+  /** Canchas que el backend activó en esta operación. */
+  activadas: string[];
+  /** Canchas registradas cuya activación quedó pendiente, con lo que falta en lenguaje natural. */
+  inactivas: Array<{ recursoId: string; nombre: string; faltantes: string[] }>;
+  /** Texto breve para el propietario; vacío si no se solicitó activar ninguna cancha. */
+  mensaje: string;
+  /** Configuración a completar primero (horario antes que tarifas), si alguna cancha quedó inactiva. */
+  pasoPendiente: "registrar_horario" | "registrar_politica_comercial" | null;
+};
+
+/**
+ * ADM01-E §6: distingue cancha registrada, activación solicitada y activación efectiva a partir de la respuesta de la
+ * operación compuesta (`activados` / `noActivados[].pendientes`). Nunca presenta como activa una cancha que el backend
+ * dejó inactiva.
+ */
+export function resumirActivacionCanchas(
+  resultado: UX02ResultadoConfiguracion["resultado"],
+  canchas: readonly Pick<UX02CanchaEstado, "recursoId" | "nombre">[],
+): ResumenActivacionCanchas {
+  const nombres = new Map<string, string>();
+  for (const c of canchas) nombres.set(c.recursoId, c.nombre);
+  for (const c of resultado.recursosCreados) nombres.set(c.recursoId, c.nombre);
+  const nombre = (id: string) => nombres.get(id) ?? "La cancha";
+  const activadas = resultado.activados.map(nombre);
+  const inactivas = resultado.noActivados.map(({ recursoId, pendientes }) => ({
+    recursoId,
+    nombre: nombre(recursoId),
+    faltantes: pendientes.map((p) => describirPendienteCancha(p).replace(/^Falta /, "").toLowerCase()),
+  }));
+  const partes: string[] = [];
+  if (activadas.length) {
+    partes.push(`${activadas.map((n) => `«${n}»`).join(", ")} ${activadas.length === 1 ? "quedó activa" : "quedaron activas"}.`);
+  }
+  for (const c of inactivas) {
+    partes.push(`«${c.nombre}» quedó registrada pero inactiva: falta ${c.faltantes.join(" y ")}. Se activará cuando completes esa configuración y la actives.`);
+  }
+  const pendientes = new Set(resultado.noActivados.flatMap((n) => n.pendientes));
+  const pasoPendiente = pendientes.has("horario")
+    ? "registrar_horario"
+    : pendientes.has("politica_comercial")
+      ? "registrar_politica_comercial"
+      : null;
+  return { activadas, inactivas, mensaje: partes.join(" "), pasoPendiente };
 }

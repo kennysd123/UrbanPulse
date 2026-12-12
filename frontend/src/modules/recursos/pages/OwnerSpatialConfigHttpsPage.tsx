@@ -59,6 +59,8 @@ import {
   describirSiguientePaso,
   evaluarEstadoEfectivoCancha,
   generarVistaPreviaDivisible,
+  resumirActivacionCanchas,
+  type ResumenActivacionCanchas,
 } from "../utils/canchasConfigAssistant";
 
 const TEXTO_DECLARACION_A =
@@ -109,6 +111,8 @@ export function OwnerSpatialConfigHttpsPage({
 
   // Mensajes operativos, conflictos 409 y estados inciertos
   const [ux02ActionMsg, setUx02ActionMsg] = useState<string>();
+  // ADM01-E §6: resultado de la activación solicitada (activa, o registrada e inactiva con lo que falta).
+  const [activacionResumen, setActivacionResumen] = useState<ResumenActivacionCanchas | null>(null);
   const [ux02ActionError, setUx02ActionError] = useState<string>();
   const [ux02UncertainMsg, setUx02UncertainMsg] = useState<string>();
   const [conflictosOcupacion, setConflictosOcupacion] = useState<ADM01DetalleConflictos | null>(null);
@@ -479,6 +483,7 @@ export function OwnerSpatialConfigHttpsPage({
     setUx02ActionMsg(undefined);
     setUx02UncertainMsg(undefined);
     setConflictosOcupacion(null);
+    setActivacionResumen(null);
 
     try {
       const res = await postConfiguracionCanchasHttps(
@@ -489,6 +494,8 @@ export function OwnerSpatialConfigHttpsPage({
       setEstadoCanchas(res.estado);
       setPendingConflictPayload(null);
       params.onSuccessCleanup?.();
+      const resumenActivacion = resumirActivacionCanchas(res.resultado, res.estado.canchas);
+      setActivacionResumen(resumenActivacion.mensaje ? resumenActivacion : null);
 
       const esProgramada = res.estado.estadoRevision === "programada";
       const fechaFmt = formatearFecha(res.resultado.vigenteDesde);
@@ -1103,6 +1110,33 @@ export function OwnerSpatialConfigHttpsPage({
                 {ux02ActionMsg}
               </div>
             )}
+            {activacionResumen && (() => {
+              const paso = activacionResumen.pasoPendiente
+                ? describirSiguientePaso(activacionResumen.pasoPendiente, establecimientoId)
+                : null;
+              return (
+                <div
+                  className={`cf01-alert ${activacionResumen.inactivas.length ? "is-warn" : "is-ok"}`}
+                  role="status"
+                  style={{ marginBottom: 12, display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, flexWrap: "wrap" }}
+                  data-testid="adm01e-activacion-canchas"
+                >
+                  <p style={{ margin: 0 }}>{activacionResumen.mensaje}</p>
+                  {paso?.accionLabel && paso.ruta && (
+                    <a
+                      href={paso.ruta}
+                      className="m02-btn m02-btn-secondary m02-btn-sm"
+                      onClick={(e) => {
+                        e.preventDefault();
+                        onNavigate(paso.ruta!);
+                      }}
+                    >
+                      {paso.accionLabel}
+                    </a>
+                  )}
+                </div>
+              );
+            })()}
             {postCompositeUploads.length > 0 && (
               <div
                 className="m02-alert m02-alert-warn"
