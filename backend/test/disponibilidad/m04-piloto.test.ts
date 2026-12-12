@@ -15,6 +15,8 @@ import { promisify } from "node:util";
 import { desplazar, hoyLima } from "../../src/disponibilidad/dominio/horarios-https.js";
 import { principalOperativo } from "../../src/disponibilidad/infraestructura/politica-operativa-piloto.js";
 import { OPERACIONES_OPENAPI_UX02, RUTAS_OPENAPI_UX02 } from "../../src/disponibilidad/presentacion/openapi-ux02.js";
+import { EXTENSION_ADM01_E, OPERACIONES_AMPLIADAS_ADM01_E, OPERACIONES_OPENAPI_ADM01_E, RUTAS_OPENAPI_ADM01_E }
+  from "../../src/multimedia/presentacion/openapi-multimedia.js";
 import { EXTENSION_ADM01, OPERACIONES_AMPLIADAS_ADM01, OPERACIONES_OPENAPI_ADM01, RUTAS_OPENAPI_ADM01 }
   from "../../src/usuarios/presentacion/openapi-adm01.js";
 import {
@@ -125,8 +127,21 @@ test("Piloto HTTPS real y CLI OBS01: emisión, 16/17 bloques, concurrencia, revo
     assert.deepEqual(Object.keys(documentadas).filter(ruta => rutasAdm01.has(ruta)).sort(), [...rutasAdm01].sort());
     assert.equal(contar(Object.fromEntries(Object.entries(documentadas).filter(([ruta]) => rutasAdm01.has(ruta)))),
       OPERACIONES_OPENAPI_ADM01);
+    // ADM01-E: inventario exacto de las doce operaciones multimedia, fuera del conteo histórico.
+    const rutasAdm01E = new Set<string>(RUTAS_OPENAPI_ADM01_E);
+    assert.deepEqual(Object.keys(documentadas).filter(ruta => rutasAdm01E.has(ruta)).sort(), [...rutasAdm01E].sort());
+    assert.equal(contar(Object.fromEntries(Object.entries(documentadas).filter(([ruta]) => rutasAdm01E.has(ruta)))),
+      OPERACIONES_OPENAPI_ADM01_E);
     assert.equal(contar(Object.fromEntries(Object.entries(documentadas)
-      .filter(([ruta]) => !rutasM08.has(ruta) && !rutasUx02.has(ruta) && !rutasAdm01.has(ruta)))), registro ? 40 : 39);
+      .filter(([ruta]) => !rutasM08.has(ruta) && !rutasUx02.has(ruta) && !rutasAdm01.has(ruta) && !rutasAdm01E.has(ruta)))),
+    registro ? 40 : 39);
+    for (const ruta of rutasAdm01E) delete documentadas[ruta];
+    const ampliadasE = Object.entries(documentadas).flatMap(([ruta, item]) => Object.entries(item as Record<string, Record<string, unknown>>)
+      .filter(([, op]) => op && typeof op === "object" && EXTENSION_ADM01_E in op).map(([metodo]) => `${metodo} ${ruta}`)).sort();
+    assert.deepEqual(ampliadasE, OPERACIONES_AMPLIADAS_ADM01_E.map(([metodo, ruta]) => `${metodo} ${ruta}`).sort());
+    for (const item of Object.values(documentadas) as Record<string, Record<string, unknown>>[]) {
+      for (const op of Object.values(item)) if (op && typeof op === "object") delete op[EXTENSION_ADM01_E];
+    }
     // ADM01: las operaciones existentes ampliadas llevan solo la extensión descrita; se retira para la forma histórica.
     const ampliadas = Object.entries(documentadas).flatMap(([ruta, item]) => Object.entries(item as Record<string, Record<string, unknown>>)
       .filter(([, op]) => op && typeof op === "object" && EXTENSION_ADM01 in op).map(([metodo]) => `${metodo} ${ruta}`)).sort();

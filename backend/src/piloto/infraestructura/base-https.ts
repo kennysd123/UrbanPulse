@@ -20,6 +20,7 @@ import { DDL_PREFERENCIAS_MP } from "../../pagos/infraestructura/migracion-prefe
 import { MIGRACION_ADMINISTRACION_USUARIOS } from "../../usuarios/infraestructura/migracion-administracion-usuarios.js";
 import { MIGRACION_ADMINISTRACION_ESTABLECIMIENTOS } from "../../establecimientos/infraestructura/migracion-administracion-establecimientos.js";
 import { MIGRACION_ACREDITACION_INSTANCIA } from "../../disponibilidad/infraestructura/migracion-acreditacion-instancia.js";
+import { MIGRACION_MULTIMEDIA } from "../../multimedia/infraestructura/migracion-multimedia.js";
 
 export const APLICACION_HTTPS = 0x55504d31;
 export const MIGRACIONES_HTTPS_V4 = [MIGRACION_USUARIOS, MIGRACION_ESTABLECIMIENTOS,
@@ -66,8 +67,16 @@ export const MIGRACIONES_HTTPS_V9 = [
   MIGRACION_ADM01,
 ] as const;
 
+/** ADM01-E (v10): metadatos de las galerías y obligaciones de limpieza; aditiva, sin tocar tablas históricas. */
+export const MIGRACION_ADM01_E = MIGRACION_MULTIMEDIA;
+
+export const MIGRACIONES_HTTPS_V10 = [
+  ...MIGRACIONES_HTTPS_V9,
+  MIGRACION_ADM01_E,
+] as const;
+
 /** Versión de esquema de la composición oficial vigente. */
-export const MIGRACIONES_HTTPS_VIGENTES = MIGRACIONES_HTTPS_V9;
+export const MIGRACIONES_HTTPS_VIGENTES = MIGRACIONES_HTTPS_V10;
 
 export function enEscritura<T>(db: DatabaseSync, operacion: () => T): T {
   db.exec("BEGIN IMMEDIATE");
@@ -155,10 +164,11 @@ export function abrirBaseHttps(ruta: string,
             throw new Error("Integridad referencial previa inválida");
           }
         }
-        const deltaAdm01 = migraciones[i] === MIGRACION_ADM01;
+        const deltaAdm01 = migraciones[i] === MIGRACION_ADM01 || migraciones[i] === MIGRACION_ADM01_E;
         if (deltaAdm01) {
           const identidad = db.prepare("SELECT huella_esquema FROM disponibilidad_instancia WHERE unica=1").get();
-          if (i !== 8 || identidad?.huella_esquema !== huellaEsquema(db)) throw new Error("Esquema v8 no acreditado");
+          const previa = migraciones[i] === MIGRACION_ADM01 ? 8 : 9;
+          if (i !== previa || identidad?.huella_esquema !== huellaEsquema(db)) throw new Error(`Esquema v${previa} no acreditado`);
           if (db.prepare("PRAGMA integrity_check").get()?.integrity_check !== "ok") throw new Error("Integridad física previa inválida");
           if (db.prepare("PRAGMA foreign_key_check").all().length > 0) {
             throw new Error("Integridad referencial previa inválida");

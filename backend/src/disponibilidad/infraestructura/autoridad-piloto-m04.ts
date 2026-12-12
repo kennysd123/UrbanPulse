@@ -22,6 +22,8 @@ const escritoresIncrementoB = [
 const escritoresM08R2B = [...escritoresIncrementoB, "m08-continuidad-financiera-r2b"] as const;
 /** ADM01 (v9): administración de cuentas y establecimientos, y CLI de acreditación de instancia. */
 const escritoresAdm01 = [...escritoresM08R2B, "m01-administracion", "m02-administracion", "m04-cli-instancia"] as const;
+/** ADM01-E (v10): metadatos multimedia de M02/M03; no escriben disponibilidad, ocupación, reservas ni pagos. */
+const escritoresAdm01E = [...escritoresAdm01, "m02-m03-multimedia"] as const;
 /** D-05: vigencia máxima de la acreditación de instancia por entorno; producción sin habilitar. */
 const VIGENCIA_INSTANCIA_DEMOSTRACION_MS = 7 * 24 * 3_600_000;
 const VIGENCIA_INSTANCIA_OTROS_MS = 24 * 3_600_000;
@@ -99,13 +101,13 @@ export class AutoridadPilotoM04 {
     const version = this.db.prepare("PRAGMA user_version").get()?.user_version;
     const familia = this.db.prepare("PRAGMA application_id").get()?.application_id;
     if (familia !== APLICACION_HTTPS || !fila || !idValido(fila.instancia)
-      || (version !== 4 && version !== 5 && version !== 6 && version !== 7 && version !== 8 && version !== 9)
+      || (version !== 4 && version !== 5 && version !== 6 && version !== 7 && version !== 8 && version !== 9 && version !== 10)
       || fila.huella_esquema !== huellaEsquema(this.db)) {
       throw new Error("Base de piloto incompatible");
     }
     return { instancia: fila.instancia, entornoVinculado: fila.entorno, version, esquema: String(fila.huella_esquema),
       perfil: "piloto-https", composicion: this.composicion,
-      escritores: version === 9 ? escritoresAdm01 : version === 8 ? escritoresM08R2B
+      escritores: version === 10 ? escritoresAdm01E : version === 9 ? escritoresAdm01 : version === 8 ? escritoresM08R2B
         : version === 7 ? escritoresIncrementoB : version === 6 ? escritoresIncrementoA : version === 5 ? escritoresCf01 : escritores,
       importadorHabilitado: false } as const;
   }
