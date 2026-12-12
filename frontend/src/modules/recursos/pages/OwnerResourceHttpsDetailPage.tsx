@@ -8,6 +8,7 @@ import {
   isValidEstablishmentId,
   M02_ESTADOS,
   M02Icon,
+  ServerPhotoGallerySection,
   useIdentityIsolation,
   type M02EstadoPublicacion,
   type M02Propia,
@@ -482,6 +483,14 @@ export function OwnerResourceHttpsDetailPage({
           </button>
         </div>
       </ConfirmModal>
+
+      <ServerPhotoGallerySection
+        refGaleria={{ entidad: "recurso", establecimientoId, recursoId: resource.recursoId }}
+        nombreEntidad={resource.nombre}
+        titulo="Fotografías del recurso"
+        soloLectura={isRetired || operationsSuspended}
+        onAuthError={handleAuthError}
+      />
 
       {resource.modalidad === "gras_sintetico" && (
         <ConfiguracionComercialGrasSection
