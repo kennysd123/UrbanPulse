@@ -269,3 +269,33 @@ Resueltas por la aprobación consolidada: identificadores HU15, HU16, RF21 y RF2
 - **A** no depende de **B**. **B** no depende de A salvo D-09 (misma migración). **C** depende de los contratos de A y B.
 - **Orden backend:** D-09 (migración) → A (M01 y M02) y B (M04, CF01 y M03) en paralelo → OpenAPI → integración.
 - **Frontend:** actividades por dependencia en el mandato de Antigravity (`_runtime/ADM01/MANDATO-FRONTEND-ADM01.md`). Claude es propietario de `App.tsx` (rutas y navegación), del contexto de sesión, del contexto de establecimiento activo, de `httpClient.ts`, de `vite.config.ts` (lista blanca del proxy) y de los tipos compartidos. Antigravity propone esos cambios y Claude los integra.
+
+## Ampliación ADM01-E — Diseño de fotografías
+
+### Capas
+
+- **Dominio** (`multimedia/dominio/fotografias.ts`): límites, formatos admitidos, detección por firma, animación estructural y coherencia de la declaración.
+- **Aplicación** (`gestion-fotografias.ts`, `conciliacion-multimedia.ts`, `puertos.ts`): casos de uso de galería, autorización por operación (titularidad, rol y estado vía puertos de M02/M03), cupos, portada, orden, reemplazo, idempotencia, visibilidad del contenido y conciliación.
+- **Infraestructura**: `repositorio-fotografias-sql.ts`, `migracion-multimedia.ts` (v10), `procesador-imagenes-sharp.ts`, `almacen-objetos-r2.ts`, `almacen-objetos-local.ts`, `configuracion-multimedia.ts`, `composicion-multimedia.ts`.
+- **Presentación** (`http-fotografias.ts`, `openapi-multimedia.ts`): rutas propias, multipart acotado (pre-autorización antes de leer el cuerpo), errores naturales y OpenAPI.
+
+### Flujo de carga
+
+1. Pre-autorización (sesión, rol, origen, titularidad, estado, almacenamiento habilitado).
+2. Lectura acotada del cuerpo (5 MB + holgura) y procesamiento con Sharp fuera de transacciones, con semáforo de 2 procesos y 6 en espera.
+3. `BEGIN IMMEDIATE`: comprobación de cupo y registro `pendiente` (reserva el cupo y la idempotencia).
+4. Escritura de principal y miniatura en el almacén.
+5. Transacción corta: `disponible` con orden y portada; en reemplazo, la anterior pasa a `eliminada` con limpieza en la misma transacción.
+6. Fallo: `fallida` + obligaciones de limpieza; incertidumbre: igual, con `503 carga_no_confirmada` y sin reenvío.
+
+### Visibilidad y entrega
+
+Contenido público si el establecimiento está publicado y no suspendido y, para recursos, el recurso está activo; en otro caso solo titular o administrador, y 404 para el resto. Respuesta `image/webp` con `Cache-Control: private, no-cache`, ETag `"<id>.<variante>"` (304 tras reautorizar), `Vary: Cookie`, `Content-Security-Policy: sandbox` y `Cross-Origin-Resource-Policy: same-origin`. El catálogo y la ficha solo leen metadatos.
+
+### Configuración
+
+`URBANPULSE_MEDIA_PROVIDER` (`deshabilitado` por defecto, `local` o `r2`), `URBANPULSE_MEDIA_LOCAL_DIR` (absoluto), `URBANPULSE_MEDIA_PREFIJO` (por defecto `urbanpulse/<entorno>`) y `URBANPULSE_MEDIA_R2_ARCHIVO` (ruta del archivo privado). La validación nombra campos, nunca valores.
+
+### Verificación ADM01-E
+
+Suite `backend/test/adm01-e/` con almacenes aislados (nunca R2 en `npm test` ni en CI); prueba acotada en R2 fuera de las suites, con prefijo `urbanpulse-tests/adm01-e/{ejecución}/` y limpieza verificada; recorrido integrado por la API y E2E con navegador en el runtime `_runtime/ADM01-E` (5588/5843).

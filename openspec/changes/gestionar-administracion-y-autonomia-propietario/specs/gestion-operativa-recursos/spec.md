@@ -108,3 +108,12 @@ El recurso que sale SHALL desactivarse en M03 cuando su salida es vigente, media
 
 - **WHEN** se consulta una Reserva confirmada de un recurso ya retirado
 - **THEN** la Reserva conserva su recurso, su periodo, sus importes y su estado.
+
+### Requirement: Galería de fotografías del recurso
+
+El titular autorizado SHALL poder gestionar una galería propia de hasta **5** fotografías por recurso de su establecimiento, con las mismas reglas de contenido, portada, orden, reemplazo, idempotencia y consistencia que la galería del establecimiento. La galería SHALL ser independiente de la del establecimiento y de la de otros recursos. Un recurso inactivo SHALL admitir la gestión pero su contenido SHALL NOT ser público. Cargar fotografías SHALL NOT activar el recurso ni alterar su configuración. En la operación compuesta de canchas, las fotografías SHALL asociarse después, con los identificadores `recursosCreados[].ref → recursoId` devueltos por el backend, sin llamadas al almacenamiento dentro de la transacción SQLite. Fuentes HU17/RF23, ADR-015 y D-13/D-18 de ADM01-E.
+
+#### Scenario: Recurso inactivo
+
+- **WHEN** el titular carga una fotografía en un recurso inactivo de un establecimiento publicado
+- **THEN** la carga se confirma, el recurso sigue inactivo y su contenido responde 404 a visitantes y 200 al titular.

@@ -13,3 +13,12 @@
 
 - **WHEN** el propietario completa la configuración de un establecimiento nuevo con la acreditación técnica vigente
 - **THEN** no aparece ninguna indicación de validación técnica pendiente ni de contactar al operador.
+
+### Requirement: Fotografías del recurso en alta, detalle y asistente compuesto
+
+El alta de recurso SHALL ofrecer «Fotografías del recurso (opcional)» después de la tarifa referencial, con carga tras crear el recurso; el detalle SHALL ofrecer la galería propia del recurso (máximo 5). El asistente compuesto de canchas SHALL permitir elegir fotografías por cancha planificada y asociarlas con `recursosCreados[].ref → recursoId` después de la operación. El encabezado del alta SHALL NOT mostrar identificadores internos de diseño (observación 24.3). Fuentes HU17/RF23 y D-13/D-20 de ADM01-E.
+
+#### Scenario: Asociación por referencia
+
+- **WHEN** el asistente compuesto crea dos canchas con fotografías elegidas para cada una
+- **THEN** cada grupo se carga en la galería del `recursoId` devuelto para su `ref`, sin activar los recursos.
