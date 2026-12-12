@@ -58,13 +58,57 @@ export {
   type M02EstadoAdministrativo,
   type M02EstadoPublicacion,
   type M02Ficha,
+  type M02HorarioAtencion,
   type M02Navegacion,
   type M02Observacion,
   type M02Propia,
+  type M02RecursoPublico,
   type M02ResultadoEstadoAdministrativo,
+  type M02Resumen,
   type M02Revision,
   type M02TitularResumen,
 } from "./types/establecimiento.https";
+export {
+  limitesGaleriaPorDefecto,
+  MultimediaHttpError,
+  type DraftPhotoItem,
+  type DraftPhotoStatus,
+  type M02EntidadGaleria,
+  type M02Fotografia,
+  type M02FotografiaGaleria,
+  type M02Galeria,
+  type M02LimitesGaleria,
+  type M02OrganizarGaleriaInput,
+  type M02ReferenciaGaleria,
+  type M02ResultadoCargaFotografia,
+} from "./types/multimedia.https";
+export {
+  buildOwnerGalleryPath,
+  classifyMultimediaError,
+  deleteOwnerPhotoHttps,
+  getOwnerGalleryHttps,
+  organizeOwnerGalleryHttps,
+  replaceOwnerPhotoHttps,
+  uploadOwnerPhotoHttps,
+  type MultimediaErrorClassification,
+  type UploadPhotoOptions,
+} from "./api/multimedia.https.api";
+export {
+  ejecutarColaFotografiasBorrador,
+  eliminarArchivoBorrador,
+  formatBytesNatural,
+  mapearFotosPorRecursosCreados,
+  marcarPortadaBorrador,
+  prepararArchivosBorrador,
+  reordenarArchivosBorrador,
+  revocarUrlsBorrador,
+  validarArchivoFotografiaCliente,
+  type BatchDraftUploadResult,
+  type MultimediaQueuePorts,
+} from "./utils/multimediaQueue";
+export { PhotoDraftSelector } from "./components/PhotoDraftSelector";
+export { PhotoLightboxModal } from "./components/PhotoLightboxModal";
+export { ServerPhotoGallerySection } from "./components/ServerPhotoGallerySection";
 
 export const HomePage = lazy(() =>
   import("./pages/HomePage").then((m) => ({ default: m.HomePage })),
