@@ -367,8 +367,12 @@ export function OperacionGrasHttpsPage({
           {op.desglose.map((d) => {
             const parsed = parseClaveBloque(d.claveDeBloque);
             const horaIni = parsed ? `${String(parsed.hora).padStart(2, "0")}:00` : d.claveDeBloque;
-            const horaFin = parsed ? `${String((parsed.hora + 1) % 24).padStart(2, "0")}:00` : "";
-            const label = parsed ? `${parsed.fecha} · ${horaIni}–${horaFin}` : d.claveDeBloque;
+            const horaFin = parsed
+              ? parsed.hora === 23
+                ? "24:00"
+                : `${String(parsed.hora + 1).padStart(2, "0")}:00`
+              : "";
+            const label = parsed ? `${formatearFecha(parsed.fecha)} · ${formatearRangoHoras(horaIni, horaFin)}` : d.claveDeBloque;
             return (
               <li key={d.claveDeBloque}>
                 <strong>{label}</strong> ({d.franja}) — {formatCentimosSoles(d.tarifaCentimos)}

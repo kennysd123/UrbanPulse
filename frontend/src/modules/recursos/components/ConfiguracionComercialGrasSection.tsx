@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { ApiError } from "../../../shared/api/httpClient";
+import { formatearFechaHora, formatearHora } from "../../../shared/format/fechaHora";
 import {
   centimosToSolesInput,
   formatAdelantoResumen,
@@ -154,7 +155,7 @@ export function ConfiguracionComercialGrasSection({
         if (tarifaCentimos === null) {
           setFeedback({
             kind: "error",
-            text: `Ingresa una tarifa válida en soles para la franja ${f.inicioHora}–${f.finHora}.`,
+            text: `Ingresa una tarifa válida en soles para la franja ${formatearHora(f.inicioHora)} – ${formatearHora(f.finHora)}.`,
           });
           return;
         }
@@ -188,7 +189,7 @@ export function ConfiguracionComercialGrasSection({
       setVigenciaHora(def.hora);
       setFeedback({
         kind: "ok",
-        text: `Personalización comercial guardada (revisión ${saved.revision}, vigente desde ${saved.vigenteDesde.replace("T", " ")} hora de Lima).`,
+        text: `Personalización comercial guardada (revisión ${saved.revision}, vigente desde ${formatearFechaHora(saved.vigenteDesde)}, hora de Lima).`,
       });
     } catch (err) {
       if (gen !== genRef.current) return;
@@ -259,7 +260,7 @@ export function ConfiguracionComercialGrasSection({
             <strong>{formatAdelantoResumen(config.heredado.adelanto)}</strong> · Franjas:{" "}
             <strong>
               {config.heredado.franjas
-                .map((f) => `${f.tipo} ${f.inicioHora}–${f.finHora} (${formatCentimosSoles(f.tarifaCentimos)})`)
+                .map((f) => `${f.tipo} ${formatearHora(f.inicioHora)} – ${formatearHora(f.finHora)} (${formatCentimosSoles(f.tarifaCentimos)})`)
                 .join(", ")}
             </strong>
           </div>
@@ -376,7 +377,7 @@ export function ConfiguracionComercialGrasSection({
               <span className="m02-hint" style={{ margin: 0 }}>
                 {heredarFranjas
                   ? config
-                    ? config.heredado.franjas.map((f) => `${f.tipo} ${f.inicioHora}–${f.finHora} (${formatCentimosSoles(f.tarifaCentimos)})`).join(" · ")
+                    ? config.heredado.franjas.map((f) => `${f.tipo} ${formatearHora(f.inicioHora)} – ${formatearHora(f.finHora)} (${formatCentimosSoles(f.tarifaCentimos)})`).join(" · ")
                     : "Heredado del establecimiento"
                   : `Personalizado (${franjas.length} franjas horarias)`}
               </span>
@@ -424,7 +425,7 @@ export function ConfiguracionComercialGrasSection({
                     disabled={saving || disabled}
                   >
                     {HORAS_DIA.map((h) => (
-                      <option key={h} value={h}>{h}</option>
+                      <option key={h} value={h}>{formatearHora(h)}</option>
                     ))}
                   </select>
                   <select
@@ -438,7 +439,7 @@ export function ConfiguracionComercialGrasSection({
                     disabled={saving || disabled}
                   >
                     {HORAS_DIA.map((h) => (
-                      <option key={h} value={h}>{h}</option>
+                      <option key={h} value={h}>{formatearHora(h)}</option>
                     ))}
                   </select>
                   <input
@@ -477,7 +478,7 @@ export function ConfiguracionComercialGrasSection({
                 disabled={saving || disabled}
               >
                 {HORAS_DIA.map((h) => (
-                  <option key={h} value={h}>{h}</option>
+                  <option key={h} value={h}>{formatearHora(h)}</option>
                 ))}
               </select>
             </div>

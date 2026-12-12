@@ -1,15 +1,38 @@
 import { useEffect, useState } from "react";
 import { ApiError } from "../../../shared/api/httpClient";
 import { EmptyState, Loading } from "../../../shared/components/States";
+import { formatearRangoHoras } from "../../../shared/format/fechaHora";
 import { getPublicEstablishmentHttps } from "../api/establecimientos.https.api";
 import { CategoryPlaceholderArt, M02Icon } from "../components/M02Ui";
+import { PhotoLightboxModal } from "../components/PhotoLightboxModal";
 import {
   formatM02Categoria,
   formatM02Distrito,
   isValidEstablishmentId,
   isValidWhatsAppLink,
   type M02Ficha,
+  type M02HorarioAtencion,
 } from "../types/establecimiento.https";
+import type { M02Fotografia } from "../types/multimedia.https";
+
+/**
+ * ADM01-E (obs. 24.1): formatea un horario público de atención en 12 h AM/PM.
+ * Ejemplo: `Sábado y domingo · 7:00 AM – 1:00 AM (día siguiente)`.
+ */
+export function formatearHorarioAtencionPublico(h: M02HorarioAtencion): string {
+  const rango = formatearRangoHoras(h.horaApertura, h.horaCierre);
+  const sufijoDiaSiguiente =
+    h.diaSiguiente && !rango.includes("(día siguiente)") ? " (día siguiente)" : "";
+  return `${h.dias} · ${rango}${sufijoDiaSiguiente}`;
+}
+
+function sortPhotosCoverFirst(photos?: readonly M02Fotografia[]): M02Fotografia[] {
+  if (!photos || photos.length === 0) return [];
+  return [...photos].sort((a, b) => {
+    if (a.portada !== b.portada) return a.portada ? -1 : 1;
+    return a.orden - b.orden;
+  });
+}
 
 export function PublicPlaceDetailPage({
   id,
@@ -27,6 +50,13 @@ export function PublicPlaceDetailPage({
   const [errorMsg, setErrorMsg] = useState<string>();
   const [ficha, setFicha] = useState<M02Ficha | null>(null);
   const [reloadTick, setReloadTick] = useState(0);
+  const [failedThumbIds, setFailedThumbIds] = useState<Record<string, boolean>>({});
+  const [lightboxState, setLightboxState] = useState<{
+    open: boolean;
+    photos: M02Fotografia[];
+    index: number;
+    nombre: string;
+  }>({ open: false, photos: [], index: 0, nombre: "" });
 
   useEffect(() => {
     if (!isValidEstablishmentId(id)) {
@@ -112,13 +142,66 @@ export function PublicPlaceDetailPage({
   }
 
   const validWhatsApp = mostrarContacto && isValidWhatsAppLink(ficha.enlaceWhatsApp) ? ficha.enlaceWhatsApp : undefined;
+  const galleryPhotos = sortPhotosCoverFirst(ficha.fotografias);
+  const coverPhoto = galleryPhotos[0];
+  const coverVisible = Boolean(coverPhoto && !failedThumbIds[coverPhoto.fotografiaId]);
+
+  const openLightbox = (photos: M02Fotografia[], index: number, nombre: string) => {
+    if (photos.length === 0) return;
+    setLightboxState({ open: true, photos, index, nombre });
+  };
 
   return (
     <article aria-labelledby="ficha-title" style={{ display: "grid", gap: 18 }}>
       {backLink}
 
       <div className="m02-glass-card m02-two-col">
-        <CategoryPlaceholderArt categoria={ficha.categoria} />
+        {coverVisible && coverPhoto ? (
+          <button
+            type="button"
+            onClick={() => openLightbox(galleryPhotos, 0, ficha.nombrePublico)}
+            aria-label={`Ampliar foto principal de ${ficha.nombrePublico}`}
+            style={{
+              position: "relative",
+              padding: 0,
+              border: "1px solid rgba(124, 58, 237, 0.18)",
+              borderRadius: 16,
+              overflow: "hidden",
+              aspectRatio: "16 / 10",
+              width: "100%",
+              background: "linear-gradient(135deg, #f5f3ff, #ede9fe)",
+              cursor: "pointer",
+            }}
+          >
+            <img
+              src={coverPhoto.urls.miniatura}
+              alt={`Foto principal de ${ficha.nombrePublico}`}
+              loading="lazy"
+              decoding="async"
+              style={{ width: "100%", height: "100%", objectFit: "cover", display: "block" }}
+              onError={() =>
+                setFailedThumbIds((prev) => ({ ...prev, [coverPhoto.fotografiaId]: true }))
+              }
+            />
+            {galleryPhotos.length > 1 && (
+              <span
+                className="m02-badge is-neutral"
+                style={{
+                  position: "absolute",
+                  bottom: 10,
+                  right: 10,
+                  background: "rgba(30, 14, 62, 0.82)",
+                  color: "#ffffff",
+                  borderColor: "transparent",
+                }}
+              >
+                Ver galería ({galleryPhotos.length})
+              </span>
+            )}
+          </button>
+        ) : (
+          <CategoryPlaceholderArt categoria={ficha.categoria} />
+        )}
         <div style={{ display: "grid", gap: 10 }}>
           <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
             <span className="m02-badge is-neutral">{formatM02Categoria(ficha.categoria)}</span>
@@ -137,6 +220,97 @@ export function PublicPlaceDetailPage({
           </p>
         </div>
       </div>
+
+      {galleryPhotos.length > 0 && (
+        <section className="m02-glass-card" aria-labelledby="ficha-galeria-title" style={{ display: "grid", gap: 12 }}>
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
+            <h2 id="ficha-galeria-title" style={{ margin: 0, fontSize: "1.08rem" }}>
+              Fotografías ({galleryPhotos.length})
+            </h2>
+            <button
+              type="button"
+              className="m02-btn m02-btn-secondary"
+              style={{ minHeight: 44 }}
+              onClick={() => openLightbox(galleryPhotos, 0, ficha.nombrePublico)}
+            >
+              Abrir visor
+            </button>
+          </div>
+          <div
+            style={{
+              display: "grid",
+              gridTemplateColumns: "repeat(auto-fill, minmax(120px, 1fr))",
+              gap: 10,
+            }}
+          >
+            {galleryPhotos.map((photo, idx) => {
+              const failed = Boolean(failedThumbIds[photo.fotografiaId]);
+              return (
+                <button
+                  key={photo.fotografiaId}
+                  type="button"
+                  onClick={() => openLightbox(galleryPhotos, idx, ficha.nombrePublico)}
+                  aria-label={`Ver fotografía ${idx + 1} de ${galleryPhotos.length} de ${ficha.nombrePublico}`}
+                  style={{
+                    position: "relative",
+                    padding: 0,
+                    minHeight: 44,
+                    aspectRatio: "4 / 3",
+                    borderRadius: 12,
+                    overflow: "hidden",
+                    border: photo.portada
+                      ? "2px solid var(--m02-violet)"
+                      : "1px solid var(--m02-glass-border)",
+                    background: "#f8fafc",
+                    cursor: "pointer",
+                  }}
+                >
+                  {failed ? (
+                    <span
+                      style={{
+                        display: "grid",
+                        placeItems: "center",
+                        width: "100%",
+                        height: "100%",
+                        padding: 8,
+                        fontSize: "0.78rem",
+                        color: "var(--m02-muted)",
+                      }}
+                    >
+                      Fotografía no disponible
+                    </span>
+                  ) : (
+                    <img
+                      src={photo.urls.miniatura}
+                      alt={`Foto ${idx + 1} de ${ficha.nombrePublico}`}
+                      loading="lazy"
+                      decoding="async"
+                      style={{ width: "100%", height: "100%", objectFit: "cover", display: "block" }}
+                      onError={() =>
+                        setFailedThumbIds((prev) => ({ ...prev, [photo.fotografiaId]: true }))
+                      }
+                    />
+                  )}
+                  {photo.portada && (
+                    <span
+                      className="m02-badge is-publicado"
+                      style={{
+                        position: "absolute",
+                        top: 6,
+                        left: 6,
+                        fontSize: "0.7rem",
+                        padding: "2px 7px",
+                      }}
+                    >
+                      Portada
+                    </span>
+                  )}
+                </button>
+              );
+            })}
+          </div>
+        </section>
+      )}
 
       <div className="m02-two-col">
         <section className="m02-glass-card" aria-labelledby="ficha-ubicacion-title" style={{ display: "grid", gap: 8 }}>
@@ -199,7 +373,7 @@ export function PublicPlaceDetailPage({
             {ficha.horariosAtencion.length > 0 ? (
               <ul style={{ margin: "6px 0 0", paddingLeft: 18 }}>
                 {ficha.horariosAtencion.map((h, idx) => (
-                  <li key={`${h.dias}-${idx}`}>{h.dias}: {h.horaApertura} – {h.horaCierre}</li>
+                  <li key={`${h.dias}-${idx}`}>{formatearHorarioAtencionPublico(h)}</li>
                 ))}
               </ul>
             ) : (
@@ -240,6 +414,9 @@ export function PublicPlaceDetailPage({
                 const agendaHref = getCourtAgendaUrl
                   ? getCourtAgendaUrl(ficha.establecimientoId, rec.recursoId)
                   : `/establecimientos/${encodeURIComponent(ficha.establecimientoId)}/recursos/${encodeURIComponent(rec.recursoId)}`;
+                const recPhotos = sortPhotosCoverFirst(rec.fotografias);
+                const recCover = recPhotos[0];
+                const recCoverOk = Boolean(recCover && !failedThumbIds[recCover.fotografiaId]);
                 return (
                   <div
                     key={rec.recursoId}
@@ -253,6 +430,68 @@ export function PublicPlaceDetailPage({
                       gap: 10,
                     }}
                   >
+                    {recPhotos.length > 0 && (
+                      <div style={{ display: "grid", gap: 6 }}>
+                        {recCoverOk && recCover ? (
+                          <button
+                            type="button"
+                            onClick={() => openLightbox(recPhotos, 0, rec.nombre)}
+                            aria-label={`Ver fotografías de ${rec.nombre}`}
+                            style={{
+                              position: "relative",
+                              padding: 0,
+                              borderRadius: 10,
+                              overflow: "hidden",
+                              aspectRatio: "16 / 9",
+                              border: "1px solid rgba(124, 58, 237, 0.16)",
+                              background: "#f8fafc",
+                              cursor: "pointer",
+                            }}
+                          >
+                            <img
+                              src={recCover.urls.miniatura}
+                              alt={`Foto de ${rec.nombre}`}
+                              loading="lazy"
+                              decoding="async"
+                              style={{ width: "100%", height: "100%", objectFit: "cover", display: "block" }}
+                              onError={() =>
+                                setFailedThumbIds((prev) => ({ ...prev, [recCover.fotografiaId]: true }))
+                              }
+                            />
+                            {recPhotos.length > 1 && (
+                              <span
+                                className="m02-badge is-neutral"
+                                style={{
+                                  position: "absolute",
+                                  bottom: 6,
+                                  right: 6,
+                                  fontSize: "0.72rem",
+                                  background: "rgba(30, 14, 62, 0.82)",
+                                  color: "#ffffff",
+                                  borderColor: "transparent",
+                                }}
+                              >
+                                {recPhotos.length} fotos
+                              </span>
+                            )}
+                          </button>
+                        ) : (
+                          <div
+                            style={{
+                              borderRadius: 10,
+                              padding: "16px 10px",
+                              textAlign: "center",
+                              fontSize: "0.82rem",
+                              color: "var(--m02-muted)",
+                              background: "#f8fafc",
+                              border: "1px dashed rgba(124, 58, 237, 0.2)",
+                            }}
+                          >
+                            Fotografía no disponible
+                          </div>
+                        )}
+                      </div>
+                    )}
                     <div style={{ display: "grid", gap: 4 }}>
                       <strong style={{ fontSize: "1rem" }}>{rec.nombre}</strong>
                       <span className="m02-badge is-neutral" style={{ justifySelf: "start" }}>
@@ -283,6 +522,114 @@ export function PublicPlaceDetailPage({
           )}
         </section>
       )}
+
+      {ficha.categoria !== "cancha" && ficha.recursos.length > 0 && (
+        <section className="m02-glass-card" aria-labelledby="ficha-recursos-title" style={{ display: "grid", gap: 12 }}>
+          <h2 id="ficha-recursos-title" style={{ margin: 0, fontSize: "1.08rem" }}>
+            {ficha.categoria === "karaoke" ? "Nuestras salas" : "Nuestros espacios"}
+          </h2>
+          <div
+            style={{
+              display: "grid",
+              gridTemplateColumns: "repeat(auto-fill, minmax(230px, 1fr))",
+              gap: 12,
+            }}
+          >
+            {ficha.recursos.map((rec) => {
+              const recPhotos = sortPhotosCoverFirst(rec.fotografias);
+              const recCover = recPhotos[0];
+              const recCoverOk = Boolean(recCover && !failedThumbIds[recCover.fotografiaId]);
+              return (
+                <div
+                  key={rec.recursoId}
+                  data-recurso-id={rec.recursoId}
+                  style={{
+                    border: "1px solid var(--m02-border)",
+                    borderRadius: 12,
+                    padding: 14,
+                    background: "var(--m02-surface, #fff)",
+                    display: "grid",
+                    gap: 8,
+                  }}
+                >
+                  {recPhotos.length > 0 && (
+                    recCoverOk && recCover ? (
+                      <button
+                        type="button"
+                        onClick={() => openLightbox(recPhotos, 0, rec.nombre)}
+                        aria-label={`Ver fotografías de ${rec.nombre}`}
+                        style={{
+                          position: "relative",
+                          padding: 0,
+                          borderRadius: 10,
+                          overflow: "hidden",
+                          aspectRatio: "16 / 9",
+                          border: "1px solid rgba(124, 58, 237, 0.16)",
+                          background: "#f8fafc",
+                          cursor: "pointer",
+                        }}
+                      >
+                        <img
+                          src={recCover.urls.miniatura}
+                          alt={`Foto de ${rec.nombre}`}
+                          loading="lazy"
+                          decoding="async"
+                          style={{ width: "100%", height: "100%", objectFit: "cover", display: "block" }}
+                          onError={() =>
+                            setFailedThumbIds((prev) => ({ ...prev, [recCover.fotografiaId]: true }))
+                          }
+                        />
+                        {recPhotos.length > 1 && (
+                          <span
+                            className="m02-badge is-neutral"
+                            style={{
+                              position: "absolute",
+                              bottom: 6,
+                              right: 6,
+                              fontSize: "0.72rem",
+                              background: "rgba(30, 14, 62, 0.82)",
+                              color: "#ffffff",
+                              borderColor: "transparent",
+                            }}
+                          >
+                            {recPhotos.length} fotos
+                          </span>
+                        )}
+                      </button>
+                    ) : (
+                      <div
+                        style={{
+                          borderRadius: 10,
+                          padding: "16px 10px",
+                          textAlign: "center",
+                          fontSize: "0.82rem",
+                          color: "var(--m02-muted)",
+                          background: "#f8fafc",
+                          border: "1px dashed rgba(124, 58, 237, 0.2)",
+                        }}
+                      >
+                        Fotografía no disponible
+                      </div>
+                    )
+                  )}
+                  <strong style={{ fontSize: "1rem" }}>{rec.nombre}</strong>
+                  {rec.capacidadReferencial !== undefined && (
+                    <span className="m02-hint">Capacidad referencial: {rec.capacidadReferencial} personas</span>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        </section>
+      )}
+
+      <PhotoLightboxModal
+        open={lightboxState.open}
+        fotografias={lightboxState.photos}
+        initialIndex={lightboxState.index}
+        nombreEntidad={lightboxState.nombre}
+        onClose={() => setLightboxState((prev) => ({ ...prev, open: false }))}
+      />
     </article>
   );
 }

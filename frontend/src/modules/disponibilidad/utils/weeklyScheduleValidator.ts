@@ -1,3 +1,4 @@
+import { formatearHora } from "../../../shared/format/fechaHora";
 import {
   ISO_DAY_LABELS,
   type M04Dia,
@@ -93,7 +94,7 @@ export function validateWeeklySchedule(dias: M04Dia[]): string[] {
       if (!it.diaSiguiente) {
         if (closeH <= openH) {
           errors.push(
-            `${nombre} (${it.horaApertura}–${it.horaCierre}): la hora de cierre debe ser posterior a la apertura, o marca "+1 día" para cruce nocturno.`,
+            `${nombre} (${formatearHora(it.horaApertura)} – ${formatearHora(it.horaCierre)}): la hora de cierre debe ser posterior a la apertura, o marca "+1 día" para cruce nocturno.`,
           );
           continue;
         }
@@ -101,7 +102,7 @@ export function validateWeeklySchedule(dias: M04Dia[]): string[] {
         const dur = 24 - openH + closeH;
         if (dur <= 0 || dur >= 24) {
           errors.push(
-            `${nombre} (${it.horaApertura}–${it.horaCierre} +1 día): la duración del intervalo nocturno debe ser positiva e inferior a 24 horas.`,
+            `${nombre} (${formatearHora(it.horaApertura)} – ${formatearHora(it.horaCierre)} (día siguiente)): la duración del intervalo nocturno debe ser positiva e inferior a 24 horas.`,
           );
           continue;
         }
@@ -109,7 +110,7 @@ export function validateWeeklySchedule(dias: M04Dia[]): string[] {
 
       const startHour = dayBase + openH;
       const endHour = dayBase + (it.diaSiguiente ? 24 + closeH : closeH);
-      const label = `${nombre} ${it.horaApertura}–${it.horaCierre}${it.diaSiguiente ? " (+1 día)" : ""}`;
+      const label = `${nombre} ${formatearHora(it.horaApertura)} – ${formatearHora(it.horaCierre)}${it.diaSiguiente ? " (día siguiente)" : ""}`;
       segments.push({ startHour, endHour, label });
       // Réplica semanal para detectar solapamiento domingo (+1 día) contra lunes
       segments.push({ startHour: startHour + 168, endHour: endHour + 168, label });
@@ -137,7 +138,7 @@ export function summarizeWeekLines(dias: M04Dia[]): string[] {
     const found = dias.find((d) => d.diaSemana === dia);
     if (!found || found.intervalos.length === 0) return `${nombre}: cerrado`;
     const txt = found.intervalos
-      .map((it) => `${it.horaApertura}–${it.horaCierre}${it.diaSiguiente ? " (+1 día)" : ""}`)
+      .map((it) => `${formatearHora(it.horaApertura)} – ${formatearHora(it.horaCierre)}${it.diaSiguiente ? " (día siguiente)" : ""}`)
       .join(", ");
     return `${nombre}: ${txt}`;
   });

@@ -11,6 +11,7 @@ import {
   transitionAdminEstablishmentHttps,
 } from "../api/establecimientos.https.api";
 import { ConfirmModal, EstablishmentStatusBadge, M02Icon } from "../components/M02Ui";
+import { PhotoLightboxModal } from "../components/PhotoLightboxModal";
 import { useIdentityIsolation } from "../hooks/useIdentityIsolation";
 import {
   formatM02Categoria,
@@ -58,6 +59,9 @@ export function AdminReviewDetailPage({
 
   const [submitting, setSubmitting] = useState(false);
   const [reloadTick, setReloadTick] = useState(0);
+  const [failedThumbIds, setFailedThumbIds] = useState<Record<string, boolean>>({});
+  const [lightboxOpen, setLightboxOpen] = useState(false);
+  const [lightboxIndex, setLightboxIndex] = useState(0);
   const lockRef = useRef(false);
 
   useEffect(() => {
@@ -455,6 +459,10 @@ export function AdminReviewDetailPage({
   const currentAdminState: M02EstadoAdministrativo = item.estadoAdministrativo ?? "activo";
   const isAdminSuspended = currentAdminState === "suspendido";
   const observaciones = item.observaciones ?? [];
+  const fotosRevision = [...(item.fotografias ?? [])].sort((a, b) => {
+    if (a.portada !== b.portada) return a.portada ? -1 : 1;
+    return a.orden - b.orden;
+  });
 
   return (
     <section aria-labelledby="admin-review-title" style={{ display: "grid", gap: 18 }}>
@@ -682,6 +690,118 @@ export function AdminReviewDetailPage({
           )}
         </div>
       </div>
+
+      <div className="m02-glass-card" style={{ display: "grid", gap: 12 }} data-testid="admin-review-photos">
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
+          <div>
+            <h2 style={{ margin: 0, fontSize: "1.08rem" }}>
+              Fotografías del establecimiento ({fotosRevision.length})
+            </h2>
+            <p className="m02-hint" style={{ margin: "4px 0 0" }}>
+              Vista administrativa de solo lectura. Si alguna imagen requiere corrección, indícalo mediante una
+              observación para el propietario.
+            </p>
+          </div>
+          {fotosRevision.length > 0 && (
+            <button
+              type="button"
+              className="m02-btn m02-btn-secondary"
+              style={{ minHeight: 44 }}
+              onClick={() => {
+                setLightboxIndex(0);
+                setLightboxOpen(true);
+              }}
+            >
+              Ampliar fotografías
+            </button>
+          )}
+        </div>
+
+        {fotosRevision.length === 0 ? (
+          <p className="m02-hint" style={{ margin: 0 }}>
+            Este establecimiento aún no tiene fotografías registradas.
+          </p>
+        ) : (
+          <div
+            style={{
+              display: "grid",
+              gridTemplateColumns: "repeat(auto-fill, minmax(130px, 1fr))",
+              gap: 10,
+            }}
+          >
+            {fotosRevision.map((foto, idx) => {
+              const failed = Boolean(failedThumbIds[foto.fotografiaId]);
+              return (
+                <button
+                  key={foto.fotografiaId}
+                  type="button"
+                  onClick={() => {
+                    setLightboxIndex(idx);
+                    setLightboxOpen(true);
+                  }}
+                  aria-label={`Ampliar fotografía ${idx + 1} de ${fotosRevision.length}`}
+                  style={{
+                    position: "relative",
+                    padding: 0,
+                    minHeight: 44,
+                    aspectRatio: "4 / 3",
+                    borderRadius: 12,
+                    overflow: "hidden",
+                    border: foto.portada
+                      ? "2px solid var(--m02-violet)"
+                      : "1px solid var(--m02-glass-border)",
+                    background: "#f8fafc",
+                    cursor: "pointer",
+                  }}
+                >
+                  {failed ? (
+                    <span
+                      style={{
+                        display: "grid",
+                        placeItems: "center",
+                        width: "100%",
+                        height: "100%",
+                        padding: 8,
+                        fontSize: "0.78rem",
+                        color: "var(--m02-muted)",
+                      }}
+                    >
+                      Imagen no disponible
+                    </span>
+                  ) : (
+                    <img
+                      src={foto.urls.miniatura}
+                      alt={`Fotografía ${idx + 1} de ${item.nombrePublico}`}
+                      loading="lazy"
+                      decoding="async"
+                      style={{ width: "100%", height: "100%", objectFit: "cover", display: "block" }}
+                      onError={() =>
+                        setFailedThumbIds((prev) => ({ ...prev, [foto.fotografiaId]: true }))
+                      }
+                    />
+                  )}
+                  {foto.portada && (
+                    <span
+                      className="m02-badge is-publicado"
+                      style={{ position: "absolute", top: 6, left: 6, fontSize: "0.7rem", padding: "2px 7px" }}
+                    >
+                      Portada
+                    </span>
+                  )}
+                </button>
+              );
+            })}
+          </div>
+        )}
+      </div>
+
+      <PhotoLightboxModal
+        open={lightboxOpen}
+        fotografias={fotosRevision}
+        initialIndex={lightboxIndex}
+        nombreEntidad={item.nombrePublico}
+        onClose={() => setLightboxOpen(false)}
+      />
 
       <div className="m02-glass-card" style={{ display: "grid", gap: 14 }}>
         <div>
