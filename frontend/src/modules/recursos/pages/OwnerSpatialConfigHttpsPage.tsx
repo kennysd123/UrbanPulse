@@ -1102,6 +1102,12 @@ export function OwnerSpatialConfigHttpsPage({
                     </li>
                   ))}
                 </ul>
+                {/* ADM01-E §7 (D-08 conservado): explicación sin relajar la protección ni inventar causas. */}
+                <p className="m02-muted" style={{ margin: 0 }} data-testid="salidas-programadas-por-verificar">
+                  Si el cambio entra en vigor a mitad de un bloque horario, ese bloque se muestra «Por verificar» y no
+                  admite reservas nuevas, porque la cancha cambia de configuración durante él. Las reservas ya
+                  confirmadas se conservan.
+                </p>
               </div>
             )}
 
