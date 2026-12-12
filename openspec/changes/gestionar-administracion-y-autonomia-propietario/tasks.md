@@ -110,9 +110,9 @@ Pendiente: 3.8, la aceptación personal del responsable en el runtime de validac
 - [x] 4.6 [B] Suite `backend/test/adm01-e/` (10 pruebas) con almacenes aislados.
 - [x] 4.7 [B] Regresión global del backend y ajustes de las pruebas que fijan v9 o el inventario de operaciones (1925: 1921 aprobadas, 0 fallidas, 4 omitidas; M05-B 30/30; M08 133/133).
 - [x] 4.8 [I] Prueba acotada en R2 y recorrido integrado por la API con R2.
-- [ ] 4.9 [F] Frontend según el mandato ADM01-E (asistente, edición, recursos, asistente compuesto, portal, revisión, 24.2, 24.3, 24.7 y suite `adm01-e-*`).
-- [ ] 4.10 [I] Observaciones 24.4, 24.5 y 24.6.
-- [ ] 4.11 [I] Integración en `integration/adm01`, regresión integrada, OpenSpec estricto, gitleaks, `git diff --check`, paridad del proxy, E2E con navegador y runtime de aceptación.
+- [x] 4.9 [F] Frontend según el mandato ADM01-E (asistente, edición, recursos, asistente compuesto, portal, revisión, 24.2, 24.3, 24.7 y suite `adm01-e-*`). Integrado (`0467c0f`) con los ajustes de integración §6–§8 y la suite en `npm test` y CI.
+- [ ] 4.10 [I] Observaciones 24.4, 24.5 y 24.6. 24.4 acreditada (prueba automatizada y E2E: 23 cuentas → 20 + 3); 24.6 se conserva como D-08 con explicación al propietario; **24.5 pendiente de ejecución manual por el responsable** (contraseña con entrada oculta; procedimiento en la guía de aceptación).
+- [x] 4.11 [I] Integración en `integration/adm01`, regresión integrada, OpenSpec estricto, gitleaks, `git diff --check`, paridad del proxy, E2E con navegador y runtime de aceptación.
 - [ ] 4.12 [I] Entrega para la validación personal del responsable.
 
 ### Verificación del backend ADM01-E (`claude/adm01-e-multimedia`, 2026-12-12)
@@ -126,3 +126,15 @@ Pendiente: 3.8, la aceptación personal del responsable en el runtime de validac
 | OpenAPI / Swagger / SQLite del runtime | 79 operaciones (67 + 12), multipart documentado, sin datos del proveedor · `/docs` 200 · `integrity_check` ok, FK 0, `user_version` 10 |
 | Paridad del proxy Vite | Todas las operaciones salvo los dos retornos externos de Mercado Pago (excluidos por diseño) |
 | OpenSpec estricto · gitleaks (42126fb..HEAD) · `git diff --check` | válido · 0 hallazgos · sin errores |
+
+### Verificación integrada ADM01-E (`integration/adm01`, 2026-12-12)
+
+| Comprobación | Resultado |
+|---|---|
+| Regresión oficial (`npm test`) | Backend 1925: 1921 aprobadas, 0 fallidas, 4 omitidas (enlaces simbólicos sin privilegio en Windows; no se cuentan como aprobadas) · M05-B 30/30 · M08 133/133 · Frontend: TypeScript y fronteras OK, UX02 35/35, CF01 6/6, M08 5/5, A5.2 2/2, Incremento B 4/4, ADM01 14/14, ADM01-E 16/16, paginación 7/7 |
+| OpenSpec estricto · gitleaks (42126fb..HEAD) · `git diff --check` | 53/53 válidos · 1 hallazgo, falso positivo (clave de idempotencia sintética en una prueba) · sin errores |
+| Contratos | OpenAPI 3.1.0 con 79 operaciones (12 de fotografías), sin datos del proveedor · `/docs` 200 · paridad del proxy salvo los dos retornos de Mercado Pago |
+| SQLite (runtimes E2E y de aceptación) | `integrity_check` ok, FK 0, `user_version` 10; persistencia tras reinicio verificada |
+| E2E con Chrome (CDP), R2 real, sesiones independientes, 1280 y 360 px | A 10/10 + 9/9 · B–D 14/14 + 14/14 · E 8/8 + 8/8 · F (§6 con y sin configuración, compuesta sin cruces) 10/10 · G–I 40/40 · reserva, pago de demostración y confirmación 5/5 · Mis reservas y agenda 8/8 · J (24.7, 24.4) · K 3/3 · fallos de red 5/5 · limpieza 4/4 (prefijo de pruebas vacío) |
+| Fallo del almacenamiento (proveedor local aislado, no R2) | 4/4: error claro y reintentable, sin fotos a medias, recuperación sin duplicar |
+| Runtime de aceptación | Base limpia v10, R2 con prefijo exclusivo `urbanpulse/aceptacion-adm01-e/` (vacío al inicio), tres cuentas verificadas; pendiente la aceptación personal (4.12) |
