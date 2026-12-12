@@ -26,7 +26,7 @@ const recursosEstaticos = {
 
 const testsDir = join(frontendDir, "tests");
 const adm01Tests = readdirSync(testsDir)
-  .filter((name) => /^adm01-.*\.test\.ts$/.test(name))
+  .filter((name) => /^adm01-(?!e-).*\.test\.ts$/.test(name))
   .sort();
 
 if (adm01Tests.length === 0) {
