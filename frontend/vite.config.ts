@@ -98,6 +98,9 @@ export default defineConfig(({ command, mode }) => {
     proxy["^/api/v1/admin/solicitudes-propietario(?:/[A-Za-z0-9_-]{1,64}(?:/estado)?)?(?:\\?.*)?$"] = httpsProxy;
     proxy["^/api/v1/admin/usuarios(?:/[A-Za-z0-9_-]{1,64}(?:/estado)?)?(?:\\?.*)?$"] = httpsProxy;
     proxy["^/api/v1/admin/resumen(?:\\?.*)?$"] = httpsProxy;
+    // ADM01-E: galerías del propietario (multipart) y contenido de fotografías entregado por el backend.
+    proxy["^/api/v1/propietario/establecimientos/[A-Za-z0-9_-]{1,64}(?:/recursos/[A-Za-z0-9_-]{1,64})?/fotografias(?:/[A-Za-z0-9_-]{1,64}(?:/reemplazo)?)?(?:\\?.*)?$"] = httpsProxy;
+    proxy["^/api/v1/establecimientos/[A-Za-z0-9_-]{1,64}(?:/recursos/[A-Za-z0-9_-]{1,64})?/fotografias/[A-Za-z0-9_-]{1,64}/[A-Za-z0-9_-]{1,64}(?:\\?.*)?$"] = httpsProxy;
   } else {
     const route: ProxyOptions = { target: URBANPULSE_API_ORIGIN, changeOrigin: true };
     proxy["^/api/v1/demo/establecimientos(?:/[^/?]+)?(?:\\?.*)?$"] = route;

@@ -78,3 +78,16 @@ Ninguna. Las capacidades nuevas se añaden a las especificaciones de los módulo
 - **Frontend:** panel administrativo, Mi cuenta y panel del propietario en la aplicación raíz. Proxy Vite (lista blanca) y tipos compartidos coordinados por Claude.
 - **Documentación normativa:** si se aprueba D-01, el Apply actualiza `01-actores.md`, `02-historias-del-usuarios.md`, `03-requisitos-funcionales.md` y `AGENTS.md` §4 con los identificadores que fije el responsable.
 - **Pruebas:** suites focalizadas por conjunto y regresión integrada final con las referencias de `f7ee11f`.
+
+## Ampliación ADM01-E — Fotografías de establecimientos y recursos (12/12/2026)
+
+**Por qué:** las fichas públicas no tienen imágenes y el propietario no puede mostrar su local ni sus canchas o salas; además, la aceptación de ADM01 dejó observaciones pendientes (24.1–24.7), entre ellas que la ficha mostraba siempre «Sin horarios publicados».
+
+**Qué cambia:**
+
+- HU17/RF23: galerías opcionales por establecimiento (10) y por recurso (5) con portada, orden, reemplazo y eliminación; portada en el catálogo, galería en la ficha y en el detalle administrativo.
+- ADR-015: imágenes optimizadas en un almacén de objetos (Cloudflare R2 por API S3; local y aislado como alternativas) con metadatos en SQLite (migración v10) y entrega por el backend.
+- 12 operaciones nuevas y 3 ampliadas en OpenAPI; proxy Vite ampliado.
+- Ficha pública con el horario vigente (24.1) y correcciones de presentación 24.2, 24.3 y 24.7.
+
+**Impacto:** M02 y M03 (capacidad técnica compartida `multimedia`, sin noveno módulo), M04 (lectura del horario vigente para la ficha), frontend de propietario, portal público y panel administrativo. Sin cambios en M05–M08, Redis, RabbitMQ ni pagos.

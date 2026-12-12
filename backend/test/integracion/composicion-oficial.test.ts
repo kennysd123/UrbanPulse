@@ -20,6 +20,7 @@ import { componerAplicacion, type ModuloHttp } from "../../src/app.js";
 import { ErrorConfiguracion, leerConfiguracion, leerConfiguracionBase } from "../../src/configuracion.js";
 import { abrirBaseHttps, MIGRACIONES_HTTPS_VIGENTES } from "../../src/piloto/infraestructura/base-https.js";
 import { RUTAS_OPENAPI_ADM01 } from "../../src/usuarios/presentacion/openapi-adm01.js";
+import { OPERACIONES_OPENAPI_ADM01_E, RUTAS_OPENAPI_ADM01_E } from "../../src/multimedia/presentacion/openapi-multimedia.js";
 
 const ORIGEN = "https://127.0.0.1:5388";
 const MINIMO = {
@@ -121,8 +122,9 @@ test("composición oficial: cada operación del OpenAPI único está montada en 
       "/api/v1/operaciones-gras/{procesoId}/intentos-pago", "/api/v1/reservas-gras",
       "/api/v1/establecimientos/{establecimientoId}/reservas-gras", "/api/v1/propietarios/me/vinculo-mercado-pago",
     ]) assert.ok(esperada in spec.paths, `Falta ${esperada} en el OpenAPI oficial`);
-    // 56 operaciones históricas y las 11 nuevas de ADM01.
-    assert.ok(operaciones.length >= 67, `Operaciones documentadas: ${operaciones.length}`);
+    // 56 operaciones históricas, las 11 nuevas de ADM01 y las 12 de ADM01-E (galerías de fotografías).
+    assert.equal(operaciones.length, 67 + OPERACIONES_OPENAPI_ADM01_E, `Operaciones documentadas: ${operaciones.length}`);
+    assert.equal(operaciones.filter(([, ruta]) => RUTAS_OPENAPI_ADM01_E.includes(ruta)).length, OPERACIONES_OPENAPI_ADM01_E);
 
     for (const [i, [metodo, ruta]] of operaciones.entries()) {
       const id = `op-${i}`;
@@ -131,7 +133,8 @@ test("composición oficial: cada operación del OpenAPI único está montada en 
       const modulo = atendidas.get(id);
       // ADM01: las solicitudes del rol propietario (bajo /usuarios/) y las cuentas las atiende la administración de
       // cuentas; el estado administrativo y las observaciones de un establecimiento, el módulo de establecimientos.
-      if (RUTAS_OPENAPI_ADM01.includes(ruta)) {
+      if (RUTAS_OPENAPI_ADM01_E.includes(ruta)) assert.equal(modulo, "multimedia", `${metodo} ${ruta}`);
+      else if (RUTAS_OPENAPI_ADM01.includes(ruta)) {
         assert.equal(modulo, ruta.startsWith("/api/v1/admin/establecimientos/") ? "establecimientos" : "administracion-usuarios",
           `${metodo} ${ruta}`);
       }
@@ -247,7 +250,7 @@ test("main.js: arranque HTTPS en loopback, Swagger único, base de entorno y cie
     // La base queda cerrada y consistente; una base de desarrollo no se acepta como demostración.
     const db = abrirBaseHttps(base, MIGRACIONES_HTTPS_VIGENTES);
     assert.equal((db.prepare("PRAGMA integrity_check").get() as { integrity_check: string }).integrity_check, "ok");
-    assert.equal((db.prepare("PRAGMA user_version").get() as { user_version: number }).user_version, 9);
+    assert.equal((db.prepare("PRAGMA user_version").get() as { user_version: number }).user_version, 10); // ADM01-E: v10 (metadatos multimedia)
     db.close();
     const cruzado = spawnSync(process.execPath, [MAIN], { env: { ...env, URBANPULSE_ENTORNO: "demostracion" },
       encoding: "utf8", windowsHide: true, timeout: 20_000 });

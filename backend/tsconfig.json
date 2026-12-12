@@ -167,6 +167,8 @@
     "test/ux02/reserva-consecutiva-m05-ux02.test.ts",
     "src/main.ts",
     "test/integracion/composicion-oficial.test.ts",
-    "test/adm01/administracion-autonomia-adm01.test.ts"
+    "test/adm01/administracion-autonomia-adm01.test.ts",
+    "test/adm01-e/multimedia-adm01-e.test.ts",
+    "test/adm01-e/observaciones-adm01-e.test.ts"
   ]
 }

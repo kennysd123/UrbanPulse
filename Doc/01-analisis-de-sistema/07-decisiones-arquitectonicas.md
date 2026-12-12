@@ -237,6 +237,14 @@ ADR-002/ADR-006 aportan el criterio de desacoplamiento mediante contratos y adap
 
 Se organiza `frontend/src/` como un **monolito frontend modular** en `app/`, `modules/`, `shared/` y `assets/` sin microfrontends ni cambios en `backend/`. Los módulos activos son `usuarios`, `establecimientos`, `recursos`, `disponibilidad` y `solicitudes`; `reservas`, `pagos` y `servicios` quedan reservados documentalmente sin carpetas vacías. Las fronteras (DAG acíclico, `shared/` sin dependencia hacia `modules/`/`app/`, consumo externo por `index.ts` y sin auto-imports de barrel) se verifican estáticamente con `frontend/scripts/check-module-boundaries.mjs`. Se preservan intactos `ADR-001–ADR-013`.
 
+---
+
+### ADR-015 — Almacenamiento de fotografías en un almacén de objetos
+
+**Estado:** adoptada para el alcance de fotografías de establecimientos y recursos (ADM01-E, 12/12/2026). Fuente: [ADR-015](adr/ADR-015-almacenamiento-fotografias-objetos.md).
+
+Las imágenes optimizadas se guardan en un almacén de objetos sustituible (Cloudflare R2 por su API compatible con S3, adaptador local persistente para desarrollo y aislado para pruebas); la base relacional conserva solo metadatos. El backend entrega el contenido con autorización por operación y el bucket permanece privado. Fallos e incertidumbres dejan obligaciones persistentes de limpieza. Es una capacidad técnica compartida por M02/M03, no un noveno módulo, y no cambia ADR-010/ADR-011. Despliegue, producción y presupuesto quedan para INF01. Se preservan intactos `ADR-001–ADR-014`.
+
 ## 2. Estado y consecuencias de las decisiones existentes
 
 Las nueve ADR se mantienen como decisiones adoptadas en la documentación existente. Su estado no acredita implementación ni validación técnica. Las consecuencias siguientes se derivan de su contenido y no seleccionan tecnologías.

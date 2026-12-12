@@ -9,7 +9,8 @@
  * horarios, disponibilidad y agenda pública (M04); ocupación operativa, mantenimiento y compromisos externos (CF01);
  * configuración de canchas independientes y divisibles (UX02); agenda operativa centralizada (UX02 R3);
  * política y configuración comercial, condiciones y horarios-tarifas (M02/M03/CF02); operaciones, retenciones,
- * confirmación y consultas de Reservas del cliente y del propietario (M05); checkout financiero M08.
+ * confirmación y consultas de Reservas del cliente y del propietario (M05); checkout financiero M08; galerías de
+ * fotografías de establecimientos y recursos (ADM01-E, capacidad técnica de M02/M03 sobre la misma base, ahora v10).
  */
 import { randomUUID } from "node:crypto";
 import type { IncomingMessage, ServerResponse } from "node:http";
@@ -73,6 +74,10 @@ import {
   RUTAS_OPENAPI_OPERACIONES_GRAS,
 } from "./reservas/presentacion/openapi-operaciones-gras.js";
 import { openapiOperacionGrasB, openapiReservasGras } from "./reservas/presentacion/openapi-reservas-gras.js";
+import { componerMultimedia } from "./multimedia/infraestructura/composicion-multimedia.js";
+import type { ConfiguracionMultimedia } from "./multimedia/infraestructura/configuracion-multimedia.js";
+import { AMPLIACIONES_ADM01_E, EXTENSION_ADM01_E, openapiMultimedia } from "./multimedia/presentacion/openapi-multimedia.js";
+import { horariosAtencionPublicos } from "./disponibilidad/aplicacion/horario-publico.js";
 
 /** Componente de identidad (M01) compartido por el servidor y por el aprovisionamiento de cuentas. */
 export function componerAcceso(db: DatabaseSync, config: Pick<ConfiguracionBase, "vigenciaSesionMs">) {
@@ -122,6 +127,8 @@ export function crearDocumentacionOficial(registroClientes: boolean) {
     openapiPreferenciasMp().raiz,
     // ADM01: once operaciones nuevas y ampliaciones descritas de las operaciones existentes (huellas históricas intactas).
     { ...openapiAdm01(), ampliaciones: { clave: EXTENSION_ADM01, operaciones: AMPLIACIONES_ADM01 } },
+    // ADM01-E: doce operaciones de galerías y ampliaciones descritas de catálogo, ficha pública y detalle administrativo.
+    { ...openapiMultimedia(), ampliaciones: { clave: EXTENSION_ADM01_E, operaciones: AMPLIACIONES_ADM01_E } },
   );
 }
 
@@ -135,7 +142,8 @@ export type AplicacionUrbanPulse = Readonly<{
 }>;
 
 export type OpcionesAplicacion = Pick<ConfiguracionBackend,
-  "modoPagos" | "rutaBase" | "vigenciaSesionMs" | "origen" | "documentacion" | "registroClientes" | "limites">;
+  "modoPagos" | "rutaBase" | "vigenciaSesionMs" | "origen" | "documentacion" | "registroClientes" | "limites">
+  & Readonly<{ multimedia?: ConfiguracionMultimedia }>;
 
 export function componerAplicacion(db: DatabaseSync, config: OpcionesAplicacion): AplicacionUrbanPulse {
   const { rutaBase, origen, registroClientes: registro } = config;
@@ -198,12 +206,33 @@ export function componerAplicacion(db: DatabaseSync, config: OpcionesAplicacion)
     randomUUID, undefined, Date.now, (id, desde, ahora) => compromisosOperativos.listar(id, desde, ahora)), origen);
   const atenderRecursos = crearHttpRecursos(
     new GestionRecursosHttps(acceso, repoEstablecimientos, repoRecursos, randomUUID), origen);
+  // ADM01-E (HU17/RF23): galerías de M02/M03. Titularidad, publicación y estado los aportan M02 y M03.
+  const multimedia = componerMultimedia(db, {
+    configuracion: config.multimedia ?? { proveedor: "deshabilitado", prefijo: "urbanpulse/desarrollo" },
+    identidad: acceso, origen,
+    entidades: {
+      establecimientoPropio: (id, titular) => repoEstablecimientos.propia(id, titular),
+      establecimientoExiste: id => repoEstablecimientos.revision(id) !== undefined,
+      establecimientoVisible: id => repoEstablecimientos.publicacion(id) !== undefined,
+      recurso: (id, recursoId) => {
+        const recurso = repoRecursos.buscar(id, recursoId);
+        return recurso && { activo: recurso.activo };
+      },
+    },
+  });
+  const fotografiasPublicas = {
+    portadas: (ids: readonly string[]) => multimedia.gestion.portadas(ids),
+    delEstablecimiento: (id: string) => multimedia.gestion.publicas({ entidad: "establecimiento", establecimientoId: id }),
+    delRecurso: (id: string, recursoId: string) => multimedia.gestion.publicas({ entidad: "recurso", establecimientoId: id, recursoId }),
+  };
   const atenderEstablecimientos = crearHttpEstablecimientos(
     new GestionEstablecimientos(acceso, repoEstablecimientos, randomUUID, Date.now, {
       leer: consulta => horarios.leer(consulta),
       listarGrasActivos: id => repoRecursos.listarGrasActivos(id),
+      // ADM01-E (24.1): la ficha pública proyecta el horario semanal vigente de M04 (antes siempre vacío).
+      horariosVigentes: id => horariosAtencionPublicos(horarios.historia(id), Date.now()),
     }, (id, ahora) => ocupaciones.compromete(id, ahora) || compromisosComerciales.compromete(id, ahora, ahora),
-    (id, ahora) => operacionesEnCurso.porEstablecimiento(id, ahora)), origen);
+    (id, ahora) => operacionesEnCurso.porEstablecimiento(id, ahora), fotografiasPublicas), origen);
   // El proveedor de demostración solo se compone en el entorno de demostración; pagos reales cerrados.
   const demostracion = config.modoPagos === "demostracion" ? proveedorDemostracion(rutaBase) : null;
   const inicioComercialGras = componerInicioComercialGras({
@@ -219,6 +248,7 @@ export function componerAplicacion(db: DatabaseSync, config: OpcionesAplicacion)
 
   // Orden de consulta del enrutador: el primer módulo que reconoce la ruta la atiende; si ninguno, Identidad (404).
   const modulos: ReadonlyArray<readonly [ModuloHttp, Atencion]> = [
+    ["multimedia", multimedia.atender],
     ["administracion-usuarios", atenderAdministracionUsuarios],
     ["agenda-publica-gras", atenderAgendaGras],
     ["agenda-operativa", atenderAgendaOperativa],
@@ -251,6 +281,7 @@ export function componerAplicacion(db: DatabaseSync, config: OpcionesAplicacion)
     enrutar,
     cerrar() {
       clearInterval(cicloMaterializacion);
+      multimedia.cerrar();
       demostracion?.cerrar();
     },
   };
@@ -262,4 +293,4 @@ type Atencion = (req: IncomingMessage, res: ServerResponse) => boolean | Promise
 export type ModuloHttp =
   | "administracion-usuarios" | "agenda-publica-gras" | "agenda-operativa" | "ocupacion-cf01" | "configuracion-canchas" | "disponibilidad"
   | "recursos" | "establecimientos" | "politica-comercial" | "configuracion-comercial" | "condiciones-gras"
-  | "horarios-tarifas" | "pagos" | "operacion-gras-b" | "operaciones-gras" | "reservas-gras" | "identidad";
+  | "horarios-tarifas" | "pagos" | "operacion-gras-b" | "operaciones-gras" | "reservas-gras" | "multimedia" | "identidad";

@@ -67,6 +67,23 @@ function validarContacto(valor: unknown): ContactoWhatsApp {
 export interface InventarioPublicoCancha {
   leer<T>(consulta: () => T): T;
   listarGrasActivos(establecimientoId: string): readonly RecursoInformativoDto[];
+  /**
+   * ADM01-E (24.1): horario semanal vigente (M04) proyectado para la ficha pública. Sin este puerto, o sin horario
+   * vigente, `horariosAtencion` queda vacío (no se inventan horarios).
+   */
+  horariosVigentes?(establecimientoId: string): readonly HorarioAtencionPublico[];
+}
+
+export type HorarioAtencionPublico = Readonly<{ dias: string; horaApertura: string; horaCierre: string; diaSiguiente?: boolean }>;
+
+/**
+ * ADM01-E (HU17/RF23): fotografías públicas que aporta la capacidad multimedia. Solo lectura de metadatos: si el
+ * almacenamiento no responde, el catálogo, la ficha y las reservas siguen funcionando.
+ */
+export interface FotografiasPublicas {
+  portadas(establecimientoIds: readonly string[]): ReadonlyMap<string, unknown>;
+  delEstablecimiento(establecimientoId: string): readonly unknown[];
+  delRecurso(establecimientoId: string, recursoId: string): readonly unknown[];
 }
 
 export class GestionEstablecimientos {
@@ -74,7 +91,8 @@ export class GestionEstablecimientos {
     private readonly idNuevo: () => string, private readonly ahora: () => number = Date.now,
     private readonly inventarioPublico?: InventarioPublicoCancha,
     private readonly comprometeOcupacion: (id: string, ahora: number) => boolean = () => false,
-    private readonly operacionesEnCurso: (id: string, ahora: number) => OperacionesEnCursoFicha = () => ({ retencionesVigentes: 0, pagosEnCurso: 0 })) {}
+    private readonly operacionesEnCurso: (id: string, ahora: number) => OperacionesEnCursoFicha = () => ({ retencionesVigentes: 0, pagosEnCurso: 0 }),
+    private readonly fotografias?: FotografiasPublicas) {}
 
   private get admin(): (AlmacenEstablecimientos & AlmacenAdministrativoEstablecimientos) | undefined {
     const d = this.datos as AlmacenEstablecimientos & Partial<AlmacenAdministrativoEstablecimientos>;
@@ -94,7 +112,8 @@ export class GestionEstablecimientos {
   /** E2 (ADM01): la ficha de revisión añade titular, estado administrativo y las últimas 20 observaciones. */
   revisionConAdministracion(id: string) {
     const ficha = this.revision(id);
-    return this.admin ? { ...ficha, ...this.admin.administrativa(id, true) } : ficha;
+    const conFotos = this.fotografias ? { fotografias: this.fotografias.delEstablecimiento(id) } : {};
+    return this.admin ? { ...ficha, ...this.admin.administrativa(id, true), ...conFotos } : { ...ficha, ...conFotos };
   }
 
   /** N10 (ADM01, D-04): suspensión o reactivación administrativa reversible, con guarda financiera conjunta. */
@@ -177,7 +196,16 @@ export class GestionEstablecimientos {
       if (!ficha) throw new ErrorGestion(404);
       const recursos = ficha.categoria === "cancha" && this.inventarioPublico
         ? this.inventarioPublico.listarGrasActivos(id) : ficha.recursos;
-      return { estado: "encontrada", establecimiento: { ...ficha, recursos } };
+      let horariosAtencion = ficha.horariosAtencion;
+      try {
+        horariosAtencion = this.inventarioPublico?.horariosVigentes?.(id) ?? horariosAtencion;
+      } catch {
+        // Un historial de horarios ilegible no impide consultar la ficha: se publica sin horarios (no se inventan).
+      }
+      const fotos = this.fotografias;
+      return { estado: "encontrada", establecimiento: { ...ficha, horariosAtencion,
+        recursos: fotos ? recursos.map(r => ({ ...r, fotografias: fotos.delRecurso(id, r.recursoId) })) : recursos,
+        ...(fotos ? { fotografias: fotos.delEstablecimiento(id) } : {}) } };
     };
     return this.inventarioPublico ? this.inventarioPublico.leer(consultar) : consultar();
   }
@@ -185,7 +213,18 @@ export class GestionEstablecimientos {
   async catalogo(entrada: EntradaConsultaCatalogoEstablecimientos) {
     const r = await consultarCatalogoEstablecimientos(entrada, this.datos);
     if (r.estado !== "consultada") throw new ErrorGestion(r.estado === "parametros-invalidos" ? 400 : 503);
-    return r.coleccion;
+    if (!this.fotografias) return r.coleccion;
+    // ADM01-E: portada (miniatura) por establecimiento; si falta, la web usa la ilustración de su categoría.
+    let portadas: ReadonlyMap<string, unknown>;
+    try {
+      portadas = this.fotografias.portadas(r.coleccion.establecimientos.map(e => e.establecimientoId));
+    } catch {
+      portadas = new Map();
+    }
+    return { ...r.coleccion, establecimientos: r.coleccion.establecimientos.map(e => {
+      const portada = portadas.get(e.establecimientoId);
+      return portada ? { ...e, portada } : e;
+    }) };
   }
 
   coleccion(actor: string, limite: number, desplazamiento: number, propia: boolean, filtro: FiltroRevision = {}) {

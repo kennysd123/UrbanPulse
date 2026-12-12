@@ -28,6 +28,24 @@
 | D-11 | Aprobada | Cada operación M05 verifica el rol que exige su contrato y la titularidad; una cuenta cliente + propietario opera en ambos papeles; sin selector de rol que sustituya comprobaciones. |
 | D-12 | Aprobada | Edición publicada de nombre, descripción y referencia con actor, fecha y valores anteriores; dirección, distrito, coordenadas y titularidad bloqueados; sin efecto sobre reservas existentes. |
 
+## Ampliación ADM01-E (fotografías y observaciones)
+
+- Autorización: mandato `URBANPULSE — ADM01-E — MEDIA-R2-COHESIVE-APPLY-VERIFY-01` del 12/12/2026, que autoriza Diagnose, diseño consolidado, actualización normativa y OpenSpec, Apply backend y frontend, integración, Verify integrado, prueba acotada en R2, commits locales cohesivos e integración en `integration/adm01`, sin un ciclo adicional de Propose/aprobación. Se amplía este change (no se crea otro) por cohesión con el candidato ADM01 pendiente de aceptación.
+- Base: `42126fb` (tree `edc0e30`). Ramas: `claude/adm01-e-multimedia` (backend) y `antigravity/adm01-e-multimedia` (frontend).
+- Identificadores comprobados libres: HU17, RF23, ADR-015 y D-13–D-20.
+- Fuera de la autorización: merge hacia `main`, push, despliegue (INF01), Sync y Archive; bucket de producción, otros productos de Cloudflare y cambios de configuración global.
+
+| ID | Estado | Decisión |
+|---|---|---|
+| D-13 | Aprobada (mandato ADM01-E) | HU17/RF23: galerías opcionales por establecimiento (10) y por recurso (5); 5 MB; JPG, JPEG, PNG y WebP; una portada con reemplazo determinista (primera del orden restante); borrador, publicado y suspendido gestionables; retirado solo consulta; recurso inactivo gestionable y no público; administrador solo lectura; sin efectos sobre publicación, OBS01, declaraciones, horarios, tarifas, reservas ni pagos. |
+| D-14 | Aprobada (mandato ADM01-E) | ADR-015: almacén de objetos sustituible; Cloudflare R2 por API S3 (`@aws-sdk/client-s3`) con bucket privado `urbanpulse-media-dev`; adaptador local persistente y aislado en memoria; deshabilitado por defecto; credenciales en archivo privado fuera del repositorio, nunca en Git, OpenAPI, registros ni `VITE_`. |
+| D-15 | Aprobada (mandato ADM01-E) | Procesamiento con Sharp fuera de transacciones y con concurrencia acotada (2 activos, 6 en espera, luego 503): validación por firma y coherencia, límites de dimensiones y píxeles, sin animación; orientación corregida, metadatos y ubicación retirados; principal ≤ 1920 px y miniatura ≤ 480 px en WebP (calidad 82/76). |
+| D-16 | Aprobada (mandato ADM01-E) | Consistencia: pendiente → objetos → publicación; fallos e incertidumbre dejan fallida y obligaciones persistentes de limpieza; conciliador interno (inicio, cada 60 s y tras mutaciones) con espera creciente; nunca borra claves no registradas o en uso; reemplazo sin retirar la anterior antes de tiempo; `Idempotency-Key` opcional con comparación de huella; sin reenvío a ciegas. |
+| D-17 | Aprobada (mandato ADM01-E) | Migración aditiva v10 (`multimedia_fotografias`, `multimedia_limpiezas`) en la autoridad existente con guarda v9, copia previa, integridad y FK; escritor `m02-m03-multimedia` en la identidad de la autoridad; reemisión de la acreditación OBS01 tras el cambio de backend. |
+| D-18 | Aprobada (mandato ADM01-E) | API: 12 operaciones nuevas (galería, carga, organización, eliminación, reemplazo y contenido, por establecimiento y por recurso) y 3 ampliadas (catálogo, ficha y revisión administrativa) con la extensión `x-urbanpulse-adm01-e`; contenido entregado por el backend con `Cache-Control: private, no-cache`, ETag estable, `Vary: Cookie` y CSP `sandbox`; proxy Vite ampliado; total 79 operaciones. |
+| D-19 | Aprobada (mandato ADM01-E) | Observaciones ADM01: 24.1 corregida en el contrato (la ficha devolvía siempre `horariosAtencion: []`; ahora proyecta el horario vigente); 24.2 y 24.3 en el frontend; 24.4 paginación con más de 20 cuentas sintéticas; 24.5 aprovisionamiento interactivo o procedimiento manual; 24.6 revisión del límite de vigencia del retiro programado sin debilitar garantías; 24.7 se conserva el aviso de horas nuevas. |
+| D-20 | Aprobada (mandato ADM01-E) | Experiencia: asistente de seis pasos con Fotografías opcional, creación del borrador antes de cargar, reintento individual, vocabulario natural sin términos técnicos, identidad púrpura y horas en 12 h. Mandato frontend entregado a Antigravity en `_runtime/ADM01-E/MANDATO-FRONTEND-ADM01-E.md`. |
+
 ## Contradicción resuelta
 
 - **Fuentes:** `Doc/01-analisis-de-sistema/01-actores.md` (notas), HU11 en `02-historias-del-usuarios.md` y `AGENTS.md` §4.
@@ -39,3 +57,4 @@
 
 - 2026-12-11 · Diagnose + Propose (mandato `ADM01 — ADMINISTRATION-OWNER-AUTONOMY-COHESIVE-BLOCK-01`). Change creado con `openspec new change`.
 - 2026-12-11 · Aprobación consolidada (`CONSOLIDATED-APPROVAL-APPLY-VERIFY-01`). Precisiones incorporadas a proposal, design, tasks y deltas; validación estricta; inicio de Apply.
+- 2026-12-12 · Ampliación ADM01-E (`MEDIA-R2-COHESIVE-APPLY-VERIFY-01`): D-13–D-20, HU17, RF23 y ADR-015; deltas de establecimientos y recursos (backend y web); Apply backend y mandato frontend.

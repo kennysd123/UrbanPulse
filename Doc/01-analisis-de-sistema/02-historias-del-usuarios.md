@@ -31,6 +31,7 @@ Se utiliza la estructura:
 | **HU14** | Propietario | Como propietario de un establecimiento, quiero registrar la recepción posterior del saldo completo de una reserva confirmada, indicando método, importe, fecha y referencia cuando corresponda, para mantener un control trazable de los pagos recibidos. | Pagos |
 | **HU15** | Cliente | Como cliente, quiero solicitar el rol propietario, para ofrecer mi establecimiento en UrbanPulse tras la aprobación de un administrador. | Identidad y administración |
 | **HU16** | Administrador | Como administrador, quiero administrar las cuentas de clientes y propietarios y decidir las solicitudes del rol propietario, para mantener una plataforma confiable. | Administración |
+| **HU17** | Propietario | Como propietario, quiero publicar fotografías de mi establecimiento y de sus recursos, para que los clientes conozcan el lugar antes de reservar. | Descubrimiento / Administración |
 
 ---
 
@@ -289,6 +290,18 @@ Las acciones incluyen:
 
 No incluye asignar o retirar otros roles, gestionar cuentas administradoras ni modificar reservas, pagos, saldos, obligaciones o titularidades. Origen: aprobación consolidada de ADM01 del 11/12/2026 (D-01/D-03). Requisitos asociados: RF21 y RF22.
 
+### HU17 — Publicar fotografías del establecimiento y de sus recursos
+
+**Como propietario**, quiero publicar fotografías de mi establecimiento y de sus recursos, **para que los clientes conozcan el lugar antes de reservar**.
+
+Las acciones incluyen:
+
+- Añadir fotografías al registrar o editar el establecimiento y al registrar o editar cada recurso (opcional).
+- Elegir la portada, ordenar, reemplazar y eliminar fotografías.
+- Que los clientes vean la portada en el catálogo y la galería en la ficha pública; que el administrador las vea al revisar el establecimiento.
+
+Las fotografías no cambian la publicación, la revisión administrativa, los horarios, las tarifas, las reservas ni los pagos, y no activan recursos. El administrador no modifica fotografías del propietario. Origen: mandato ADM01-E del 12/12/2026 (D-13). Requisito asociado: RF23.
+
 ---
 
 ## 7. Historias relacionadas con servicios externos
@@ -352,12 +365,12 @@ El proveedor concreto de mapas se decidirá posteriormente.
 
 | Modalidad | Historias principales | Característica |
 |---|---|---|
-| **Descubrimiento** | HU01, HU02, HU13 | Buscar, consultar información y ubicación. |
+| **Descubrimiento** | HU01, HU02, HU13, HU17 | Buscar, consultar información, fotografías y ubicación. |
 | **Cancha** | HU03, HU07, HU09, HU10, HU14 | Recurso + bloque horario. |
 | **Karaoke** | HU04, HU07, HU09, HU10, HU14 | Sala + intervalo de tiempo. |
 | **Salón de eventos** | HU05, HU08, HU09, HU10, HU14 | Fecha + servicios + coordinación + adelanto. |
 | **Recreo** | HU05, HU08, HU09, HU10, HU14 | Fecha + servicios + coordinación + adelanto. |
-| **Administración** | HU06, HU07, HU08, HU11, HU16 | Gestión de establecimientos, reservas y cuentas. |
+| **Administración** | HU06, HU07, HU08, HU11, HU16, HU17 | Gestión de establecimientos, recursos, fotografías, reservas y cuentas. |
 | **Identidad** | HU15, HU16 | Solicitud y decisión del rol propietario. |
 | **Comunicación** | HU12 | Redirección a WhatsApp. |
 
@@ -386,4 +399,4 @@ Las decisiones DF-01–DF-06 se encuentran en las [aclaraciones de alcance de la
 | HU10 y HU14 | RF14 ampliado | DF-05/DF-06; DP-10 | Consulta autorizada del total, pago aplicado, pendiente y estado de registro. |
 | HU14 | RF20 | DF-05/DF-06; DP-04–DP-11 | Saldo completo, registro único activo, método, importe, fecha y referencia cuando corresponda; corrección con historial. |
 
-Catálogo: 16 HU (HU15 y HU16 incorporadas el 11/12/2026 por ADM01, sin renumerar las anteriores). HU03/HU04 mantienen sus enunciados de consulta; su vínculo con RF04/RF06 sigue siendo contextual y pendiente de precisión.
+Catálogo: 17 HU (HU15 y HU16 incorporadas el 11/12/2026 por ADM01; HU17 el 12/12/2026 por ADM01-E; sin renumerar las anteriores). HU03/HU04 mantienen sus enunciados de consulta; su vínculo con RF04/RF06 sigue siendo contextual y pendiente de precisión.

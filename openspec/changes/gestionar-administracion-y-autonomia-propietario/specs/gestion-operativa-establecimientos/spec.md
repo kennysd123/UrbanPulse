@@ -45,7 +45,7 @@ El administrador con permiso específico SHALL poder listar y consultar establec
 
 ### Requirement: Catálogo y ficha de publicados
 
-El catálogo y la ficha SHALL leer publicaciones desde la fuente relacional, con paginación determinista y filtros base de texto, categoría, distrito y ubicación en catálogo. Las lecturas iniciadas después del COMMIT de retirada o de suspensión administrativa SHALL excluir el establecimiento, y la ficha SHALL responder 404 uniforme para borrador, retirado, suspendido o inexistente. La ubicación SHALL conservar dirección civil y coordenadas únicamente como par opcional. La publicación SHALL seguir siendo informativa. Fuentes RF01/HU01, RF02/HU02, alcance de retirada de ADR-010 y D-04 de ADM01. RF16 permanece parcial.
+El catálogo y la ficha SHALL leer publicaciones desde la fuente relacional, con paginación determinista y filtros base de texto, categoría, distrito y ubicación en catálogo. Las lecturas iniciadas después del COMMIT de retirada o de suspensión administrativa SHALL excluir el establecimiento, y la ficha SHALL responder 404 uniforme para borrador, retirado, suspendido o inexistente. La ubicación SHALL conservar dirección civil y coordenadas únicamente como par opcional. La publicación SHALL seguir siendo informativa. La ficha SHALL proyectar el horario semanal **vigente** del establecimiento (`horariosAtencion`), agrupando días consecutivos con el mismo intervalo, omitiendo los días cerrados e indicando el cruce de medianoche; sin horario vigente SHALL devolver una lista vacía y SHALL NOT inventar horarios. Un fallo al leer el horario SHALL NOT impedir la ficha. Fuentes RF01/HU01, RF02/HU02, alcance de retirada de ADR-010, D-04 de ADM01 y D-19 de ADM01-E (observación 24.1). RF16 permanece parcial.
 
 #### Scenario: Visibilidad observada después de transición
 
@@ -56,6 +56,11 @@ El catálogo y la ficha SHALL leer publicaciones desde la fuente relacional, con
 
 - **WHEN** un borrador cumple los mínimos de publicación y carece de recursos, disponibilidad o condiciones financieras
 - **THEN** se puede publicar informativamente sin habilitar una reserva o pago y sin simular datos inexistentes.
+
+#### Scenario: Horario de atención publicado
+
+- **WHEN** un establecimiento publicado tiene un horario vigente de lunes a viernes de 08:00 a 23:00 y sábado y domingo de 07:00 a 01:00 del día siguiente, y otro programado para el futuro
+- **THEN** la ficha devuelve dos grupos («Lunes a viernes», «Sábado y domingo» con `diaSiguiente`) del horario vigente, sin el programado.
 
 ## ADDED Requirements
 
@@ -96,3 +101,49 @@ Un administrador SHALL poder registrar observaciones de texto (1–1000) sobre u
 
 - **WHEN** el administrador intenta observar un establecimiento publicado
 - **THEN** recibe `409 conflicto_estado`.
+
+### Requirement: Galería de fotografías del establecimiento
+
+El titular autorizado SHALL poder gestionar una galería de hasta **10** fotografías por establecimiento propio en borrador, publicado o suspendido: cargar (multipart, una sola parte `archivo`, cabecera opcional `Idempotency-Key`), reemplazar, eliminar, elegir la portada y ordenar con el orden completo esperado. Un establecimiento retirado SHALL admitir solo la consulta de su galería (`409 establecimiento_retirado` en modificaciones). El sistema SHALL validar el contenido real (JPG, PNG o WebP por firma, coherencia con tipo declarado y extensión, máximo 5 MB, dimensiones mínimas y máximas, sin animación ni SVG, documentos o ejecutables), corregir la orientación, retirar metadatos y ubicación, y conservar una principal de hasta 1920 px y una miniatura de hasta 480 px en WebP. SHALL existir exactamente una portada mientras haya fotografías; al eliminar la portada SHALL pasar a serlo la primera del orden restante. El cupo SHALL respetarse bajo cargas concurrentes. Las fotografías SHALL NOT alterar publicación, observaciones, acreditaciones, declaraciones, horarios, tarifas, reservas ni pagos. El administrador SHALL ver las fotografías en el detalle de revisión y SHALL NOT modificarlas. Fuentes HU17/RF23, ADR-015 y D-13–D-18 de ADM01-E (12/12/2026).
+
+#### Scenario: Cupo bajo concurrencia
+
+- **WHEN** el titular envía a la vez más cargas válidas que el cupo restante
+- **THEN** solo se registran hasta el máximo, las demás reciben `409 cupo_fotografias_agotado` con el máximo, y el orden queda 1..n con una sola portada.
+
+#### Scenario: Contenido rechazado
+
+- **WHEN** se envía un PNG con extensión `.jpg`, un SVG, un PDF, un ejecutable, un archivo truncado, una imagen animada o una de dimensiones excesivas
+- **THEN** se rechaza con un error natural (415 o 422) sin registrar metadatos ni objetos.
+
+#### Scenario: Visibilidad del contenido
+
+- **WHEN** se solicita el contenido de una fotografía de un borrador, de un establecimiento suspendido o de uno publicado
+- **THEN** los dos primeros solo se entregan al titular y al administrador (404 para los demás), y el publicado se entrega a cualquier visitante, siempre con `Cache-Control: private, no-cache`.
+
+### Requirement: Fotografías en catálogo y ficha
+
+El catálogo SHALL incluir la `portada` de cada establecimiento publicado que la tenga y la ficha SHALL incluir la galería del establecimiento y la de cada recurso activo, ordenadas y con URL de contenido servidas por el backend. Estas proyecciones SHALL leer solo metadatos: la indisponibilidad del almacenamiento SHALL NOT impedir el catálogo, la ficha, la disponibilidad, las reservas ni los pagos. Fuentes HU17/RF23, RF01/RF02 y ADR-015.
+
+#### Scenario: Almacenamiento no disponible
+
+- **WHEN** el almacenamiento de objetos no responde
+- **THEN** catálogo y ficha responden 200 con sus metadatos y el contenido de la imagen responde 503 sin términos técnicos.
+
+### Requirement: Consistencia del almacenamiento de fotografías
+
+Las cargas SHALL procesarse fuera de toda transacción SQLite y registrarse como pendientes antes de guardar los objetos; la publicación SHALL ocurrir en una transacción corta. Un fallo o resultado incierto del almacenamiento SHALL dejar la fotografía como fallida y registrar obligaciones persistentes de limpieza de sus claves; el sistema SHALL NOT reenviar a ciegas una mutación de resultado incierto. Las pendientes vencidas tras un reinicio SHALL pasar a fallidas con su limpieza. La conciliación SHALL eliminar solo claves registradas y no en uso, con reintentos crecientes que sobreviven al reinicio. Un reemplazo SHALL conservar la fotografía anterior hasta que la nueva esté guardada. La repetición de una carga con la misma clave de idempotencia y el mismo archivo SHALL devolver la misma fotografía sin otra carga, y con otro archivo `409`. Fuentes RF23, ADR-015 y D-16 de ADM01-E.
+
+#### Scenario: Carga incierta
+
+- **WHEN** el almacenamiento agota el tiempo después de aplicar la escritura
+- **THEN** la API responde `503 carga_no_confirmada`, no reintenta, la fotografía no aparece y la conciliación elimina los objetos registrados.
+
+### Requirement: Migración v10 de metadatos multimedia
+
+La autoridad de migraciones existente SHALL aplicar una migración aditiva v10 con las tablas de metadatos de fotografías y de obligaciones de limpieza, con restricciones de galería, orden único por galería, portada única, estados y claves foráneas, guarda de la versión previa v9, copia previa `VACUUM INTO` de una base existente, `integrity_check` y `foreign_key_check` limpios y apertura repetida sin nueva migración. SHALL NOT guardar imágenes ni Base64 en SQLite. Fuentes ADR-015 y D-17 de ADM01-E.
+
+#### Scenario: Migración sobre una base v9
+
+- **WHEN** se abre con la versión vigente una base v9 existente
+- **THEN** se crea la copia previa, la versión pasa a 10 con integridad y claves foráneas limpias, y una segunda apertura no migra ni copia de nuevo.

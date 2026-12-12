@@ -99,3 +99,31 @@ Merge `--no-ff` 9b3f7a3 de `antigravity/adm01-administracion-autonomia` (c977393
 | Gitleaks 8.30.1 (historial f7ee11f..HEAD) · `git diff --check` | 0 hallazgos · sin errores |
 
 Pendiente: 3.8, la aceptación personal del responsable en el runtime de validación (`urbanpulse.adm01-validacion.json`). Commit, push, merge, Sync y Archive requieren autorizaciones separadas. El change sigue abierto.
+
+## 4. Ampliación ADM01-E · Fotografías y observaciones
+
+- [x] 4.1 [I] Registrar D-13–D-20, HU17, RF23 y ADR-015; actualizar documentos normativos, AGENTS.md y deltas.
+- [x] 4.2 [B] Migración v10, autoridad e identidad con el escritor `m02-m03-multimedia`.
+- [x] 4.3 [B] Capacidad `multimedia`: dominio, casos de uso, repositorio, procesador Sharp, almacenes R2/local/memoria, conciliación y composición.
+- [x] 4.4 [B] HTTP, OpenAPI (12 nuevas, 3 ampliadas) y proxy Vite.
+- [x] 4.5 [B] Catálogo con portada, ficha con galerías y horario vigente (24.1), revisión administrativa con fotografías.
+- [x] 4.6 [B] Suite `backend/test/adm01-e/` (10 pruebas) con almacenes aislados.
+- [x] 4.7 [B] Regresión global del backend y ajustes de las pruebas que fijan v9 o el inventario de operaciones (1925: 1921 aprobadas, 0 fallidas, 4 omitidas; M05-B 30/30; M08 133/133).
+- [x] 4.8 [I] Prueba acotada en R2 y recorrido integrado por la API con R2.
+- [ ] 4.9 [F] Frontend según el mandato ADM01-E (asistente, edición, recursos, asistente compuesto, portal, revisión, 24.2, 24.3, 24.7 y suite `adm01-e-*`).
+- [ ] 4.10 [I] Observaciones 24.4, 24.5 y 24.6.
+- [ ] 4.11 [I] Integración en `integration/adm01`, regresión integrada, OpenSpec estricto, gitleaks, `git diff --check`, paridad del proxy, E2E con navegador y runtime de aceptación.
+- [ ] 4.12 [I] Entrega para la validación personal del responsable.
+
+### Verificación del backend ADM01-E (`claude/adm01-e-multimedia`, 2026-12-12)
+
+| Comprobación | Resultado |
+|---|---|
+| Regresión oficial (`npm test`) | Backend 1925: 1921 aprobadas, 0 fallidas, 4 omitidas (1914 previas + 10 multimedia + 1 de paginación) · M05-B 30/30 · M08 133/133 · Frontend: TypeScript OK, fronteras OK, UX02 35/35, CF01 6/6, M08 5/5, A5.2 2/2, Incremento B 4/4, ADM01 14/14, paginación 7/7 |
+| Suite `backend/test/adm01-e/` | 11/11 (migración v10, formatos, validación, cupos y concurrencia, autorización, catálogo/ficha/horario, consistencia, persistencia, configuración, horario público, paginación 24.4) |
+| Prueba acotada en R2 (fuera de las suites) | 7/7: autenticación, carga, metadatos, recuperación, integridad, eliminación de lo creado y prefijo vacío; sin valores de credenciales en la salida |
+| Recorrido integrado por la web (5588 → 5843) con R2 | 35/35, incluida la conciliación sin pendientes y 0 de 10 objetos residuales en el bucket |
+| OpenAPI / Swagger / SQLite del runtime | 79 operaciones (67 + 12), multipart documentado, sin datos del proveedor · `/docs` 200 · `integrity_check` ok, FK 0, `user_version` 10 |
+| Paridad del proxy Vite | Todas las operaciones salvo los dos retornos externos de Mercado Pago (excluidos por diseño) |
+| OpenSpec estricto · gitleaks (42126fb..HEAD) · `git diff --check` | válido · 0 hallazgos · sin errores |
+

@@ -417,6 +417,7 @@ test("HTTPS real M03: 6 operaciones, 4 categorías, paginación, retirada, concu
     assert.equal(fichaPub.status, 200);
     assert.deepEqual(JSON.parse(fichaPub.data).establecimiento.recursos, [{
       recursoId: recursosPorCat.cancha, nombre: "Cancha Renovada", modalidad: "gras_sintetico",
+      fotografias: [], // ADM01-E: ampliación aditiva de la ficha con la galería pública del recurso.
     }]);
 
     // Retirar establecimiento M02 -> lectura M03 200, mutaciones/acciones 409 establecimiento_retirado (incluso sobre inactivo/activo)

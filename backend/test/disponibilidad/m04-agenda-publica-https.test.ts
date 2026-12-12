@@ -16,6 +16,7 @@ import { abrirBaseHttps } from "../../src/piloto/infraestructura/base-https.js";
 import { RUTAS_OPENAPI_PREFERENCIAS_MP, RUTAS_OPENAPI_PREFERENCIAS_MP_RAIZ } from "../../src/pagos/presentacion/openapi-preferencias.js";
 import { OPERACIONES_OPENAPI_UX02, RUTAS_OPENAPI_UX02 } from "../../src/disponibilidad/presentacion/openapi-ux02.js";
 import { OPERACIONES_OPENAPI_ADM01, RUTAS_OPENAPI_ADM01 } from "../../src/usuarios/presentacion/openapi-adm01.js";
+import { OPERACIONES_OPENAPI_ADM01_E, RUTAS_OPENAPI_ADM01_E } from "../../src/multimedia/presentacion/openapi-multimedia.js";
 import { MIGRACION_USUARIOS } from "../../src/usuarios/infraestructura/migracion-usuarios.js";
 import { MIGRACION_ESTABLECIMIENTOS } from "../../src/establecimientos/infraestructura/migracion-establecimientos.js";
 import { MIGRACION_RECURSOS } from "../../src/recursos/infraestructura/migracion-recursos.js";
@@ -286,8 +287,14 @@ test("HTTPS real: proyección, validación, privacidad, degradación, calendario
     assert.equal(Object.entries(api.paths as Record<string, object>).filter(([ruta]) => rutasAdm01.has(ruta)).reduce(
       (total, [, rutas]) => total + Object.keys(rutas).filter(k => ["post", "get", "put", "patch", "delete"].includes(k)).length, 0),
     OPERACIONES_OPENAPI_ADM01);
+    // ADM01-E: doce operaciones multimedia documentadas exactamente y excluidas del conteo histórico.
+    const rutasAdm01E = new Set<string>(RUTAS_OPENAPI_ADM01_E);
+    assert.deepEqual(Object.keys(api.paths).filter(ruta => rutasAdm01E.has(ruta)).sort(), [...rutasAdm01E].sort());
+    assert.equal(Object.entries(api.paths as Record<string, object>).filter(([ruta]) => rutasAdm01E.has(ruta)).reduce(
+      (total, [, rutas]) => total + Object.keys(rutas).filter(k => ["post", "get", "put", "patch", "delete"].includes(k)).length, 0),
+    OPERACIONES_OPENAPI_ADM01_E);
     assert.equal(Object.entries(api.paths as Record<string, object>).filter(([ruta]) => !rutasM08.has(ruta) && !rutasUx02.has(ruta)
-      && !rutasAdm01.has(ruta)).reduce(
+      && !rutasAdm01.has(ruta) && !rutasAdm01E.has(ruta)).reduce(
       (total, [, rutas]) => total + Object.keys(rutas).filter(k => ["post", "get", "put", "patch", "delete", "head", "options"].includes(k)).length, 0),
     registro ? 40 : 39);
     const baseDir = process.env.URBANPULSE_M04_R2_BASE;
@@ -315,10 +322,11 @@ test("HTTPS real: proyección, validación, privacidad, degradación, calendario
   await levantar(false, async () => {
     await confirmarContrato(false);
     const antes = db.prepare("PRAGMA data_version").get()?.data_version;
+    // ADM01-E (ampliación aditiva x-urbanpulse-adm01-e): cada recurso de la ficha incluye su galería pública.
     assert.deepEqual((await leer(raizFicha + "cancha")).establecimiento.recursos, [
-      { recursoId: "a-gras", nombre: "a-gras", modalidad: "gras_sintetico" },
-      { recursoId: "legado", nombre: "Legado", modalidad: "gras_sintetico" },
-      { recursoId: "z-gras", nombre: "z-gras", modalidad: "gras_sintetico" },
+      { recursoId: "a-gras", nombre: "a-gras", modalidad: "gras_sintetico", fotografias: [] },
+      { recursoId: "legado", nombre: "Legado", modalidad: "gras_sintetico", fotografias: [] },
+      { recursoId: "z-gras", nombre: "z-gras", modalidad: "gras_sintetico", fotografias: [] },
     ]);
     assert.deepEqual((await leer(raizFicha + "vacia")).establecimiento.recursos, []);
     assert.deepEqual((await leer(raizFicha + "karaoke")).establecimiento.recursos, []);

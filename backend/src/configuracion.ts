@@ -7,9 +7,14 @@
  *   pagos (compatibilidad): `demostracion` → demostracion, `sandbox` → sandbox y, en otro caso, desarrollo.
  * - `URBANPULSE_USUARIOS_HOST`: dirección de escucha; solo loopback (127.0.0.1 o ::1). Por defecto 127.0.0.1.
  * - `URBANPULSE_SENAL_DETENER`: archivo opcional cuya aparición solicita un cierre ordenado (lanzador oficial).
+ * - `URBANPULSE_MEDIA_*` (ADM01-E): almacenamiento de fotografías; ver `multimedia/infraestructura/configuracion-multimedia.ts`.
+ *   Predeterminado: deshabilitado. Las credenciales R2 se leen de un archivo privado fuera del repositorio.
  *
  * Los mensajes de error nombran la variable afectada, nunca su valor.
  */
+
+import { ErrorConfiguracionMultimedia, leerConfiguracionMultimedia, type ConfiguracionMultimedia }
+  from "./multimedia/infraestructura/configuracion-multimedia.js";
 
 export type EntornoUrbanPulse = "desarrollo" | "demostracion" | "pruebas" | "sandbox" | "produccion";
 export type ModoPagosConfigurado = "deshabilitado" | "demostracion" | "sandbox";
@@ -62,6 +67,7 @@ export type ConfiguracionBackend = ConfiguracionBase & Readonly<{
   registroClientes: boolean;
   limites: LimitesAcceso;
   senalDetener: string | null;
+  multimedia: ConfiguracionMultimedia;
 }>;
 
 type Entorno = Readonly<Record<string, string | undefined>>;
@@ -157,5 +163,15 @@ export function leerConfiguracion(env: Entorno): ConfiguracionBackend {
       simultaneas: entero(env, "URBANPULSE_USUARIOS_DERIVACIONES", 2, 4),
     },
     senalDetener: env.URBANPULSE_SENAL_DETENER || null,
+    multimedia: multimediaDe(env, base.entorno),
   };
+}
+
+function multimediaDe(env: Entorno, entorno: EntornoUrbanPulse): ConfiguracionMultimedia {
+  try {
+    return leerConfiguracionMultimedia(env, entorno);
+  } catch (error) {
+    if (error instanceof ErrorConfiguracionMultimedia) throw new ErrorConfiguracion(error.message);
+    throw error;
+  }
 }
