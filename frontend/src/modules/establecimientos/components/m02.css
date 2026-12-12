@@ -412,10 +412,10 @@
   display: none;
 }
 
-/* 5-Step Stepper */
+/* 6-Step Stepper */
 .m02-stepper {
   display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
+  grid-template-columns: repeat(6, minmax(0, 1fr));
   gap: 8px;
   padding: 14px;
   background: var(--m02-glass-bg);
@@ -423,11 +423,24 @@
   border-radius: 18px;
 }
 
+.m02-hero-banner {
+  color: #ffffff;
+  border-radius: 20px;
+}
+
+.m02-hero-banner h1,
+.m02-hero-banner h2,
+.m02-hero-banner p {
+  color: #ffffff;
+}
+
 .m02-step-btn {
   display: flex;
   flex-direction: column;
   align-items: center;
+  justify-content: center;
   gap: 6px;
+  min-height: 44px;
   padding: 8px 6px;
   border: 0;
   background: transparent;
@@ -875,6 +888,11 @@
   .m02-mobile-cards {
     display: grid;
     gap: 12px;
+  }
+
+  .m02-stepper {
+    gap: 4px;
+    padding: 8px;
   }
 
   .m02-step-label {

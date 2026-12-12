@@ -4,12 +4,19 @@ import { ApiError } from "../../../shared/api/httpClient";
 import { EmptyState, Loading } from "../../../shared/components/States";
 import {
   ConfirmModal,
+  ejecutarColaFotografiasBorrador,
   formatM02Categoria,
   getOwnerEstablishmentHttps,
   isValidEstablishmentId,
+  limitesGaleriaPorDefecto,
   M02_ESTADOS,
   M02Icon,
+  PhotoDraftSelector,
+  revocarUrlsBorrador,
+  ServerPhotoGallerySection,
   useIdentityIsolation,
+  type BatchDraftUploadResult,
+  type DraftPhotoItem,
   type M02EstadoPublicacion,
   type M02Propia,
 } from "../../establecimientos";
@@ -157,9 +164,28 @@ export function OwnerResourceHttpsFormPage({
   const [uncertainMsg, setUncertainMsg] = useState<string>();
   const [leaveModalOpen, setLeaveModalOpen] = useState(false);
   const [savedModalOpen, setSavedModalOpen] = useState(false);
+  const [draftPhotos, setDraftPhotos] = useState<DraftPhotoItem[]>([]);
+  const [createdResource, setCreatedResource] = useState<M03Recurso | null>(null);
+  const [uploadSummary, setUploadSummary] = useState<BatchDraftUploadResult | null>(null);
+  const draftPhotosRef = useRef<DraftPhotoItem[]>([]);
+  draftPhotosRef.current = draftPhotos;
+  const limitesRecurso = limitesGaleriaPorDefecto("recurso");
 
   const loadRef = useRef<AbortController | null>(null);
   const submitRef = useRef<AbortController | null>(null);
+
+  useEffect(() => {
+    return () => {
+      revocarUrlsBorrador(draftPhotosRef.current);
+    };
+  }, []);
+
+  useEffect(() => {
+    revocarUrlsBorrador(draftPhotosRef.current);
+    setDraftPhotos([]);
+    setCreatedResource(null);
+    setUploadSummary(null);
+  }, [identityKey, mode, establecimientoId, recursoId]);
 
   useEffect(() => {
     if (!isAuthorized || operationsSuspended) {
@@ -239,11 +265,17 @@ export function OwnerResourceHttpsFormPage({
   ]);
 
   const isDirty = useMemo(() => {
+    if (createdResource) return false;
     const baseline = initialResource ? fromResource(initialResource) : emptyForm();
-    return JSON.stringify(form) !== JSON.stringify(baseline);
-  }, [form, initialResource]);
+    const hasPhotos = mode === "create" && draftPhotos.some((i) => !i.clientError);
+    return JSON.stringify(form) !== JSON.stringify(baseline) || hasPhotos;
+  }, [form, initialResource, createdResource, mode, draftPhotos]);
 
   const handleRequestCancel = () => {
+    if (createdResource) {
+      onNavigate(ownerResourceDetailHttpsRoute(establecimientoId, createdResource.recursoId));
+      return;
+    }
     if (isDirty) {
       setLeaveModalOpen(true);
     } else {
@@ -255,9 +287,38 @@ export function OwnerResourceHttpsFormPage({
     }
   };
 
+  const handleRetryResourcePhoto = async (targetLocalId?: string) => {
+    if (!createdResource || saving || operationsSuspended || !isAuthorized) return;
+    const guard = beginRequest();
+    const ctrl = new AbortController();
+    submitRef.current = ctrl;
+    setSaving(true);
+    setErrorMsg(undefined);
+    try {
+      const batch = await ejecutarColaFotografiasBorrador({
+        ref: { entidad: "recurso", establecimientoId, recursoId: createdResource.recursoId },
+        items: draftPhotosRef.current,
+        targetLocalId,
+        onUpdateItems: setDraftPhotos,
+        signal: ctrl.signal,
+      });
+      if (!guard.isCurrent()) return;
+      setUploadSummary(batch);
+      if (batch.pendientesORechazadas === 0) {
+        onNavigate(ownerResourceDetailHttpsRoute(establecimientoId, createdResource.recursoId));
+      }
+    } finally {
+      if (guard.isCurrent()) setSaving(false);
+    }
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (saving || operationsSuspended || !isAuthorized) return;
+    if (mode === "create" && createdResource) {
+      await handleRetryResourcePhoto();
+      return;
+    }
     if (establishment?.estadoPublicacion === "retirado") {
       setErrorMsg("El establecimiento está retirado: no admite altas ni ediciones de recursos.");
       return;
@@ -282,17 +343,42 @@ export function OwnerResourceHttpsFormPage({
       const ctrl = new AbortController();
       submitRef.current = ctrl;
       setSaving(true);
+      let createdTarget: M03Recurso | null = null;
       try {
+        // Regla obligatoria: el recurso se crea una sola vez y permanece inactivo; un fallo en fotos no recrea el recurso.
         const created = await createOwnerResourceHttps(establecimientoId, payload, ctrl.signal);
         if (!guard.isCurrent()) return;
-        onNavigate(ownerResourceDetailHttpsRoute(establecimientoId, created.recursoId));
+        createdTarget = created;
+        setCreatedResource(created);
+
+        const toUpload = draftPhotosRef.current.filter((item) => !item.clientError);
+        if (toUpload.length === 0) {
+          onNavigate(ownerResourceDetailHttpsRoute(establecimientoId, created.recursoId));
+          return;
+        }
+
+        const batch = await ejecutarColaFotografiasBorrador({
+          ref: { entidad: "recurso", establecimientoId, recursoId: created.recursoId },
+          items: draftPhotosRef.current,
+          onUpdateItems: setDraftPhotos,
+          signal: ctrl.signal,
+        });
+        if (!guard.isCurrent()) return;
+        setUploadSummary(batch);
+        if (batch.pendientesORechazadas === 0) {
+          onNavigate(ownerResourceDetailHttpsRoute(establecimientoId, created.recursoId));
+        }
       } catch (err) {
         if (!guard.isCurrent()) return;
         if (err instanceof ApiError && err.status === 401) {
           handleAuthError(err, guard.isCurrent);
           return;
         }
-        if (isUncertainMutationError(err)) {
+        if (createdTarget) {
+          setErrorMsg(
+            "El recurso ya fue registrado en estado inactivo, pero algunas fotografías no pudieron cargarse. Puedes reintentarlas aquí o continuar hacia el detalle.",
+          );
+        } else if (isUncertainMutationError(err)) {
           setUncertainMsg(
             "No pudimos confirmar si el registro se completó en el servidor. No reenviamos la solicitud automáticamente para evitar duplicados. Consulta el inventario del establecimiento para verificar el estado actual.",
           );
@@ -441,17 +527,18 @@ export function OwnerResourceHttpsFormPage({
             alignItems: "center",
             justifyContent: "space-between",
             gap: 16,
-            background: "linear-gradient(120deg, #5B21B6 0%, #7C3AED 55%, #A855F7 100%)",
+            color: "#ffffff",
+            background: "linear-gradient(120deg, #4C1D95 0%, #5B21B6 55%, #6D28D9 100%)",
           }}
         >
           <div style={{ display: "grid", gap: 6, zIndex: 1 }}>
-            <span style={{ fontSize: "0.78rem", fontWeight: 700, letterSpacing: "0.04em", opacity: 0.9 }}>
-              ALTA DE RECURSO · UI-P07 V2
+            <span style={{ fontSize: "0.78rem", fontWeight: 700, letterSpacing: "0.04em", textTransform: "uppercase", color: "#EDE9FE" }}>
+              Nuevo recurso del establecimiento
             </span>
-            <h1 id="res-form-title" style={{ margin: 0, fontSize: "clamp(1.35rem, 2.4vw, 1.85rem)", fontWeight: 800 }}>
+            <h1 id="res-form-title" style={{ margin: 0, fontSize: "clamp(1.35rem, 2.4vw, 1.85rem)", fontWeight: 800, color: "#ffffff" }}>
               Registrar recurso
             </h1>
-            <p style={{ margin: 0, opacity: 0.92, fontSize: "0.95rem" }}>
+            <p style={{ margin: 0, fontSize: "0.95rem", color: "#F5F3FF" }}>
               Estás creando una nueva unidad operativa para <strong>{establishment.nombrePublico}</strong>.
             </p>
           </div>
@@ -543,7 +630,7 @@ export function OwnerResourceHttpsFormPage({
             <input
               id="rf-nombre"
               className="m02-input"
-              disabled={isRetired || saving}
+              disabled={isRetired || saving || Boolean(createdResource)}
               placeholder="Ej. Cancha Principal, Sala VIP 2..."
               value={form.nombre}
               onChange={(e) => setForm((f) => ({ ...f, nombre: e.target.value }))}
@@ -556,7 +643,7 @@ export function OwnerResourceHttpsFormPage({
               id="rf-capacidad"
               className="m02-input"
               inputMode="numeric"
-              disabled={isRetired || saving}
+              disabled={isRetired || saving || Boolean(createdResource)}
               placeholder="Ej. 14"
               value={form.capacidad}
               onChange={(e) => setForm((f) => ({ ...f, capacidad: e.target.value }))}
@@ -630,22 +717,71 @@ export function OwnerResourceHttpsFormPage({
           )}
         </div>
 
+        {mode === "create" && (
+          <div style={{ display: "grid", gap: 12 }}>
+            {createdResource && (
+              <div className="m02-alert m02-alert-warn" role="status" style={{ display: "grid", gap: 6 }} data-testid="resource-created-photo-recovery">
+                <strong>
+                  Recurso registrado (inactivo) · {uploadSummary?.cargadas ?? draftPhotos.filter((i) => i.status === "cargada").length} de{" "}
+                  {uploadSummary?.totalValidas ?? draftPhotos.filter((i) => !i.clientError).length} fotografías cargadas
+                </strong>
+                <span>
+                  El recurso <strong>{createdResource.nombre}</strong> ya quedó registrado en estado inactivo.
+                  {uploadSummary?.avisoGeneral
+                    ? ` ${uploadSummary.avisoGeneral}`
+                    : " Puedes reintentar las fotografías pendientes aquí sin duplicar el recurso o continuar hacia su detalle."}
+                </span>
+              </div>
+            )}
+
+            <PhotoDraftSelector
+              titulo="Fotografías del recurso (opcional)"
+              subtitulo="Muestra este ambiente o espacio con hasta 5 fotografías propias. Si prefieres, regístralo ahora y agrégalas más adelante."
+              items={draftPhotos}
+              limites={limitesRecurso}
+              disabled={isRetired || saving || Boolean(createdResource)}
+              onChange={setDraftPhotos}
+              onRetryItem={createdResource ? (localId) => void handleRetryResourcePhoto(localId) : undefined}
+            />
+          </div>
+        )}
+
         <div style={{ display: "flex", justifyContent: "space-between", flexWrap: "wrap", gap: 10 }}>
-          <button type="button" className="m02-btn m02-btn-secondary" onClick={handleRequestCancel}>
-            Cancelar
+          <button type="button" className="m02-btn m02-btn-secondary" disabled={saving} onClick={handleRequestCancel}>
+            {createdResource ? "Ir al detalle del recurso" : "Cancelar"}
           </button>
-          <button
-            type="submit"
-            className="m02-btn m02-btn-primary"
-            disabled={isRetired || saving || operationsSuspended}
-          >
-            <M02Icon kind="check" size={16} />
-            <span>
-              {saving ? "Guardando…" : mode === "create" ? "Registrar recurso" : "Guardar cambios"}
-            </span>
-          </button>
+          {(!createdResource || draftPhotos.some((i) => !i.clientError && i.status !== "cargada" && i.retryable)) && (
+            <button
+              type="submit"
+              className="m02-btn m02-btn-primary"
+              disabled={isRetired || saving || operationsSuspended}
+            >
+              <M02Icon kind="check" size={16} />
+              <span>
+                {saving
+                  ? mode === "create" && draftPhotos.some((i) => !i.clientError)
+                    ? "Guardando y cargando fotografías…"
+                    : "Guardando…"
+                  : createdResource
+                    ? "Reintentar fotografías pendientes"
+                    : mode === "create"
+                      ? "Registrar recurso"
+                      : "Guardar cambios"}
+              </span>
+            </button>
+          )}
         </div>
       </form>
+
+      {mode === "edit" && initialResource && recursoId && (
+        <ServerPhotoGallerySection
+          refGaleria={{ entidad: "recurso", establecimientoId, recursoId }}
+          nombreEntidad={form.nombre || initialResource.nombre}
+          titulo="Fotografías del recurso"
+          soloLectura={isRetired || operationsSuspended}
+          onAuthError={handleAuthError}
+        />
+      )}
 
       <ConfirmModal open={leaveModalOpen} title="Cambios sin guardar" onClose={() => setLeaveModalOpen(false)}>
         <p style={{ margin: 0, color: "var(--m02-muted)" }}>

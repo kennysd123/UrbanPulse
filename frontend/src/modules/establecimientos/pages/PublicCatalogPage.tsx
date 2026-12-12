@@ -38,6 +38,7 @@ export function PublicCatalogPage({ onNavigate }: { onNavigate: (to: string) => 
   const [errorMsg, setErrorMsg] = useState<string>();
   const [data, setData] = useState<M02Catalogo | null>(null);
   const [reloadTick, setReloadTick] = useState(0);
+  const [failedThumbIds, setFailedThumbIds] = useState<Record<string, boolean>>({});
 
   useEffect(() => {
     const controller = new AbortController();
@@ -247,11 +248,36 @@ export function PublicCatalogPage({ onNavigate }: { onNavigate: (to: string) => 
       {!loading && !errorMsg && data && data.establecimientos.length > 0 && (
         <>
           <div className={`m02-catalog-grid${viewMode === "list" ? " is-list" : ""}`}>
-            {data.establecimientos.map((item) => (
-              <article key={item.establecimientoId} className="m02-glass-card m02-catalog-card">
-                <div className="m02-catalog-card-body">
-                  <CategoryPlaceholderArt categoria={item.categoria} />
-                  <div style={{ display: "flex", justifyContent: "space-between", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+            {data.establecimientos.map((item) => {
+              const showCoverPhoto = Boolean(item.portada?.urls.miniatura) && !failedThumbIds[item.establecimientoId];
+              return (
+                <article key={item.establecimientoId} className="m02-glass-card m02-catalog-card">
+                  <div className="m02-catalog-card-body">
+                    {showCoverPhoto && item.portada ? (
+                      <div
+                        style={{
+                          borderRadius: 14,
+                          overflow: "hidden",
+                          aspectRatio: "16 / 10",
+                          background: "linear-gradient(135deg, #f5f3ff, #ede9fe)",
+                          border: "1px solid rgba(124, 58, 237, 0.16)",
+                        }}
+                      >
+                        <img
+                          src={item.portada.urls.miniatura}
+                          alt={`Foto de ${item.nombrePublico}`}
+                          loading="lazy"
+                          decoding="async"
+                          style={{ width: "100%", height: "100%", objectFit: "cover", display: "block" }}
+                          onError={() =>
+                            setFailedThumbIds((prev) => ({ ...prev, [item.establecimientoId]: true }))
+                          }
+                        />
+                      </div>
+                    ) : (
+                      <CategoryPlaceholderArt categoria={item.categoria} />
+                    )}
+                    <div style={{ display: "flex", justifyContent: "space-between", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
                     <span className="m02-badge is-neutral">{formatM02Categoria(item.categoria)}</span>
                     <span className="m02-badge is-publicado">
                       <M02Icon kind="check" size={14} />
@@ -282,7 +308,8 @@ export function PublicCatalogPage({ onNavigate }: { onNavigate: (to: string) => 
                   </a>
                 </div>
               </article>
-            ))}
+              );
+            })}
           </div>
 
           <nav aria-label="Paginación del catálogo" style={{ display: "flex", justifyContent: "center", gap: 12, marginTop: 20 }}>

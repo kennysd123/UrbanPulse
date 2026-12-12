@@ -9,11 +9,14 @@ import {
   patchOwnerEstablishmentHttps,
 } from "../api/establecimientos.https.api";
 import {
+  CategoryPlaceholderArt,
   ConfirmModal,
   EstablishmentFormStepper,
   EstablishmentStatusBadge,
   M02Icon,
 } from "../components/M02Ui";
+import { PhotoDraftSelector } from "../components/PhotoDraftSelector";
+import { ServerPhotoGallerySection } from "../components/ServerPhotoGallerySection";
 import { useOptionalOwnerEstablishmentContext } from "../context/OwnerEstablishmentContext";
 import { useIdentityIsolation } from "../hooks/useIdentityIsolation";
 import {
@@ -28,6 +31,15 @@ import {
   type M02Edicion,
   type M02Propia,
 } from "../types/establecimiento.https";
+import {
+  limitesGaleriaPorDefecto,
+  type DraftPhotoItem,
+} from "../types/multimedia.https";
+import {
+  ejecutarColaFotografiasBorrador,
+  revocarUrlsBorrador,
+  type BatchDraftUploadResult,
+} from "../utils/multimediaQueue";
 
 interface FormDraftState {
   nombrePublico: string;
@@ -194,9 +206,25 @@ export function OwnerHttpsFormPage({
   const [savedModalOpen, setSavedModalOpen] = useState(false);
   const [leaveModalOpen, setLeaveModalOpen] = useState(false);
   const [reloadTick, setReloadTick] = useState(0);
+  const [draftPhotos, setDraftPhotos] = useState<DraftPhotoItem[]>([]);
+  const [createdDraft, setCreatedDraft] = useState<M02Propia | null>(null);
+  const [uploadSummary, setUploadSummary] = useState<BatchDraftUploadResult | null>(null);
+  const draftPhotosRef = useRef<DraftPhotoItem[]>([]);
+  draftPhotosRef.current = draftPhotos;
   const lockRef = useRef(false);
+  const limitesEstablecimiento = limitesGaleriaPorDefecto("establecimiento");
 
   useEffect(() => {
+    return () => {
+      revocarUrlsBorrador(draftPhotosRef.current);
+    };
+  }, []);
+
+  useEffect(() => {
+    revocarUrlsBorrador(draftPhotosRef.current);
+    setDraftPhotos([]);
+    setCreatedDraft(null);
+    setUploadSummary(null);
     setForm(emptyDraft());
     setInitial(null);
     setErrorMsg(undefined);
@@ -331,9 +359,41 @@ export function OwnerHttpsFormPage({
 
   const isPublishedEdit = mode === "edit" && initial?.estadoPublicacion === "publicado";
   const openObservations = (initial?.observaciones ?? []).filter((o) => o.estado === "abierta");
+  const validDraftPhotos = draftPhotos.filter((item) => !item.clientError);
+  const coverDraftPhoto = validDraftPhotos.find((item) => item.portada) ?? validDraftPhotos[0];
+
+  async function handleRetryDraftPhoto(targetLocalId?: string) {
+    if (!createdDraft || lockRef.current || saving || operationsSuspended) return;
+    const req = beginRequest();
+    lockRef.current = true;
+    setSaving(true);
+    setErrorMsg(undefined);
+    try {
+      const batch = await ejecutarColaFotografiasBorrador({
+        ref: { entidad: "establecimiento", establecimientoId: createdDraft.establecimientoId },
+        items: draftPhotosRef.current,
+        targetLocalId,
+        onUpdateItems: setDraftPhotos,
+        signal: req.signal,
+      });
+      if (!req.isCurrent()) return;
+      setUploadSummary(batch);
+      if (batch.pendientesORechazadas === 0) {
+        onNavigate(`/cuenta/establecimientos/${encodeURIComponent(createdDraft.establecimientoId)}`);
+      }
+    } finally {
+      req.finish();
+      lockRef.current = false;
+      setSaving(false);
+    }
+  }
 
   async function handleSubmit() {
     if (lockRef.current || saving || operationsSuspended) return;
+    if (mode === "create" && createdDraft) {
+      await handleRetryDraftPhoto();
+      return;
+    }
     const validationError = validateForm(form, isPublishedEdit);
     if (validationError) {
       setErrorMsg(validationError);
@@ -364,15 +424,41 @@ export function OwnerHttpsFormPage({
       const req = beginRequest();
       lockRef.current = true;
       setSaving(true);
+      let draftTarget: M02Propia | null = null;
       try {
+        // Regla obligatoria: el borrador se crea una sola vez; un fallo en fotografías nunca recrea el borrador.
         const created = await createOwnerEstablishmentHttps(payload, req.signal);
         if (!req.isCurrent()) return;
+        draftTarget = created;
+        setCreatedDraft(created);
         ownerCtx?.upsertEstablishment(created, true);
-        onNavigate(`/cuenta/establecimientos/${encodeURIComponent(created.establecimientoId)}`);
+
+        const toUpload = draftPhotosRef.current.filter((item) => !item.clientError);
+        if (toUpload.length === 0) {
+          onNavigate(`/cuenta/establecimientos/${encodeURIComponent(created.establecimientoId)}`);
+          return;
+        }
+
+        const batch = await ejecutarColaFotografiasBorrador({
+          ref: { entidad: "establecimiento", establecimientoId: created.establecimientoId },
+          items: draftPhotosRef.current,
+          onUpdateItems: setDraftPhotos,
+          signal: req.signal,
+        });
+        if (!req.isCurrent()) return;
+        setUploadSummary(batch);
+
+        if (batch.pendientesORechazadas === 0) {
+          onNavigate(`/cuenta/establecimientos/${encodeURIComponent(created.establecimientoId)}`);
+        }
       } catch (err) {
         if (!req.isCurrent()) return;
         if (handleAuthError(err, req.isCurrent)) return;
-        if (err instanceof ApiError && [400, 403, 413, 415].includes(err.status)) {
+        if (draftTarget) {
+          setErrorMsg(
+            "El borrador ya fue creado, pero ocurrió un inconveniente al transferir algunas fotografías. Puedes reintentarlas aquí o continuar en la edición.",
+          );
+        } else if (err instanceof ApiError && [400, 403, 413, 415].includes(err.status)) {
           setErrorMsg(
             err.status === 400
               ? "Datos inválidos: revisa los campos ingresados."
@@ -766,8 +852,88 @@ export function OwnerHttpsFormPage({
               )}
 
               {step === 3 && (
-                <div style={{ display: "grid", gap: 10 }}>
+                <div style={{ display: "grid", gap: 12 }}>
+                  {mode === "create" ? (
+                    <PhotoDraftSelector
+                      titulo="Fotografías del establecimiento (opcional)"
+                      subtitulo="Elige hasta 10 fotografías para la galería de tu establecimiento y define cuál será la portada. Si prefieres, puedes omitir este paso y agregarlas más adelante."
+                      items={draftPhotos}
+                      limites={limitesEstablecimiento}
+                      disabled={saving || Boolean(createdDraft)}
+                      onChange={setDraftPhotos}
+                      onRetryItem={createdDraft ? (localId) => void handleRetryDraftPhoto(localId) : undefined}
+                      onSkip={!createdDraft ? () => setStep(4) : undefined}
+                    />
+                  ) : initial ? (
+                    <ServerPhotoGallerySection
+                      refGaleria={{ entidad: "establecimiento", establecimientoId: initial.establecimientoId }}
+                      nombreEntidad={form.nombrePublico || initial.nombrePublico}
+                      titulo="Fotografías del establecimiento"
+                      onAuthError={handleAuthError}
+                    />
+                  ) : null}
+                </div>
+              )}
+
+              {step === 4 && (
+                <div style={{ display: "grid", gap: 12 }}>
                   <h2 style={{ margin: 0, fontSize: "1.08rem" }}>Vista previa</h2>
+                  {mode === "create" && (
+                    <div style={{ display: "grid", gap: 10 }}>
+                      {coverDraftPhoto?.previewUrl ? (
+                        <div
+                          style={{
+                            position: "relative",
+                            borderRadius: 16,
+                            overflow: "hidden",
+                            border: "1px solid rgba(124, 58, 237, 0.2)",
+                            aspectRatio: "16 / 9",
+                            maxHeight: 240,
+                            background: "#f8fafc",
+                          }}
+                        >
+                          <img
+                            src={coverDraftPhoto.previewUrl}
+                            alt={`Foto de ${form.nombrePublico || "establecimiento"}`}
+                            style={{ width: "100%", height: "100%", objectFit: "cover", display: "block" }}
+                          />
+                          <span
+                            className="m02-badge is-publicado"
+                            style={{ position: "absolute", top: 10, left: 10, boxShadow: "0 2px 8px rgba(15,23,42,0.22)" }}
+                          >
+                            Portada seleccionada ({validDraftPhotos.length}/{limitesEstablecimiento.maximoFotografias})
+                          </span>
+                        </div>
+                      ) : (
+                        <CategoryPlaceholderArt categoria={form.categoria} />
+                      )}
+
+                      {validDraftPhotos.length > 1 && (
+                        <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }} aria-label="Miniaturas seleccionadas">
+                          {validDraftPhotos.map((photo, idx) => (
+                            <div
+                              key={photo.localId}
+                              style={{
+                                width: 68,
+                                height: 52,
+                                borderRadius: 10,
+                                overflow: "hidden",
+                                border: photo.portada
+                                  ? "2px solid var(--m02-violet)"
+                                  : "1px solid rgba(124, 58, 237, 0.2)",
+                              }}
+                            >
+                              <img
+                                src={photo.previewUrl}
+                                alt={`Vista previa ${idx + 1}`}
+                                style={{ width: "100%", height: "100%", objectFit: "cover", display: "block" }}
+                              />
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  )}
                   <p style={{ margin: 0 }}>
                     <strong>Nombre:</strong> {form.nombrePublico || "—"}
                   </p>
@@ -789,17 +955,90 @@ export function OwnerHttpsFormPage({
                         })`
                       : "Sin contacto"}
                   </p>
+                  {mode === "create" && (
+                    <p style={{ margin: 0 }}>
+                      <strong>Fotografías:</strong>{" "}
+                      {validDraftPhotos.length > 0
+                        ? `${validDraftPhotos.length} seleccionada${validDraftPhotos.length === 1 ? "" : "s"}`
+                        : "Sin fotografías por ahora (opcional)"}
+                    </p>
+                  )}
                 </div>
               )}
 
-              {step === 4 && (
-                <div style={{ display: "grid", gap: 10 }}>
+              {step === 5 && (
+                <div style={{ display: "grid", gap: 12 }}>
                   <h2 style={{ margin: 0, fontSize: "1.08rem" }}>Confirmación de guardado</h2>
-                  <p style={{ margin: 0, color: "var(--m02-muted)" }}>
-                    {mode === "create"
-                      ? "Al confirmar se registrará tu establecimiento en estado borrador para su revisión."
-                      : "Al confirmar se guardarán los cambios realizados en tu borrador."}
-                  </p>
+                  {mode === "create" && createdDraft ? (
+                    <div style={{ display: "grid", gap: 12 }} data-testid="draft-created-photo-recovery">
+                      <div className="m02-alert m02-alert-warn" role="status" style={{ display: "grid", gap: 6 }}>
+                        <strong>
+                          Borrador creado · {uploadSummary?.cargadas ?? draftPhotos.filter((i) => i.status === "cargada").length} de{" "}
+                          {uploadSummary?.totalValidas ?? validDraftPhotos.length} fotografías cargadas
+                        </strong>
+                        <span>
+                          Tu establecimiento <strong>{createdDraft.nombrePublico}</strong> ya quedó registrado en borrador.
+                          {uploadSummary?.avisoGeneral
+                            ? ` ${uploadSummary.avisoGeneral}`
+                            : " Algunas fotografías no pudieron completarse. Puedes reintentarlas aquí sin duplicar el borrador o continuar hacia la ficha del establecimiento."}
+                        </span>
+                      </div>
+
+                      <PhotoDraftSelector
+                        titulo="Estado de carga de fotografías"
+                        subtitulo="Reintenta las fotografías pendientes o continúa hacia la edición del establecimiento."
+                        items={draftPhotos}
+                        limites={limitesEstablecimiento}
+                        disabled={saving}
+                        onChange={setDraftPhotos}
+                        onRetryItem={(localId) => void handleRetryDraftPhoto(localId)}
+                      />
+
+                      <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
+                        <a
+                          href={`/cuenta/establecimientos/${encodeURIComponent(createdDraft.establecimientoId)}/editar`}
+                          className="m02-btn m02-btn-secondary"
+                          onClick={(e) => {
+                            e.preventDefault();
+                            onNavigate(`/cuenta/establecimientos/${encodeURIComponent(createdDraft.establecimientoId)}/editar`);
+                          }}
+                        >
+                          Continuar en edición del establecimiento
+                        </a>
+                        <a
+                          href={`/cuenta/establecimientos/${encodeURIComponent(createdDraft.establecimientoId)}`}
+                          className="m02-btn m02-btn-primary"
+                          onClick={(e) => {
+                            e.preventDefault();
+                            onNavigate(`/cuenta/establecimientos/${encodeURIComponent(createdDraft.establecimientoId)}`);
+                          }}
+                        >
+                          Ir al detalle del establecimiento
+                        </a>
+                      </div>
+                    </div>
+                  ) : (
+                    <>
+                      <p style={{ margin: 0, color: "var(--m02-muted)" }}>
+                        {mode === "create"
+                          ? validDraftPhotos.length > 0
+                            ? `Al confirmar se registrará tu establecimiento en estado borrador y se cargarán ${validDraftPhotos.length} fotografía${validDraftPhotos.length === 1 ? "" : "s"} respetando tu portada y orden elegidos.`
+                            : "Al confirmar se registrará tu establecimiento en estado borrador para su revisión."
+                          : "Al confirmar se guardarán los cambios realizados en tu borrador."}
+                      </p>
+                      {mode === "create" && saving && validDraftPhotos.length > 0 && (
+                        <PhotoDraftSelector
+                          titulo="Cargando fotografías del borrador…"
+                          subtitulo="Espera mientras transferimos cada fotografía seleccionada."
+                          items={draftPhotos}
+                          limites={limitesEstablecimiento}
+                          disabled
+                          compact
+                          onChange={setDraftPhotos}
+                        />
+                      )}
+                    </>
+                  )}
                 </div>
               )}
             </>
@@ -815,29 +1054,62 @@ export function OwnerHttpsFormPage({
               borderTop: "1px solid var(--m02-glass-border)",
             }}
           >
-            <button type="button" className="m02-btn m02-btn-secondary" onClick={() => setLeaveModalOpen(true)}>
-              Cancelar
+            <button
+              type="button"
+              className="m02-btn m02-btn-secondary"
+              disabled={saving}
+              onClick={() => {
+                if (createdDraft) {
+                  onNavigate(`/cuenta/establecimientos/${encodeURIComponent(createdDraft.establecimientoId)}`);
+                  return;
+                }
+                setLeaveModalOpen(true);
+              }}
+            >
+              {createdDraft ? "Ir al borrador creado" : "Cancelar"}
             </button>
             <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-              {!isPublishedEdit && step > 0 && (
-                <button type="button" className="m02-btn m02-btn-secondary" onClick={() => setStep((s) => s - 1)}>
+              {!isPublishedEdit && step > 0 && !createdDraft && (
+                <button
+                  type="button"
+                  className="m02-btn m02-btn-secondary"
+                  disabled={saving}
+                  onClick={() => setStep((s) => s - 1)}
+                >
                   ← Anterior
                 </button>
               )}
-              {!isPublishedEdit && step < 4 ? (
-                <button type="button" className="m02-btn m02-btn-primary" onClick={() => setStep((s) => s + 1)}>
-                  Siguiente →
-                </button>
-              ) : (
+              {!isPublishedEdit && step < 5 ? (
                 <button
                   type="button"
                   className="m02-btn m02-btn-primary"
-                  disabled={saving || operationsSuspended}
-                  onClick={() => void handleSubmit()}
+                  disabled={saving}
+                  onClick={() => setStep((s) => s + 1)}
                 >
-                  <M02Icon kind="check" size={16} />
-                  <span>{saving ? "Guardando…" : mode === "create" ? "Guardar borrador" : "Guardar cambios"}</span>
+                  Siguiente →
                 </button>
+              ) : (
+                (!createdDraft || draftPhotos.some((i) => !i.clientError && i.status !== "cargada" && i.retryable)) && (
+                  <button
+                    type="button"
+                    className="m02-btn m02-btn-primary"
+                    disabled={saving || operationsSuspended}
+                    onClick={() => void handleSubmit()}
+                  >
+                    <M02Icon kind="check" size={16} />
+                    <span>
+                      {saving
+                        ? mode === "create" && validDraftPhotos.length > 0
+                          ? "Guardando y cargando fotografías…"
+                          : "Guardando…"
+                        : createdDraft
+                          ? "Reintentar fotografías pendientes"
+                          : mode === "create"
+                            ? "Guardar borrador"
+                            : "Guardar cambios"}
+                    </span>
+                  </button>
+                )
               )}
             </div>
           </div>
@@ -875,6 +1147,15 @@ export function OwnerHttpsFormPage({
           </ul>
         </aside>
       </div>
+
+      {isPublishedEdit && initial && (
+        <ServerPhotoGallerySection
+          refGaleria={{ entidad: "establecimiento", establecimientoId: initial.establecimientoId }}
+          nombreEntidad={form.nombrePublico || initial.nombrePublico}
+          titulo="Fotografías publicadas del establecimiento"
+          onAuthError={handleAuthError}
+        />
+      )}
 
       <ConfirmModal open={leaveModalOpen} title="Cambios sin guardar" onClose={() => setLeaveModalOpen(false)}>
         <p style={{ margin: 0, color: "var(--m02-muted)" }}>

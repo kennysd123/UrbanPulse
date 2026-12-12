@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { ApiError } from "../../../shared/api/httpClient";
-import { formatearHora } from "../../../shared/format/fechaHora";
+import { formatearFechaHora, formatearHora } from "../../../shared/format/fechaHora";
 import {
   centimosToSolesInput,
   formatAdelantoResumen,
@@ -158,7 +158,7 @@ export function PoliticaComercialGrasSection({
       if (tarifaCentimos === null) {
         setFeedback({
           kind: "error",
-          text: `Ingresa una tarifa válida en soles para la franja ${f.inicioHora}–${f.finHora}.`,
+          text: `Ingresa una tarifa válida en soles para la franja ${formatearHora(f.inicioHora)} – ${formatearHora(f.finHora)}.`,
         });
         return;
       }
@@ -201,7 +201,7 @@ export function PoliticaComercialGrasSection({
       setVigenciaHora(def.hora);
       setFeedback({
         kind: "ok",
-        text: `Política comercial guardada correctamente (revisión ${saved.revision}, vigente desde ${saved.vigenteDesde.replace("T", " ")} hora de Lima).`,
+        text: `Política comercial guardada correctamente (revisión ${saved.revision}, vigente desde ${formatearFechaHora(saved.vigenteDesde)}, hora de Lima).`,
       });
     } catch (err) {
       if (gen !== genRef.current) return;

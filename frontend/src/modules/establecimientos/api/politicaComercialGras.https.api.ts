@@ -1,4 +1,5 @@
 import { ApiError, call } from "../../../shared/api/httpClient";
+import { formatearFechaHora, parseFechaLima } from "../../../shared/format/fechaHora";
 
 export type ModalidadPagoGras = "total" | "adelanto" | "eleccion";
 
@@ -133,17 +134,7 @@ export function formatModalidadPagoLabel(modo: ModalidadPagoGras): string {
 }
 
 export function formatLimaReadable(isoOrCivil: string): string {
-  const ms = Date.parse(isoOrCivil);
-  if (!Number.isFinite(ms)) return isoOrCivil;
-  return (
-    new Intl.DateTimeFormat("es-PE", {
-      timeZone: "America/Lima",
-      day: "2-digit",
-      month: "2-digit",
-      year: "numeric",
-      hour: "2-digit",
-      minute: "2-digit",
-      hour12: true,
-    }).format(ms) + " (hora de Lima)"
-  );
+  const parsed = parseFechaLima(isoOrCivil);
+  if (!parsed) return isoOrCivil;
+  return `${formatearFechaHora(parsed)} (hora de Lima)`;
 }

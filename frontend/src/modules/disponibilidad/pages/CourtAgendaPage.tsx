@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { ApiError, type ApiDocument } from "../../../shared/api/httpClient";
 import { EmptyState, Loading, ReadError } from "../../../shared/components/States";
+import { formatearFecha, formatearFechaHora, formatearHora } from "../../../shared/format/fechaHora";
 import { useRead } from "../../../shared/hooks/useRead";
 import type { CivilInstant } from "../../../shared/types/common";
 import { isIsoDate, tariffText, todayLima, twoDigits } from "../../../shared/utils/formatters";
@@ -50,14 +51,7 @@ function formatReasons(codes: string[]): string {
 }
 
 function formatConsultedAt(iso: string): string {
-  const parsed = new Date(iso);
-  if (Number.isNaN(parsed.getTime())) return iso;
-  return new Intl.DateTimeFormat("es-PE", {
-    timeZone: "America/Lima",
-    dateStyle: "short",
-    timeStyle: "medium",
-    hour12: false,
-  }).format(parsed);
+  return formatearFechaHora(iso);
 }
 
 const realtimeMeta: Record<RealtimeStatus, { label: string; tone: string }> = {
@@ -261,7 +255,7 @@ function CourtAgendaWorkspace({
 
       <section className="panel" aria-label="Horarios de la cancha">
         <div className="section-heading">
-          <h2>Horarios para {date}</h2>
+          <h2>Horarios para {formatearFecha(date)}</h2>
           <span className="muted">Refresco automático cada 30 s si la pestaña está visible</span>
         </div>
 
@@ -280,7 +274,7 @@ function CourtAgendaWorkspace({
         {feed.status === "ready" && feed.data && feed.data.estadoConfiguracion === "acreditada" && feed.data.bloques.length === 0 && (
           <div className="state" role="status">
             <strong>Configuración acreditada sin bloques</strong>
-            <p>La revisión <code>{feed.data.revisionConfiguracion}</code> no tiene bloques configurados para {feed.data.fecha}.</p>
+            <p>La revisión <code>{feed.data.revisionConfiguracion}</code> no tiene bloques configurados para {formatearFecha(feed.data.fecha)}.</p>
           </div>
         )}
 
@@ -317,10 +311,10 @@ function CourtAgendaWorkspace({
                   return (
                     <tr key={key} className={isSelected ? "agenda-row-selected" : undefined}>
                       <td data-label="Horario" className="availability-time-cell">
-                        <strong>{startTime} – {endTime}</strong>
+                        <strong>{formatearHora(startTime)} – {formatearHora(endTime)}</strong>
                         {nocturnal && (
                           <span className="availability-night-tag">
-                            Bloque nocturno · termina {twoDigits(block.fin.fecha.dia)}/{twoDigits(block.fin.fecha.mes)}/{block.fin.fecha.anio}
+                            Bloque nocturno · termina {formatearFecha(endDate)}
                           </span>
                         )}
                       </td>
@@ -357,7 +351,7 @@ function CourtAgendaWorkspace({
           <h2>Selección actual</h2>
           {selectedBlock ? (
             <p>
-              Bloque libre seleccionado: <strong>{formatTimeObj(selectedBlock.inicio.hora)} – {formatTimeObj(selectedBlock.fin.hora)}</strong> ({date}).
+              Bloque libre seleccionado: <strong>{formatearHora(formatTimeObj(selectedBlock.inicio.hora))} – {formatearHora(formatTimeObj(selectedBlock.fin.hora))}</strong> ({formatearFecha(date)}).
             </p>
           ) : (
             <p className="muted">Selecciona un bloque en estado Libre para previsualizarlo.</p>

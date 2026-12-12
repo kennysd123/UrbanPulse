@@ -8,9 +8,15 @@ import { formatearFecha, formatearFechaHora, formatearHora } from "../../../shar
 import { formatLimaHuman, isFutureTimestamp } from "../../../shared/utils/civilDateTime";
 import {
   ConfirmModal,
+  ejecutarColaFotografiasBorrador,
   getOwnerEstablishmentHttps,
   isValidEstablishmentId,
+  limitesGaleriaPorDefecto,
+  mapearFotosPorRecursosCreados,
+  PhotoDraftSelector,
+  revocarUrlsBorrador,
   useIdentityIsolation,
+  type DraftPhotoItem,
   type M02Categoria,
 } from "../../establecimientos";
 import { loginRoute } from "../../usuarios";
@@ -109,9 +115,43 @@ export function OwnerSpatialConfigHttpsPage({
   const [pendingConflictPayload, setPendingConflictPayload] = useState<{
     build: (vigenciaSugerida: string) => UX02ConfiguracionCanchasRequest;
     successMessage: string;
+    fotosPorRefSnapshot?: Record<string, DraftPhotoItem[]>;
+    clearChosenDraftPhotos?: () => void;
   } | null>(null);
   const [ux02Submitting, setUx02Submitting] = useState(false);
   const submitLockRef = useRef(false);
+  const limitesRecurso = limitesGaleriaPorDefecto("recurso");
+
+  // Fotografías opcionales por cancha nueva planificada en operaciones compuestas
+  const [fotosIndependiente, setFotosIndependiente] = useState<DraftPhotoItem[]>([]);
+  const [fotosAssistantPrincipal, setFotosAssistantPrincipal] = useState<DraftPhotoItem[]>([]);
+  const [fotosDivA, setFotosDivA] = useState<DraftPhotoItem[]>([]);
+  const [fotosDivB, setFotosDivB] = useState<DraftPhotoItem[]>([]);
+  const [postCompositeUploads, setPostCompositeUploads] = useState<
+    Array<{
+      ref: string;
+      recursoId: string;
+      nombre: string;
+      items: DraftPhotoItem[];
+      cargadas: number;
+      totalValidas: number;
+      avisoGeneral?: string;
+    }>
+  >([]);
+  const allCompositePhotosRef = useRef<DraftPhotoItem[]>([]);
+  allCompositePhotosRef.current = [
+    ...fotosIndependiente,
+    ...fotosAssistantPrincipal,
+    ...fotosDivA,
+    ...fotosDivB,
+    ...postCompositeUploads.flatMap((g) => g.items),
+  ];
+
+  useEffect(() => {
+    return () => {
+      revocarUrlsBorrador(allCompositePhotosRef.current);
+    };
+  }, []);
 
   // Alta independiente
   const [nuevaCanchaOpen, setNuevaCanchaOpen] = useState(false);
@@ -158,6 +198,12 @@ export function OwnerSpatialConfigHttpsPage({
   const [retirarDeclaracionOk, setRetirarDeclaracionOk] = useState(false);
 
   useEffect(() => {
+    revocarUrlsBorrador(allCompositePhotosRef.current);
+    setFotosIndependiente([]);
+    setFotosAssistantPrincipal([]);
+    setFotosDivA([]);
+    setFotosDivB([]);
+    setPostCompositeUploads([]);
     setEspacio(null);
     setEstadoCanchas(null);
     setResources([]);
@@ -373,11 +419,57 @@ export function OwnerSpatialConfigHttpsPage({
 
   const isFutureVigencia = Boolean(espacio?.vigenteDesde && isFutureTimestamp(espacio.vigenteDesde));
 
+  async function handleRetryPostCompositePhoto(recursoId: string, targetLocalId?: string) {
+    if (submitLockRef.current || ux02Submitting || operationsSuspended) return;
+    const grupoActual = postCompositeUploads.find((g) => g.recursoId === recursoId);
+    if (!grupoActual) return;
+
+    submitLockRef.current = true;
+    setUx02Submitting(true);
+    setUx02ActionError(undefined);
+    try {
+      const batch = await ejecutarColaFotografiasBorrador({
+        ref: { entidad: "recurso", establecimientoId, recursoId },
+        items: grupoActual.items,
+        targetLocalId,
+        onUpdateItems: (nextItems) => {
+          setPostCompositeUploads((prev) =>
+            prev.map((g) => (g.recursoId === recursoId ? { ...g, items: nextItems } : g)),
+          );
+        },
+      });
+      if (batch.pendientesORechazadas === 0) {
+        revocarUrlsBorrador(batch.items);
+        setPostCompositeUploads((prev) => prev.filter((g) => g.recursoId !== recursoId));
+        setUx02ActionMsg(`Fotografías de «${grupoActual.nombre}» completadas correctamente.`);
+      } else {
+        setPostCompositeUploads((prev) =>
+          prev.map((g) =>
+            g.recursoId === recursoId
+              ? {
+                  ...g,
+                  items: batch.items,
+                  cargadas: batch.cargadas,
+                  totalValidas: batch.totalValidas,
+                  avisoGeneral: batch.avisoGeneral,
+                }
+              : g,
+          ),
+        );
+      }
+    } finally {
+      submitLockRef.current = false;
+      setUx02Submitting(false);
+    }
+  }
+
   async function runCompositeOperation(params: {
     payload: UX02ConfiguracionCanchasRequest;
     rebuildWithVigencia?: (vigenciaSugerida: string) => UX02ConfiguracionCanchasRequest;
     baseSuccessMessage: string;
     hadExplicitVigencia: boolean;
+    fotosPorRefSnapshot?: Record<string, DraftPhotoItem[]>;
+    clearChosenDraftPhotos?: () => void;
     onSuccessCleanup?: () => void;
   }) {
     if (submitLockRef.current || ux02Submitting || operationsSuspended) return;
@@ -401,17 +493,59 @@ export function OwnerSpatialConfigHttpsPage({
       const esProgramada = res.estado.estadoRevision === "programada";
       const fechaFmt = formatearFecha(res.resultado.vigenteDesde);
       const horaFmt = formatearHora(res.resultado.vigenteDesde);
+      let finalSuccessMsg = params.baseSuccessMessage;
       if (esProgramada && !params.hadExplicitVigencia) {
-        setUx02ActionMsg(
-          `${params.baseSuccessMessage} El cambio se aplicará el ${fechaFmt} a las ${horaFmt}, después de las reservas ya confirmadas. Hasta entonces se mantiene la distribución vigente.`,
-        );
+        finalSuccessMsg = `${params.baseSuccessMessage} El cambio se aplicará el ${fechaFmt} a las ${horaFmt}, después de las reservas ya confirmadas. Hasta entonces se mantiene la distribución vigente.`;
       } else if (esProgramada) {
-        setUx02ActionMsg(
-          `${params.baseSuccessMessage} Programado para entrar en vigor el ${fechaFmt} a las ${horaFmt}.`,
-        );
-      } else {
-        setUx02ActionMsg(params.baseSuccessMessage);
+        finalSuccessMsg = `${params.baseSuccessMessage} Programado para entrar en vigor el ${fechaFmt} a las ${horaFmt}.`;
       }
+
+      // Si la operación compuesta creó nuevas canchas y el propietario eligió fotografías opcionales,
+      // se cargan después sobre los `recursoId` devueltos sin invalidar nunca la configuración ya aplicada.
+      if (params.fotosPorRefSnapshot && res.resultado.recursosCreados.length > 0) {
+        const gruposFotos = mapearFotosPorRecursosCreados(
+          res.resultado.recursosCreados,
+          params.fotosPorRefSnapshot,
+        );
+        params.clearChosenDraftPhotos?.();
+
+        if (gruposFotos.length > 0) {
+          const gruposPendientes: typeof postCompositeUploads = [];
+          let totalFotosCargadas = 0;
+          for (const grupo of gruposFotos) {
+            const batch = await ejecutarColaFotografiasBorrador({
+              ref: { entidad: "recurso", establecimientoId, recursoId: grupo.recursoId },
+              items: grupo.items,
+            });
+            totalFotosCargadas += batch.cargadas;
+            if (batch.pendientesORechazadas > 0) {
+              gruposPendientes.push({
+                ref: grupo.ref,
+                recursoId: grupo.recursoId,
+                nombre: grupo.nombre,
+                items: batch.items,
+                cargadas: batch.cargadas,
+                totalValidas: batch.totalValidas,
+                avisoGeneral: batch.avisoGeneral,
+              });
+            } else {
+              revocarUrlsBorrador(batch.items);
+            }
+          }
+
+          if (gruposPendientes.length > 0) {
+            setPostCompositeUploads((prev) => [...prev, ...gruposPendientes]);
+          } else if (totalFotosCargadas > 0) {
+            finalSuccessMsg = `${finalSuccessMsg} Se cargaron ${totalFotosCargadas} fotografía${
+              totalFotosCargadas === 1 ? "" : "s"
+            } en las canchas creadas.`;
+          }
+        }
+      } else if (params.clearChosenDraftPhotos) {
+        params.clearChosenDraftPhotos();
+      }
+
+      setUx02ActionMsg(finalSuccessMsg);
       setReloadTick((t) => t + 1);
     } catch (err) {
       if (err instanceof ApiError && err.status === 401) {
@@ -426,6 +560,8 @@ export function OwnerSpatialConfigHttpsPage({
             setPendingConflictPayload({
               build: params.rebuildWithVigencia,
               successMessage: params.baseSuccessMessage,
+              fotosPorRefSnapshot: params.fotosPorRefSnapshot,
+              clearChosenDraftPhotos: params.clearChosenDraftPhotos,
             });
           }
         }
@@ -504,6 +640,8 @@ export function OwnerSpatialConfigHttpsPage({
       rebuildWithVigencia: (v) => build(v),
       baseSuccessMessage: `Cancha «${nombre}» registrada.`,
       hadExplicitVigencia: nuevaCanchaProgramar,
+      fotosPorRefSnapshot: { cancha_nueva: fotosIndependiente },
+      clearChosenDraftPhotos: () => setFotosIndependiente([]),
       onSuccessCleanup: () => {
         setNuevaCanchaNombre("");
         setNuevaCanchaOpen(false);
@@ -583,6 +721,17 @@ export function OwnerSpatialConfigHttpsPage({
       });
     };
 
+    const snapshotAssistantFotos: Record<string, DraftPhotoItem[]> = {};
+    if (modoPrincipal === "nueva") {
+      snapshotAssistantFotos[esDivisible ? "principal" : "cancha_nueva"] = fotosAssistantPrincipal;
+    }
+    if (esDivisible && modoDivA === "nueva") {
+      snapshotAssistantFotos.div_a = fotosDivA;
+    }
+    if (esDivisible && modoDivB === "nueva") {
+      snapshotAssistantFotos.div_b = fotosDivB;
+    }
+
     await runCompositeOperation({
       payload: build(assistantProgramar ? assistantVigencia.trim() : undefined),
       rebuildWithVigencia: (v) => build(v),
@@ -590,6 +739,12 @@ export function OwnerSpatialConfigHttpsPage({
         ? `Configuración divisible de «${effectivePrincipalName}» guardada.`
         : `Cancha «${nombreCompleta.trim()}» guardada.`,
       hadExplicitVigencia: assistantProgramar,
+      fotosPorRefSnapshot: snapshotAssistantFotos,
+      clearChosenDraftPhotos: () => {
+        setFotosAssistantPrincipal([]);
+        setFotosDivA([]);
+        setFotosDivB([]);
+      },
       onSuccessCleanup: () => {
         setAssistantOpen(false);
         setAssistantStep(1);
@@ -948,6 +1103,69 @@ export function OwnerSpatialConfigHttpsPage({
                 {ux02ActionMsg}
               </div>
             )}
+            {postCompositeUploads.length > 0 && (
+              <div
+                className="m02-alert m02-alert-warn"
+                role="status"
+                style={{ marginBottom: 14, display: "grid", gap: 12 }}
+                data-testid="composite-photo-recovery"
+              >
+                <div style={{ display: "grid", gap: 4 }}>
+                  <strong>
+                    La configuración de canchas ya quedó guardada · Algunas fotografías requieren atención
+                  </strong>
+                  <span>
+                    Tu distribución de canchas es válida y no se volverá a enviar. Puedes reintentar las fotografías
+                    pendientes de cada cancha creada o abrir su detalle para gestionarlas más adelante.
+                  </span>
+                </div>
+                {postCompositeUploads.map((grupo) => (
+                  <div
+                    key={grupo.recursoId}
+                    style={{
+                      padding: 12,
+                      borderRadius: 12,
+                      background: "#ffffff",
+                      border: "1px solid rgba(124, 58, 237, 0.2)",
+                      display: "grid",
+                      gap: 10,
+                    }}
+                  >
+                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+                      <strong>
+                        {grupo.nombre} · {grupo.cargadas} de {grupo.totalValidas} fotografías cargadas
+                      </strong>
+                      <a
+                        href={`/cuenta/establecimientos/${encodeURIComponent(establecimientoId)}/recursos/${encodeURIComponent(grupo.recursoId)}`}
+                        className="m02-btn m02-btn-secondary m02-btn-sm"
+                        onClick={(e) => {
+                          e.preventDefault();
+                          onNavigate(
+                            `/cuenta/establecimientos/${encodeURIComponent(establecimientoId)}/recursos/${encodeURIComponent(grupo.recursoId)}`,
+                          );
+                        }}
+                      >
+                        Abrir detalle de la cancha
+                      </a>
+                    </div>
+                    <PhotoDraftSelector
+                      compact
+                      titulo={`Fotografías de ${grupo.nombre}`}
+                      subtitulo="Reintenta las fotografías pendientes sin volver a ejecutar la configuración espacial."
+                      items={grupo.items}
+                      limites={limitesRecurso}
+                      disabled={ux02Submitting}
+                      onChange={(nextItems) => {
+                        setPostCompositeUploads((prev) =>
+                          prev.map((g) => (g.recursoId === grupo.recursoId ? { ...g, items: nextItems } : g)),
+                        );
+                      }}
+                      onRetryItem={(localId) => void handleRetryPostCompositePhoto(grupo.recursoId, localId)}
+                    />
+                  </div>
+                ))}
+              </div>
+            )}
             {ux02ActionError && (
               <div className="cf01-alert is-error" role="alert" style={{ marginBottom: 12 }}>
                 {ux02ActionError}
@@ -996,6 +1214,8 @@ export function OwnerSpatialConfigHttpsPage({
                             rebuildWithVigencia: pendingConflictPayload.build,
                             baseSuccessMessage: pendingConflictPayload.successMessage,
                             hadExplicitVigencia: true,
+                            fotosPorRefSnapshot: pendingConflictPayload.fotosPorRefSnapshot,
+                            clearChosenDraftPhotos: pendingConflictPayload.clearChosenDraftPhotos,
                             onSuccessCleanup: () => {
                               setSepararTarget(null);
                               setRetirarTarget(null);
@@ -1103,6 +1323,15 @@ export function OwnerSpatialConfigHttpsPage({
                     idPrefix="alta-indep-vigencia"
                   />
                 )}
+                <PhotoDraftSelector
+                  compact
+                  titulo="Fotografías de la cancha (opcional)"
+                  subtitulo="Puedes elegir hasta 5 fotografías propias para esta cancha."
+                  items={fotosIndependiente}
+                  limites={limitesRecurso}
+                  disabled={ux02Submitting}
+                  onChange={setFotosIndependiente}
+                />
                 <label className="up-check-label" data-testid="declaracion-alta-independiente">
                   <input
                     type="checkbox"
@@ -1563,16 +1792,27 @@ export function OwnerSpatialConfigHttpsPage({
                         </select>
                       </label>
                     ) : (
-                      <label>
-                        Nombre de la cancha completa
-                        <input
-                          type="text"
-                          maxLength={80}
-                          value={nombreCompleta}
-                          onChange={(e) => setNombreCompleta(e.target.value)}
-                          placeholder="Ej. Cancha Principal"
+                      <div style={{ display: "grid", gap: 10 }}>
+                        <label>
+                          Nombre de la cancha completa
+                          <input
+                            type="text"
+                            maxLength={80}
+                            value={nombreCompleta}
+                            onChange={(e) => setNombreCompleta(e.target.value)}
+                            placeholder="Ej. Cancha Principal"
+                          />
+                        </label>
+                        <PhotoDraftSelector
+                          compact
+                          titulo="Fotografías de la cancha completa (opcional)"
+                          subtitulo="Hasta 5 fotografías para la cancha completa."
+                          items={fotosAssistantPrincipal}
+                          limites={limitesRecurso}
+                          disabled={ux02Submitting}
+                          onChange={setFotosAssistantPrincipal}
                         />
-                      </label>
+                      </div>
                     )}
 
                     <div style={{ display: "flex", justifyContent: "flex-end" }}>
@@ -1666,14 +1906,25 @@ export function OwnerSpatialConfigHttpsPage({
                                 ))}
                             </select>
                           ) : (
-                            <input
-                              type="text"
-                              maxLength={80}
-                              aria-label="Nombre de la primera división"
-                              value={nombreDivA}
-                              onChange={(e) => setNombreDivA(e.target.value)}
-                              placeholder="Cancha A"
-                            />
+                            <div style={{ display: "grid", gap: 8 }}>
+                              <input
+                                type="text"
+                                maxLength={80}
+                                aria-label="Nombre de la primera división"
+                                value={nombreDivA}
+                                onChange={(e) => setNombreDivA(e.target.value)}
+                                placeholder="Cancha A"
+                              />
+                              <PhotoDraftSelector
+                                compact
+                                titulo="Fotografías de la primera parte (opcional)"
+                                subtitulo="Hasta 5 fotografías para esta división."
+                                items={fotosDivA}
+                                limites={limitesRecurso}
+                                disabled={ux02Submitting}
+                                onChange={setFotosDivA}
+                              />
+                            </div>
                           )}
                         </div>
 
@@ -1718,14 +1969,25 @@ export function OwnerSpatialConfigHttpsPage({
                                 ))}
                             </select>
                           ) : (
-                            <input
-                              type="text"
-                              maxLength={80}
-                              aria-label="Nombre de la segunda división"
-                              value={nombreDivB}
-                              onChange={(e) => setNombreDivB(e.target.value)}
-                              placeholder="Cancha B"
-                            />
+                            <div style={{ display: "grid", gap: 8 }}>
+                              <input
+                                type="text"
+                                maxLength={80}
+                                aria-label="Nombre de la segunda división"
+                                value={nombreDivB}
+                                onChange={(e) => setNombreDivB(e.target.value)}
+                                placeholder="Cancha B"
+                              />
+                              <PhotoDraftSelector
+                                compact
+                                titulo="Fotografías de la segunda parte (opcional)"
+                                subtitulo="Hasta 5 fotografías para esta división."
+                                items={fotosDivB}
+                                limites={limitesRecurso}
+                                disabled={ux02Submitting}
+                                onChange={setFotosDivB}
+                              />
+                            </div>
                           )}
                         </div>
                       </div>

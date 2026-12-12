@@ -1,4 +1,5 @@
 import type { PaginationMeta, Tariff } from "../../../shared/types/common";
+import type { M02Fotografia } from "./multimedia.https";
 
 export const categories = {
   cancha: { name: "Canchas", singular: "Cancha", icon: "⚽", caption: "Partidos y deporte" },
@@ -32,6 +33,7 @@ export type Place = {
   };
   servicios: string[];
   tarifaDesde?: Tariff;
+  portada?: M02Fotografia;
 };
 
 export type PlaceResource = {
@@ -40,13 +42,15 @@ export type PlaceResource = {
   modalidad: string;
   capacidadReferencial?: number;
   tarifaReferencial?: Tariff;
+  fotografias?: M02Fotografia[];
 };
 
-export type PlaceDetail = Omit<Place, "tarifaDesde"> & {
-  horariosAtencion: { dias: string; horaApertura: string; horaCierre: string }[];
+export type PlaceDetail = Omit<Place, "tarifaDesde" | "portada"> & {
+  horariosAtencion: { dias: string; horaApertura: string; horaCierre: string; diaSiguiente?: boolean }[];
   tarifasReferenciales: Tariff[];
   condicionesPublicas: string[];
   recursos: PlaceResource[];
+  fotografias?: M02Fotografia[];
 };
 
 export type CatalogResponse = {

@@ -88,6 +88,7 @@ export const M02_FORM_STEPS = [
   "Información general",
   "Ubicación",
   "Contacto",
+  "Fotografías",
   "Vista previa",
   "Confirmación",
 ] as const;
@@ -110,6 +111,7 @@ export function EstablishmentFormStepper({
             type="button"
             className={`m02-step-btn${active ? " is-active" : ""}${done ? " is-done" : ""}`}
             aria-current={active ? "step" : undefined}
+            aria-label={`Paso ${index + 1}: ${label}`}
             onClick={() => onSelectStep(index)}
           >
             <span className="m02-step-num">{index + 1}</span>

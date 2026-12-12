@@ -1,3 +1,5 @@
+import type { M02Fotografia } from "./multimedia.https";
+
 export type M02Categoria = "cancha" | "karaoke" | "salon" | "recreo";
 
 export type M02Distrito =
@@ -62,6 +64,7 @@ export interface M02HorarioAtencion {
   dias: string;
   horaApertura: string;
   horaCierre: string;
+  diaSiguiente?: boolean;
 }
 
 export interface M02RecursoPublico {
@@ -70,6 +73,7 @@ export interface M02RecursoPublico {
   modalidad: string;
   capacidadReferencial?: number;
   tarifaReferencial?: M02Tarifa;
+  fotografias?: M02Fotografia[];
 }
 
 export interface M02Navegacion {
@@ -88,6 +92,7 @@ export interface M02Resumen {
   ubicacion: M02Ubicacion;
   servicios: string[];
   tarifaDesde?: M02Tarifa;
+  portada?: M02Fotografia;
 }
 
 export interface M02Catalogo {
@@ -108,6 +113,7 @@ export interface M02Ficha {
   condicionesPublicas: string[];
   recursos: M02RecursoPublico[];
   enlaceWhatsApp?: string;
+  fotografias?: M02Fotografia[];
 }
 
 export interface M02RespuestaFicha {
@@ -146,6 +152,7 @@ export interface M02Revision {
   administracion?: M02AdministracionDetalle;
   observacionAbierta?: boolean;
   observaciones?: M02Observacion[];
+  fotografias?: M02Fotografia[];
 }
 
 export interface M02ColeccionRevision {

@@ -6,6 +6,7 @@ import { loginRoute } from "../../usuarios";
 import { getOwnerEstablishmentHttps, revokeOwnerWhatsAppHttps } from "../api/establecimientos.https.api";
 import { ConfirmModal, EstablishmentStatusBadge, M02Icon } from "../components/M02Ui";
 import { PoliticaComercialGrasSection } from "../components/PoliticaComercialGrasSection";
+import { ServerPhotoGallerySection } from "../components/ServerPhotoGallerySection";
 import { useIdentityIsolation } from "../hooks/useIdentityIsolation";
 import {
   formatM02Categoria,
@@ -441,6 +442,14 @@ export function OwnerHttpsDetailPage({
           </div>
         </div>
       </div>
+
+      <ServerPhotoGallerySection
+        refGaleria={{ entidad: "establecimiento", establecimientoId: item.establecimientoId }}
+        nombreEntidad={item.nombrePublico}
+        titulo="Fotografías del establecimiento"
+        soloLectura={item.estadoPublicacion === "retirado" || operationsSuspended}
+        onAuthError={handleAuthError}
+      />
 
       {item.categoria === "cancha" && (
         <PoliticaComercialGrasSection
