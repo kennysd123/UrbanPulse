@@ -31,12 +31,12 @@ Las tareas solo se ejecutan tras la aprobación consolidada registrada en [appro
 ## 3. Conjunto C · Experiencia e integración
 
 - [x] 3.1 [B] OpenAPI y Swagger: 11 operaciones nuevas y 6 grupos extendidos (8 operaciones), con su inventario aparte de las 56 existentes y sus pruebas.
-- [ ] 3.2 [I] Proxy Vite, tipos compartidos, rutas y navegación en `App.tsx` y contexto de sesión (archivos compartidos).
-- [ ] 3.3 [F] Panel administrativo: Inicio, Usuarios, Solicitudes y Establecimientos (mandato frontend, grupos A, B y C).
-- [ ] 3.4 [F] Mi cuenta: solicitud del rol propietario y estado; refresco de la sesión tras la aprobación.
-- [ ] 3.5 [F] Panel del propietario: reorganización de canchas, conflictos de horario, estado administrativo, observaciones y edición publicada. El editor avanzado sale de la navegación del propietario.
-- [ ] 3.6 [I] Integración `--no-ff` en `integration/adm01`. E2E de los escenarios A–G en el runtime integrado.
-- [ ] 3.7 [I] Regresión integrada (§9 del diseño), OpenSpec estricto, `git diff --check` y gitleaks.
+- [x] 3.2 [I] Proxy Vite, tipos compartidos, rutas y navegación en `App.tsx` y contexto de sesión (archivos compartidos).
+- [x] 3.3 [F] Panel administrativo: Inicio, Usuarios, Solicitudes y Establecimientos (mandato frontend, grupos A, B y C).
+- [x] 3.4 [F] Mi cuenta: solicitud del rol propietario y estado; refresco de la sesión tras la aprobación.
+- [x] 3.5 [F] Panel del propietario: reorganización de canchas, conflictos de horario, estado administrativo, observaciones y edición publicada. El editor avanzado sale de la navegación del propietario.
+- [x] 3.6 [I] Integración `--no-ff` en `integration/adm01`. E2E de los escenarios A–G en el runtime integrado.
+- [x] 3.7 [I] Regresión integrada (§9 del diseño), OpenSpec estricto, `git diff --check` y gitleaks.
 - [ ] 3.8 [I] Entrega para la validación personal del responsable. Commit, push, merge, Sync y Archive solo con autorizaciones separadas.
 
 ## Estado de ejecución (2026-12-11)
@@ -78,3 +78,24 @@ La regresión integrada única (3.7) se ejecuta en `integration/adm01`.
 | Gitleaks 8.30.1 (historial de la rama) · `git diff --check` | 0 hallazgos · sin errores |
 
 3.6 y 3.7 quedan completas para el backend. Falta integrar la entrega del frontend (3.3–3.5) y repetir sobre ella la regresión y el E2E con navegador.
+
+### Verificación integrada con el frontend (`integration/adm01`, 2026-12-11)
+
+Merge `--no-ff` 9b3f7a3 de `antigravity/adm01-administracion-autonomia` (c977393, sin conflictos). Parche de archivos compartidos aplicado tras `git apply --check` (79dc2cc: rutas y navegación de `App.tsx`). Correcciones menores de integración: suite ADM01 del frontend en `npm test` y en CI (17a25ea); modal administrativo con desplazamiento, foco atrapado y acciones a ancho completo en móvil (78189dd); renovación de la manifestación y aviso de horas nuevas tras ampliar el horario, según D-07 (2e59070); texto de la guarda de suspensión del establecimiento (d60c83f); lanzador de aprovisionamiento sin BOM en la entrada redirigida (9706627).
+
+| Comprobación | Resultado |
+|---|---|
+| Regresión integrada única (`npm test`) | Backend 1914: 1910 aprobadas, 0 fallidas, 4 omitidas · M05-B 30/30 · M08 133/133 · Frontend: TypeScript OK, fronteras OK, UX02 35/35, CF01 6/6, M08 5/5, A5.2 2/2, Incremento B 4/4, ADM01 14/14, paginación 7/7 |
+| Suite backend ADM01 (incluye migración v8→v9, atomicidad y FK) | 21/21 |
+| Build oficial | correcto |
+| OpenSpec estricto | 53/53 |
+| E2E API por la web (base v9 nueva) | 58/58 |
+| E2E histórico UX02 (base v9 nueva) | 37/37 |
+| OpenAPI / Swagger / SQLite | 67 operaciones (11 nuevas, 8 ampliadas) · `/docs` 200 · `integrity_check` ok, FK 0, v9 |
+| Paridad de contratos | Todas las operaciones de la API pasan por el proxy Vite, salvo los dos retornos externos de Mercado Pago, excluidos por diseño. Las rutas ADM01 consumidas por el frontend tienen su operación OpenAPI. |
+| Persistencia tras reinicio | datos, salidas programadas, reservas y resumen conservados; sin nueva migración |
+| E2E con navegador real (CDP, escritorio 1280 y móvil 360) | solicitud del rol (duplicada, rechazo con motivo, decisión concurrente 409, nueva solicitud y aprobación con refresco de sesión), cuentas (suspensión con revocación, historial y reactivación; administradores protegidos), establecimientos (observación, publicación, guarda `operaciones_en_curso`, suspensión fuera del catálogo con reservas conservadas y reactivación), autonomía con acreditación de instancia, configuración espacial (combinación, separación en ambos sentidos, divisible, retiro programado rechazado por el backend tras su fecha), horarios (ampliación aceptada, reducción con panel de conflictos y vigencia sugerida confirmada), acceso cruzado 403/404, estado incierto sin reenvío y reinicio |
+| Aprovisionamiento por CLI (base aislada) | alta, inicio de sesión 200, duplicado y contraseña corta rechazados |
+| Gitleaks 8.30.1 (historial f7ee11f..HEAD) · `git diff --check` | 0 hallazgos · sin errores |
+
+Pendiente: 3.8, la aceptación personal del responsable en el runtime de validación (`urbanpulse.adm01-validacion.json`). Commit, push, merge, Sync y Archive requieren autorizaciones separadas. El change sigue abierto.
