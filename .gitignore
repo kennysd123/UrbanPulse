@@ -72,3 +72,8 @@ coverage/
 
 # Configuración local del lanzador oficial (rutas de esta máquina); el ejemplo sí se versiona
 /urbanpulse.local.json
+
+# Fotografias locales de desarrollo (ADR-015); los datos de ejecucion viven fuera del repositorio
+multimedia-local/
+/backend/multimedia/
+r2*.env

@@ -36,6 +36,12 @@ function Get-Configuracion {
         registroClientes = $false
         swagger = $true
         sesionMinutos = 60
+        # ADM01-E (ADR-015): fotografias. local (por defecto, en <runtime>/multimedia) | r2 | deshabilitado.
+        # Con r2, multimediaArchivoR2 es la RUTA del archivo privado de credenciales (fuera del repositorio);
+        # este lanzador nunca lee ni muestra su contenido: lo valida el backend sin revelar valores.
+        multimedia = 'local'
+        multimediaDirectorio = $null
+        multimediaArchivoR2 = $null
     }
     $archivo = if ($env:URBANPULSE_CONFIG) { Resolve-Ruta $env:URBANPULSE_CONFIG } else { Join-Path $raiz 'urbanpulse.local.json' }
     $origen = 'valores por defecto'
@@ -68,9 +74,14 @@ function Get-Configuracion {
     }
     if (!$c.runtime) { $c.runtime = Join-Path $padre ('_runtime/UrbanPulse/' + $c.entorno) }
     $c.runtime = Resolve-Ruta $c.runtime
+    if ($c.multimedia -notin @('local', 'r2', 'deshabilitado')) { throw "multimedia debe ser local, r2 o deshabilitado." }
+    $c.multimediaDirectorio = if ($c.multimediaDirectorio) { Resolve-Ruta $c.multimediaDirectorio } else { Join-Path $c.runtime 'multimedia' }
+    $c.multimediaArchivoR2 = Resolve-Ruta $c.multimediaArchivoR2
+    if ($c.multimedia -eq 'r2' -and !$c.multimediaArchivoR2) { throw 'Con multimedia = r2 indique multimediaArchivoR2 (ruta del archivo privado, fuera del repositorio).' }
     $c.tls = Resolve-Ruta $c.tls
     $c.node = Resolve-Ruta $c.node
-    foreach ($nombre in @('runtime', 'tls')) {
+    foreach ($nombre in @('runtime', 'tls', 'multimediaDirectorio', 'multimediaArchivoR2')) {
+        if (!$c[$nombre]) { continue }
         if ($c[$nombre].StartsWith($raiz.TrimEnd('\') + '\', [StringComparison]::OrdinalIgnoreCase) -or $c[$nombre] -eq $raiz) {
             throw "La carpeta '$nombre' ($($c[$nombre])) debe estar fuera del repositorio: contiene la base SQLite o claves privadas."
         }
@@ -100,6 +111,14 @@ function Get-Tls($Config) {
     }
 }
 
+function Get-DescripcionMultimedia($Config) {
+    switch ($Config.multimedia) {
+        'local' { return "almacenamiento local ($($Config.multimediaDirectorio))" }
+        'r2' { return 'Cloudflare R2 (credenciales en archivo privado; valores no mostrados)' }
+        default { return 'deshabilitadas' }
+    }
+}
+
 $demo = Join-Path $PSScriptRoot 'demo-pagos.ps1'
 try {
     $config = Get-Configuracion
@@ -107,7 +126,7 @@ try {
     switch ($Accion) {
         'configuracion' {
             Write-Output "Configuracion ($($config.origen)):"
-            $config | Select-Object entorno, puertoApi, puertoWeb, runtime, tls, node, registroClientes, swagger, sesionMinutos | Format-List
+            $config | Select-Object entorno, puertoApi, puertoWeb, runtime, tls, node, registroClientes, swagger, sesionMinutos, multimedia, multimediaDirectorio, multimediaArchivoR2 | Format-List
         }
         'certificados' {
             $script = Join-Path $PSScriptRoot 'certificados-desarrollo.ps1'
@@ -117,6 +136,7 @@ try {
         'estado' {
             [void](Use-Node $config)
             Write-Output "UrbanPulse - entorno $($config.entorno) (configuracion: $($config.origen))"
+            Write-Output "Fotografias: $(Get-DescripcionMultimedia $config)"
             & $demo -Estado -Runtime $config.runtime -PuertoApi $config.puertoApi -PuertoWeb $config.puertoWeb `
                 -CertificadoHoja $tls.hoja -ClaveHoja $tls.clave -CaDesarrollo $tls.ca
         }
@@ -172,6 +192,18 @@ try {
                 if (!(Test-Path -LiteralPath $archivo)) { throw "No existe $archivo. Genere los certificados locales con: npm run certificados" }
             }
             Write-Output "UrbanPulse - entorno $($config.entorno), Node $version (configuracion: $($config.origen))"
+            Write-Output "Fotografias: $(Get-DescripcionMultimedia $config)"
+            if ($config.multimedia -eq 'r2' -and !(Test-Path -LiteralPath $config.multimediaArchivoR2)) { throw "No existe el archivo privado indicado en multimediaArchivoR2." }
+            $mediaPrevias = @{}
+            $mediaVariables = @{
+                URBANPULSE_MEDIA_PROVIDER = $config.multimedia
+                URBANPULSE_MEDIA_LOCAL_DIR = $(if ($config.multimedia -eq 'local') { $config.multimediaDirectorio } else { $null })
+                URBANPULSE_MEDIA_R2_ARCHIVO = $(if ($config.multimedia -eq 'r2') { $config.multimediaArchivoR2 } else { $null })
+            }
+            foreach ($nombre in $mediaVariables.Keys) {
+                $mediaPrevias[$nombre] = [Environment]::GetEnvironmentVariable($nombre, 'Process')
+                [Environment]::SetEnvironmentVariable($nombre, $mediaVariables[$nombre], 'Process')
+            }
             $registroPrevio = $env:URBANPULSE_USUARIOS_REGISTRO
             if ($config.registroClientes) { $env:URBANPULSE_USUARIOS_REGISTRO = '1' } else { Remove-Item Env:URBANPULSE_USUARIOS_REGISTRO -ErrorAction SilentlyContinue }
             try {
@@ -185,6 +217,7 @@ try {
                 & $demo @argumentos
             } finally {
                 if ($null -eq $registroPrevio) { Remove-Item Env:URBANPULSE_USUARIOS_REGISTRO -ErrorAction SilentlyContinue } else { $env:URBANPULSE_USUARIOS_REGISTRO = $registroPrevio }
+                foreach ($nombre in $mediaPrevias.Keys) { [Environment]::SetEnvironmentVariable($nombre, $mediaPrevias[$nombre], 'Process') }
             }
         }
     }
