@@ -126,4 +126,3 @@ Pendiente: 3.8, la aceptación personal del responsable en el runtime de validac
 | OpenAPI / Swagger / SQLite del runtime | 79 operaciones (67 + 12), multipart documentado, sin datos del proveedor · `/docs` 200 · `integrity_check` ok, FK 0, `user_version` 10 |
 | Paridad del proxy Vite | Todas las operaciones salvo los dos retornos externos de Mercado Pago (excluidos por diseño) |
 | OpenSpec estricto · gitleaks (42126fb..HEAD) · `git diff --check` | válido · 0 hallazgos · sin errores |
-
