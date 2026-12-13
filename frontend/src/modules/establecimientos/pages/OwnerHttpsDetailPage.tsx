@@ -1,9 +1,9 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { ApiError } from "../../../shared/api/httpClient";
 import { Loading } from "../../../shared/components/States";
 import { formatearFechaHora } from "../../../shared/format/fechaHora";
 import { loginRoute } from "../../usuarios";
-import { getOwnerEstablishmentHttps, revokeOwnerWhatsAppHttps } from "../api/establecimientos.https.api";
+import { revokeOwnerWhatsAppHttps } from "../api/establecimientos.https.api";
 import { ConfirmModal, EstablishmentStatusBadge, M02Icon } from "../components/M02Ui";
 import { PoliticaComercialGrasSection } from "../components/PoliticaComercialGrasSection";
 import { ServerPhotoGallerySection } from "../components/ServerPhotoGallerySection";
@@ -12,8 +12,32 @@ import {
   formatM02Categoria,
   formatM02Distrito,
   isValidEstablishmentId,
-  type M02Propia,
 } from "../types/establecimiento.https";
+import {
+  consultarFuentesGuiaPreparacion,
+  derivarGuiaPreparacionEstablecimiento,
+  leerEstablecimientoPropioUx03Https,
+  type EstadoItemGuiaPreparacion,
+  type FuentesGuiaPreparacion,
+  type Ux03Propia,
+} from "../utils/ux03EstablecimientosAdapter";
+import { describirEstadoWhatsApp } from "../utils/ux03WhatsApp";
+
+function badgeClassForPrepState(estado: EstadoItemGuiaPreparacion): string {
+  switch (estado) {
+    case "completado":
+      return "m02-badge is-ok";
+    case "pendiente":
+      return "m02-badge is-warn";
+    case "requiere_revision":
+      return "m02-badge is-borrador";
+    case "bloqueado":
+      return "m02-badge is-retirado";
+    case "opcional":
+    default:
+      return "m02-badge is-neutral";
+  }
+}
 
 export function OwnerHttpsDetailPage({
   establecimientoId,
@@ -35,7 +59,9 @@ export function OwnerHttpsDetailPage({
   const [notFound, setNotFound] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string>();
   const [uncertainMsg, setUncertainMsg] = useState<string>();
-  const [item, setItem] = useState<M02Propia | null>(null);
+  const [item, setItem] = useState<Ux03Propia | null>(null);
+  const [prepSources, setPrepSources] = useState<FuentesGuiaPreparacion | null>(null);
+  const [prepLoading, setPrepLoading] = useState(false);
   const [revokeOpen, setRevokeOpen] = useState(false);
   const [revoking, setRevoking] = useState(false);
   const [reloadTick, setReloadTick] = useState(0);
@@ -43,6 +69,7 @@ export function OwnerHttpsDetailPage({
 
   useEffect(() => {
     setItem(null);
+    setPrepSources(null);
     setErrorMsg(undefined);
     setUncertainMsg(undefined);
     setNotFound(false);
@@ -69,15 +96,21 @@ export function OwnerHttpsDetailPage({
     setErrorMsg(undefined);
     setNotFound(false);
 
-    getOwnerEstablishmentHttps(establecimientoId, req.signal)
-      .then((res) => {
+    leerEstablecimientoPropioUx03Https(establecimientoId, req.signal)
+      .then(async (res) => {
         if (!req.isCurrent()) return;
         setItem(res);
         setLoading(false);
+        setPrepLoading(true);
+        const fuentes = await consultarFuentesGuiaPreparacion(res, req.signal);
+        if (!req.isCurrent()) return;
+        setPrepSources(fuentes);
+        setPrepLoading(false);
       })
       .catch((err) => {
         if (!req.isCurrent()) return;
         setLoading(false);
+        setPrepLoading(false);
         if (handleAuthError(err, req.isCurrent)) return;
         if (err instanceof ApiError && (err.status === 404 || err.status === 400)) {
           setNotFound(true);
@@ -87,6 +120,11 @@ export function OwnerHttpsDetailPage({
       })
       .finally(() => req.finish());
   }, [establecimientoId, status, isAuthorized, operationsSuspended, identityKey, reloadTick, beginRequest, handleAuthError]);
+
+  const guiaPreparacion = useMemo(
+    () => (prepSources ? derivarGuiaPreparacionEstablecimiento(prepSources) : null),
+    [prepSources],
+  );
 
   async function handleConfirmRevoke() {
     if (!item || lockRef.current || revoking || operationsSuspended) return;
@@ -99,9 +137,11 @@ export function OwnerHttpsDetailPage({
     try {
       const updated = await revokeOwnerWhatsAppHttps(item.establecimientoId, req.signal);
       if (!req.isCurrent()) return;
-      const fresh = await getOwnerEstablishmentHttps(item.establecimientoId, req.signal).catch(() => null);
+      const fresh = await leerEstablecimientoPropioUx03Https(item.establecimientoId, req.signal).catch(() => null);
       if (!req.isCurrent()) return;
-      setItem(fresh ?? updated);
+      const nextItem = fresh ?? (updated as Ux03Propia);
+      setItem(nextItem);
+      setPrepSources((prev) => (prev ? { ...prev, establecimiento: nextItem } : prev));
       setRevokeOpen(false);
     } catch (err) {
       if (!req.isCurrent()) return;
@@ -109,7 +149,7 @@ export function OwnerHttpsDetailPage({
       if (handleAuthError(err, req.isCurrent)) return;
       if (err instanceof ApiError && err.status === 409) {
         try {
-          const fresh = await getOwnerEstablishmentHttps(item.establecimientoId, req.signal);
+          const fresh = await leerEstablecimientoPropioUx03Https(item.establecimientoId, req.signal);
           if (!req.isCurrent()) return;
           setItem(fresh);
           setErrorMsg(`El estado vigente cambió a «${fresh.estadoPublicacion}». Se actualizaron las acciones.`);
@@ -119,7 +159,7 @@ export function OwnerHttpsDetailPage({
         }
       } else {
         try {
-          const observed = await getOwnerEstablishmentHttps(item.establecimientoId, req.signal);
+          const observed = await leerEstablecimientoPropioUx03Https(item.establecimientoId, req.signal);
           if (!req.isCurrent()) return;
           setItem(observed);
           setUncertainMsg(
@@ -206,10 +246,8 @@ export function OwnerHttpsDetailPage({
 
   const isAdminSuspended = item.estadoAdministrativo === "suspendido";
   const openObservations = (item.observaciones ?? []).filter((o) => o.estado === "abierta");
-  const isPubliclyExposed =
-    !isAdminSuspended &&
-    item.estadoPublicacion === "publicado" &&
-    Boolean(item.contactoWhatsApp?.autorizarPublicacion);
+  const waStatus = describirEstadoWhatsApp(item.contactoWhatsApp, item.estadoPublicacion, isAdminSuspended);
+  const idEnc = encodeURIComponent(item.establecimientoId);
 
   return (
     <section aria-labelledby="owner-detail-title" style={{ display: "grid", gap: 18 }}>
@@ -238,6 +276,19 @@ export function OwnerHttpsDetailPage({
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
           <EstablishmentStatusBadge estado={item.estadoPublicacion} />
           {isAdminSuspended && <span className="m02-badge is-retirado">Suspendido administrativamente</span>}
+          {(item.estadoPublicacion === "borrador" || item.estadoPublicacion === "publicado") && (
+            <a
+              href={`/cuenta/establecimientos/${idEnc}/editar`}
+              className="m02-btn m02-btn-primary"
+              onClick={(e) => {
+                e.preventDefault();
+                onNavigate(`/cuenta/establecimientos/${idEnc}/editar`);
+              }}
+            >
+              <M02Icon kind="edit" size={16} />
+              <span>Editar establecimiento</span>
+            </a>
+          )}
         </div>
       </div>
 
@@ -264,11 +315,11 @@ export function OwnerHttpsDetailPage({
             </h2>
             {item.estadoPublicacion === "borrador" && (
               <a
-                href={`/cuenta/establecimientos/${encodeURIComponent(item.establecimientoId)}/editar`}
+                href={`/cuenta/establecimientos/${idEnc}/editar`}
                 className="m02-btn m02-btn-primary"
                 onClick={(e) => {
                   e.preventDefault();
-                  onNavigate(`/cuenta/establecimientos/${encodeURIComponent(item.establecimientoId)}/editar`);
+                  onNavigate(`/cuenta/establecimientos/${idEnc}/editar`);
                 }}
               >
                 <M02Icon kind="edit" size={16} />
@@ -325,9 +376,115 @@ export function OwnerHttpsDetailPage({
         </div>
       )}
 
+      {/* GUÍA INTEGRADA DE PREPARACIÓN DEL ESTABLECIMIENTO (Mandato §17 · D-UX03-06) */}
+      <section
+        className="m02-glass-card"
+        aria-labelledby="ux03-prep-guide-title"
+        style={{ display: "grid", gap: 14 }}
+        data-testid="ux03-establishment-prep-guide"
+      >
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 12, flexWrap: "wrap" }}>
+          <div style={{ display: "grid", gap: 4 }}>
+            <h2 id="ux03-prep-guide-title" style={{ margin: 0, fontSize: "1.18rem" }}>
+              Prepara tu establecimiento para recibir reservas.
+            </h2>
+            <p className="m02-hint" style={{ margin: 0 }}>
+              Consulta qué pasos ya están listos, cuáles son opcionales y qué necesitas completar según el estado real de tu establecimiento.
+            </p>
+          </div>
+          <button
+            type="button"
+            className="m02-btn m02-btn-secondary m02-btn-sm"
+            disabled={prepLoading}
+            onClick={() => setReloadTick((t) => t + 1)}
+          >
+            {prepLoading ? "Actualizando…" : "Actualizar estado"}
+          </button>
+        </div>
+
+        {prepSources && prepSources.erroresLectura.length > 0 && (
+          <div
+            className="m02-alert m02-alert-warn"
+            role="status"
+            style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, flexWrap: "wrap" }}
+          >
+            <span>
+              No pudimos consultar temporalmente: {prepSources.erroresLectura.join(", ")}. Puedes reintentar la lectura.
+            </span>
+            <button
+              type="button"
+              className="m02-btn m02-btn-secondary m02-btn-sm"
+              onClick={() => setReloadTick((t) => t + 1)}
+            >
+              Reintentar lectura
+            </button>
+          </div>
+        )}
+
+        {guiaPreparacion ? (
+          <>
+            <div className="ux03-prep-grid">
+              {guiaPreparacion.items.map((paso) => (
+                <article
+                  key={paso.clave}
+                  className="ux03-prep-card"
+                  data-testid={`ux03-prep-item-${paso.clave}`}
+                >
+                  <div style={{ display: "grid", gap: 6 }}>
+                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+                      <strong style={{ fontSize: "0.96rem" }}>{paso.titulo}</strong>
+                      <span className={badgeClassForPrepState(paso.estado)}>{paso.etiquetaEstado}</span>
+                    </div>
+                    <p style={{ margin: 0, fontSize: "0.88rem", color: "var(--m02-muted)", lineHeight: 1.45 }}>
+                      {paso.resumen}
+                    </p>
+                  </div>
+                  {paso.accionLabel && paso.accionRuta && (
+                    <div>
+                      <a
+                        href={paso.accionRuta}
+                        className="m02-btn m02-btn-secondary m02-btn-sm"
+                        style={{ minHeight: 40 }}
+                        onClick={(e) => {
+                          e.preventDefault();
+                          onNavigate(paso.accionRuta!);
+                        }}
+                      >
+                        {paso.accionLabel} →
+                      </a>
+                    </div>
+                  )}
+                </article>
+              ))}
+            </div>
+            <p className="m02-hint" style={{ margin: 0 }}>
+              {guiaPreparacion.notaSeparacionPublicacionYReservas}
+            </p>
+          </>
+        ) : (
+          <p className="m02-hint" style={{ margin: 0 }}>
+            Consultando condiciones actuales de preparación…
+          </p>
+        )}
+      </section>
+
       <div className="m02-two-col">
         <div className="m02-glass-card" style={{ display: "grid", gap: 10 }}>
-          <h2 style={{ margin: 0, fontSize: "1.08rem" }}>Información general y ubicación</h2>
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+            <h2 style={{ margin: 0, fontSize: "1.08rem" }}>Información general y ubicación</h2>
+            {item.estadoPublicacion !== "retirado" && !isAdminSuspended && (
+              <a
+                href={`/cuenta/establecimientos/${idEnc}/editar?seccion=ubicacion`}
+                className="text-link"
+                onClick={(e) => {
+                  e.preventDefault();
+                  onNavigate(`/cuenta/establecimientos/${idEnc}/editar?seccion=ubicacion`);
+                }}
+              >
+                Editar ubicación →
+              </a>
+            )}
+          </div>
           <p style={{ margin: 0 }}>
             <strong>Descripción:</strong> {item.descripcionPublica ?? "Sin descripción"}
           </p>
@@ -342,93 +499,126 @@ export function OwnerHttpsDetailPage({
               <strong>Referencia:</strong> {item.ubicacion.referencia}
             </p>
           )}
-          {item.ubicacion.coordenadas && (
-            <p style={{ margin: 0 }}>
-              <strong>Coordenadas:</strong> {item.ubicacion.coordenadas.latitud}, {item.ubicacion.coordenadas.longitud}
-            </p>
+          <p style={{ margin: 0 }}>
+            <strong>Ubicación en mapa:</strong>{" "}
+            {item.ubicacion.coordenadas
+              ? item.ubicacionConfirmada
+                ? "Entrada confirmada para clientes"
+                : "Registrada previamente sin confirmación de entrada"
+              : "Sin marcador en mapa (opcional)"}
+          </p>
+
+          {item.correccionUbicacion && (
+            <div
+              className={`m02-alert ${
+                item.correccionUbicacion.estado === "pendiente"
+                  ? "m02-alert-info"
+                  : item.correccionUbicacion.estado === "aprobada"
+                    ? "m02-alert-success"
+                    : "m02-alert-warn"
+              }`}
+              style={{ display: "grid", gap: 4 }}
+              data-testid="owner-detail-correction-summary"
+            >
+              <strong>
+                Corrección geográfica ({item.correccionUbicacion.estado}):
+              </strong>
+              <span>
+                Propuesta: {item.correccionUbicacion.ubicacion.direccionCivil} ·{" "}
+                {formatM02Distrito(item.correccionUbicacion.ubicacion.distrito)}
+              </span>
+              <span>Motivo: {item.correccionUbicacion.motivo}</span>
+              {item.correccionUbicacion.motivoDecision && (
+                <span>Decisión administrativa: {item.correccionUbicacion.motivoDecision}</span>
+              )}
+            </div>
           )}
         </div>
 
         <div className="m02-glass-card" style={{ display: "grid", gap: 12 }}>
-          <h2 style={{ margin: 0, fontSize: "1.08rem" }}>Contacto y visibilidad</h2>
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+            <h2 style={{ margin: 0, fontSize: "1.08rem" }}>Contacto por WhatsApp y accesos rápidos</h2>
+            <span
+              className={
+                waStatus.estado === "activado"
+                  ? "m02-badge is-ok"
+                  : waStatus.estado === "desactivado"
+                    ? "m02-badge is-warn"
+                    : "m02-badge is-neutral"
+              }
+            >
+              {waStatus.titulo}
+            </span>
+          </div>
+
           {item.contactoWhatsApp ? (
-            <>
-              <p style={{ margin: 0 }}>
-                <strong>WhatsApp configurado:</strong> {item.contactoWhatsApp.numero}
-              </p>
-              <p style={{ margin: 0 }}>
-                <strong>Autorización configurada:</strong>{" "}
-                {item.contactoWhatsApp.autorizarPublicacion ? "Sí" : "No"}
-              </p>
-            </>
+            <p style={{ margin: 0 }}>
+              <strong>Número registrado:</strong> {item.contactoWhatsApp.numero}
+            </p>
           ) : (
-            <p style={{ margin: 0, color: "var(--m02-muted)" }}>Sin contacto WhatsApp configurado.</p>
+            <p style={{ margin: 0, color: "var(--m02-muted)" }}>Sin número de WhatsApp activo.</p>
           )}
 
-          <div className={`m02-alert ${isPubliclyExposed ? "m02-alert-success" : "m02-alert-info"}`}>
-            {isAdminSuspended
-              ? "Exposición pública efectiva: No visible temporalmente (establecimiento suspendido por administración)."
-              : item.estadoPublicacion === "borrador"
-                ? "Exposición pública efectiva: No visible (el establecimiento sigue en borrador)."
-                : item.estadoPublicacion === "retirado"
-                  ? "Exposición pública efectiva: No visible (el establecimiento fue retirado)."
-                  : isPubliclyExposed
-                    ? "Exposición pública efectiva: Visible en la ficha pública."
-                    : "Exposición pública efectiva: No visible (contacto ausente o no autorizado)."}
+          <div className={`m02-alert ${waStatus.estado === "activado" && !isAdminSuspended && item.estadoPublicacion === "publicado" ? "m02-alert-success" : "m02-alert-info"}`}>
+            {waStatus.detalle}
           </div>
 
           <div style={{ display: "flex", flexWrap: "wrap", gap: 10 }}>
             {item.categoria === "cancha" ? (
               <a
-                href={`/cuenta/establecimientos/${encodeURIComponent(item.establecimientoId)}/espacio`}
-                className="m02-btn m02-btn-secondary"
+                href={`/cuenta/establecimientos/${idEnc}/espacio`}
+                className="m02-btn m02-btn-primary"
                 onClick={(e) => {
                   e.preventDefault();
-                  onNavigate(`/cuenta/establecimientos/${encodeURIComponent(item.establecimientoId)}/espacio`);
+                  onNavigate(`/cuenta/establecimientos/${idEnc}/espacio`);
                 }}
               >
-                Configuración de canchas
+                Mis canchas y tarifas
               </a>
             ) : (
               <a
-                href={`/cuenta/establecimientos/${encodeURIComponent(item.establecimientoId)}/recursos`}
-                className="m02-btn m02-btn-secondary"
+                href={`/cuenta/establecimientos/${idEnc}/recursos`}
+                className="m02-btn m02-btn-primary"
                 onClick={(e) => {
                   e.preventDefault();
-                  onNavigate(`/cuenta/establecimientos/${encodeURIComponent(item.establecimientoId)}/recursos`);
+                  onNavigate(`/cuenta/establecimientos/${idEnc}/recursos`);
                 }}
               >
                 Gestionar recursos
               </a>
             )}
-            {item.categoria === "cancha" && (
+            <a
+              href={
+                item.categoria === "cancha"
+                  ? `/cuenta/establecimientos/${idEnc}/disponibilidad`
+                  : `/cuenta/establecimientos/${idEnc}/editar?seccion=horarios`
+              }
+              className="m02-btn m02-btn-secondary"
+              onClick={(e) => {
+                e.preventDefault();
+                onNavigate(
+                  item.categoria === "cancha"
+                    ? `/cuenta/establecimientos/${idEnc}/disponibilidad`
+                    : `/cuenta/establecimientos/${idEnc}/editar?seccion=horarios`,
+                );
+              }}
+            >
+              Horarios de atención
+            </a>
+            {(item.estadoPublicacion === "borrador" || item.estadoPublicacion === "publicado") && (
               <a
-                href={`/cuenta/establecimientos/${encodeURIComponent(item.establecimientoId)}/disponibilidad`}
+                href={`/cuenta/establecimientos/${idEnc}/editar?seccion=contacto`}
                 className="m02-btn m02-btn-secondary"
                 onClick={(e) => {
                   e.preventDefault();
-                  onNavigate(`/cuenta/establecimientos/${encodeURIComponent(item.establecimientoId)}/disponibilidad`);
+                  onNavigate(`/cuenta/establecimientos/${idEnc}/editar?seccion=contacto`);
                 }}
               >
-                Horarios de atención
+                <M02Icon kind="whatsapp" size={16} />
+                <span>Configurar WhatsApp</span>
               </a>
             )}
-            {(item.estadoPublicacion === "borrador" || item.estadoPublicacion === "publicado") && (
-              <a
-                href={`/cuenta/establecimientos/${encodeURIComponent(item.establecimientoId)}/editar`}
-                className="m02-btn m02-btn-primary"
-                onClick={(e) => {
-                  e.preventDefault();
-                  onNavigate(`/cuenta/establecimientos/${encodeURIComponent(item.establecimientoId)}/editar`);
-                }}
-              >
-                <M02Icon kind="edit" size={16} />
-                <span>
-                  {item.estadoPublicacion === "publicado" ? "Editar información pública" : "Editar establecimiento"}
-                </span>
-              </a>
-            )}
-            {item.estadoPublicacion === "publicado" && item.contactoWhatsApp && (
+            {(item.estadoPublicacion === "borrador" || item.estadoPublicacion === "publicado") && item.contactoWhatsApp && (
               <button
                 type="button"
                 className="m02-btn m02-btn-danger"
@@ -460,10 +650,9 @@ export function OwnerHttpsDetailPage({
       )}
 
       <ConfirmModal open={revokeOpen} title="Confirmar revocación de contacto" onClose={() => setRevokeOpen(false)}>
-        <p style={{ margin: 0 }}>¿Deseas revocar la visibilidad del contacto de este establecimiento?</p>
+        <p style={{ margin: 0 }}>¿Deseas revocar y eliminar el contacto de WhatsApp de este establecimiento?</p>
         <div className="m02-alert m02-alert-info">
-          Al revocar el contacto, el enlace de WhatsApp dejará de mostrarse en el perfil público. Esta acción no elimina
-          ni retira tu establecimiento, que seguirá publicado en UrbanPulse.
+          Al revocar el contacto, el enlace de WhatsApp se eliminará y dejará de mostrarse en el perfil público. Si solo deseas ocultarlo temporalmente sin borrar el número, edita la sección Contacto y usa «Desactivar WhatsApp».
         </div>
         <div className="m02-modal-actions">
           <button
