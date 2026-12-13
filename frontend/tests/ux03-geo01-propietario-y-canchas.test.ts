@@ -451,7 +451,7 @@ test("UX03-GEO01 Asistente de canchas en 4 pasos y correlación estricta recurso
       onRefresh: () => {},
     }),
   );
-  assert.match(wizardHtml, /¿Cuántas canchas tiene tu establecimiento\?/);
+  assert.match(wizardHtml, /¿Cuántas canchas deseas registrar\?/);
   assert.match(wizardHtml, /Paso 1\. Mis canchas/);
   assert.match(wizardHtml, /Paso 2\. Organización/);
   assert.match(wizardHtml, /Paso 3\. Horarios y precios/);
@@ -697,5 +697,5 @@ test("UX03-GEO01 Horarios individuales de canchas: heredar vs personalizar vs ca
     }),
   );
   assert.match(sharedHtml, /Seleccionar todas/);
-  assert.match(sharedHtml, /Diferencia entre precios de reserva y tarifa referencial \(PEN\)/);
+  assert.match(sharedHtml, /Diferencia entre precios de reserva y tarifa referencial en soles \(S\/\)/);
 });

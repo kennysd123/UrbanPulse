@@ -216,6 +216,9 @@ export function OwnerSpatialConfigHttpsPage({
     setFotosDivB([]);
     setPostCompositeUploads([]);
     setEspacio(null);
+    setWizardUx03ForcedOpen(false);
+    setWizardUx03Dismissed(false);
+    setSharedPanelOpen(false);
     setEstadoCanchas(null);
     setResources([]);
     setPlaceCategory(undefined);
@@ -975,19 +978,21 @@ export function OwnerSpatialConfigHttpsPage({
         </section>
       )}
 
-      {!loading && espacio && (
+      {/* Conservar el paso y los archivos pendientes durante las relecturas de la misma sesión. */}
+      {espacio && (!loading || wizardUx03ForcedOpen || sharedPanelOpen) && (
         <>
           {(wizardUx03ForcedOpen || (!wizardUx03Dismissed && canchasEnDistribucion.length === 0 && resources.length === 0)) && (
             <CanchasProgressiveWizard
+              key={JSON.stringify([identityKey, establecimientoId])}
               establecimientoId={establecimientoId}
               categoria={placeCategory}
               establecimientoSuspendido={placeAdminSuspended}
               estadoCanchas={estadoCanchas}
               revisionFallback={espacio.revisionUltima}
               recursosInventario={resources}
-              disabled={operationsSuspended || ux02Submitting}
+              disabled={loading || operationsSuspended || ux02Submitting}
               onNavigate={onNavigate}
-              onRefresh={() => setReloadTick((t) => t + 1)}
+              onRefresh={() => { setWizardUx03ForcedOpen(true); setReloadTick((t) => t + 1); }}
               onClose={() => {
                 setWizardUx03ForcedOpen(false);
                 setWizardUx03Dismissed(true);
@@ -1000,7 +1005,7 @@ export function OwnerSpatialConfigHttpsPage({
               establecimientoId={establecimientoId}
               canchas={canchasEnDistribucion.map((x) => x.cancha)}
               recursosInventario={resources}
-              disabled={operationsSuspended || ux02Submitting}
+              disabled={loading || operationsSuspended || ux02Submitting}
               onNavigate={onNavigate}
               onApplied={() => setReloadTick((t) => t + 1)}
             />

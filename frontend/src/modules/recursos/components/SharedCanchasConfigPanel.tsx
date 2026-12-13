@@ -255,7 +255,7 @@ export function SharedCanchasConfigPanel({
       if (diurnaCts === null || diurnaCts <= 0 || nocturnaCts === null || nocturnaCts <= 0) {
         return {
           ok: false,
-          error: "Ingresa precios comerciales válidos mayores a S/ 0.00 en moneda PEN (por ejemplo, 60.00).",
+          error: "Ingresa precios comerciales válidos mayores a S/ 0.00 en soles (S/) (por ejemplo, 60.00).",
         };
       }
       franjas = [
@@ -354,7 +354,7 @@ export function SharedCanchasConfigPanel({
           adelanto: validado.adelanto,
           franjas: validado.franjas,
         });
-        setBaseSavingMsg("Se registró la tarifa base del establecimiento en S/ (PEN).");
+        setBaseSavingMsg("Se registró la tarifa base del establecimiento en soles (S/).");
       }
 
       const objetivo = soloIdsPendientes
@@ -421,12 +421,12 @@ export function SharedCanchasConfigPanel({
     >
       <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "space-between", alignItems: "flex-start", gap: 12 }}>
         <div style={{ display: "grid", gap: 4 }}>
-          <span className="m02-badge is-neutral">Configuración compartida · Moneda PEN (S/)</span>
+          <span className="m02-badge is-neutral">Configuración compartida · Soles (S/)</span>
           <h3 id="ux03-shared-canchas-title" style={{ margin: 0, fontSize: "1.14rem" }}>
             Aplicar horarios y precios de reserva a varias canchas
           </h3>
           <p className="m02-hint" style={{ margin: 0 }}>
-            Selecciona una, varias o todas tus canchas para aplicar tarifas comerciales efectivas en S/ (PEN) o reglas de horario sin repetir formularios.
+            Selecciona una, varias o todas tus canchas para aplicar tarifas comerciales efectivas en soles (S/) o reglas de horario sin repetir formularios.
           </p>
         </div>
 
@@ -460,7 +460,7 @@ export function SharedCanchasConfigPanel({
         data-testid="ux03-distincion-precios-pen"
         style={{ margin: 0, display: "grid", gap: 4 }}
       >
-        <strong>Diferencia entre precios de reserva y tarifa referencial (PEN):</strong>
+        <strong>Diferencia entre precios de reserva y tarifa referencial en soles (S/):</strong>
         <span>
           Los <strong>precios comerciales por franja</strong> que configures aquí son los importes reales en soles (S/) con los que se calculan las reservas y adelantos. La <em>tarifa referencial</em> de la ficha descriptiva es únicamente informativa y nunca sustituye el precio efectivo de reserva.
         </span>
@@ -572,7 +572,7 @@ export function SharedCanchasConfigPanel({
               style={{ width: 18, height: 18, accentColor: "#7c3aed" }}
               onChange={(e) => setIncluirTarifas(e.target.checked)}
             />
-            <span>2A. Aplicar precios comerciales de reserva (PEN)</span>
+            <span>2A. Aplicar precios comerciales de reserva en soles (S/)</span>
           </label>
 
           {politicaBase?.registrada && (
@@ -691,7 +691,7 @@ export function SharedCanchasConfigPanel({
                       </label>
                       <label className="m02-field">
                         <span className="m02-label">
-                          {adelantoTipoLote === "fijo" ? "Adelanto en S/ (PEN)" : "Adelanto (%)"}
+                          {adelantoTipoLote === "fijo" ? "Adelanto en soles (S/)" : "Adelanto (%)"}
                         </span>
                         <input
                           type="text"
@@ -1000,7 +1000,7 @@ export function SharedCanchasConfigPanel({
           <ul style={{ margin: 0, paddingLeft: 18, display: "grid", gap: 6, fontSize: "0.9rem" }}>
             {resultadosLote.map((item, idx) => (
               <li key={`${item.recursoId}-${item.seccion}-${idx}`}>
-                <strong>{item.nombre}</strong> ({item.seccion === "tarifa" ? "Precios PEN" : "Horario"}):{" "}
+                <strong>{item.nombre}</strong> ({item.seccion === "tarifa" ? "Precios en soles (S/)" : "Horario"}):{" "}
                 <span
                   className={`m02-badge ${
                     item.estado === "guardado"
@@ -1052,7 +1052,7 @@ export function SharedCanchasConfigPanel({
           </p>
           {incluirTarifas && (
             <div>
-              <strong>Precios comerciales de reserva (PEN):</strong>{" "}
+              <strong>Precios comerciales de reserva en soles (S/):</strong>{" "}
               {modoTarifaLote === "usar_politica_base"
                 ? "Volver a heredar la tarifa base del establecimiento"
                 : `Diurno S/ ${tarifaDiurnaSoles} · Nocturno (desde ${formatearHora(horaCambioNocturno)}) S/ ${tarifaNocturnaSoles} · ${formatModalidadPagoLabel(modalidadPagoLote)}`}

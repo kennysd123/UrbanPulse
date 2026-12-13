@@ -24,7 +24,6 @@ import type {
 } from "../types/canchasUx02.https";
 import { isValidCivilSecondIso } from "../types/espacio.https";
 import type { M03Recurso } from "../types/recurso.https";
-import { resumirActivacionCanchas, type ResumenActivacionCanchas } from "../utils/canchasConfigAssistant";
 import {
   ajustarTarjetasCanchasBorrador,
   aplicarCapacidadTrasCreacionPorRef,
@@ -146,7 +145,11 @@ export function CanchasProgressiveWizard({
   const [registroCompletado, setRegistroCompletado] = useState(false);
   const [estadoPostRegistro, setEstadoPostRegistro] = useState<UX02EstadoCanchas | null>(null);
   const [creadasIds, setCreadasIds] = useState<string[]>([]);
-  const [resumenActivacion, setResumenActivacion] = useState<ResumenActivacionCanchas | null>(null);
+  // Conservar la clave, el cuerpo y las fotos originales hasta recuperar el resultado por ref.
+  const altaIncierta = useRef<{
+    clave: string;
+    op: Extract<ReturnType<typeof construirOperacionAsistenteCanchas>, { ok: true }>;
+  } | null>(null);
   const [avisosCorrelacion, setAvisosCorrelacion] = useState<string[]>([]);
   const [fotosPendientesPorRecurso, setFotosPendientesPorRecurso] = useState<
     Array<{
@@ -250,7 +253,7 @@ export function CanchasProgressiveWizard({
       return;
     }
 
-    const op = construirOperacionAsistenteCanchas({
+    const op = altaIncierta.current?.op ?? construirOperacionAsistenteCanchas({
       revisionEsperada:
         (estadoPostRegistro ?? estadoCanchas)?.revisionEspacial ?? revisionFallback,
       tarjetas,
@@ -268,21 +271,24 @@ export function CanchasProgressiveWizard({
     lockRef.current = true;
     setSubmitting(true);
     setErrorMsg(undefined);
-    setUncertainMsg(undefined);
     setConflictos(null);
 
+    let altaConfirmada = false;
+    const clave = altaIncierta.current?.clave ?? createIdempotencyKey();
     try {
       const res = await postConfiguracionCanchasHttps(
         establecimientoId,
         op.payload,
-        createIdempotencyKey(),
+        clave,
       );
 
+      altaConfirmada = true;
+      altaIncierta.current = null;
+      setUncertainMsg(undefined);
       setRegistroCompletado(true);
       setEstadoPostRegistro(res.estado);
       const idsNuevos = res.resultado.recursosCreados.map((r) => r.recursoId);
       setCreadasIds(idsNuevos);
-      setResumenActivacion(resumirActivacionCanchas(res.resultado, res.estado.canchas));
 
       // Correlación estricta por `ref -> recursoId` (nunca por posición ni por nombre)
       const vinculos = vincularRecursosCreadosPorRef(
@@ -349,13 +355,14 @@ export function CanchasProgressiveWizard({
           },
         );
         setErrorMsg(describeOwnerCanchasError(err));
-      } else if (isUncertainOwnerCanchasError(err)) {
+      } else if (!altaConfirmada && isUncertainOwnerCanchasError(err)) {
+        altaIncierta.current = { clave, op };
         try {
           const fresh = await getConfiguracionCanchasHttps(establecimientoId);
           setEstadoPostRegistro(fresh);
           onRefresh();
           setUncertainMsg(
-            "La conexión se interrumpió al guardar. Consultamos el estado actual del servidor: verifica en la lista si tus canchas ya aparecen antes de intentar de nuevo.",
+            "La conexión se interrumpió. Recupera el resultado del mismo registro antes de continuar con tus fotos.",
           );
         } catch {
           setUncertainMsg(
@@ -457,7 +464,7 @@ export function CanchasProgressiveWizard({
             Paso {step} de 4 · {pasoMetaActual.titulo.replace(/^Paso \d+\.\s*/, "")}
           </span>
           <h2 id="ux03-canchas-wizard-title" style={{ margin: 0, fontSize: "1.28rem", color: "#4c1d95" }}>
-            ¿Cuántas canchas tiene tu establecimiento?
+            {["¿Cuántas canchas deseas registrar?", "¿Cómo funcionan tus canchas?", "Define sus horarios y precios", "Revisa y habilita tus canchas"][step - 1]}
           </h2>
           <p className="m02-hint" style={{ margin: 0 }}>
             Registra una o varias canchas paso a paso, con sus fotografías opcionales, horarios y precios en soles.
@@ -491,7 +498,7 @@ export function CanchasProgressiveWizard({
               type="button"
               className={active ? "m02-btn m02-btn-primary m02-btn-sm" : "m02-btn m02-btn-secondary m02-btn-sm"}
               aria-current={active ? "step" : undefined}
-              disabled={!canJump && !active}
+              disabled={!!uncertainMsg || submitting || (!canJump && !active)}
               onClick={() => {
                 if (p.paso === 2 && step === 1 && !validarPaso1()) return;
                 if (canJump) setStep(p.paso);
@@ -521,14 +528,10 @@ export function CanchasProgressiveWizard({
           <button
             type="button"
             className="m02-btn m02-btn-secondary m02-btn-sm"
-            onClick={async () => {
-              const fresh = await getConfiguracionCanchasHttps(establecimientoId).catch(() => null);
-              if (fresh) setEstadoPostRegistro(fresh);
-              setUncertainMsg(undefined);
-              onRefresh();
-            }}
+            disabled={submitting || disabled}
+            onClick={() => void ejecutarRegistroCompuestoPaso2()}
           >
-            Reconciliar estado actual
+            Recuperar registro y continuar
           </button>
         </div>
       )}
@@ -674,7 +677,7 @@ export function CanchasProgressiveWizard({
                 data-testid={`ux03-cancha-card-${idx + 1}`}
               >
                 <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
-                  <strong style={{ color: "#5b21b6" }}>Cancha {idx + 1}</strong>
+                  <strong style={{ color: "#5b21b6" }}>Cancha {cantidadActualEnDistribucion + idx + 1} · Nueva</strong>
                   <span className="m02-badge is-neutral">Cancha independiente</span>
                 </div>
 
@@ -686,7 +689,7 @@ export function CanchasProgressiveWizard({
                     className="m02-input"
                     value={card.nombre}
                     disabled={disabled || registroCompletado}
-                    placeholder={`Ej. Cancha ${idx + 1} (Fútbol 7)`}
+                    placeholder={`Ej. Cancha ${cantidadActualEnDistribucion + idx + 1} (Fútbol 7)`}
                     onChange={(e) => {
                       const val = e.target.value;
                       setTarjetas((prev) =>
@@ -718,7 +721,7 @@ export function CanchasProgressiveWizard({
 
                 <PhotoDraftSelector
                   compact
-                  titulo={`Fotografías de ${card.nombre.trim() || `Cancha ${idx + 1}`} (opcional)`}
+                  titulo={`Fotografías de ${card.nombre.trim() || `Cancha ${cantidadActualEnDistribucion + idx + 1}`} (opcional)`}
                   subtitulo="Hasta 5 fotografías propias para mostrar esta cancha."
                   items={card.fotos}
                   limites={limitesRecurso}
@@ -750,7 +753,7 @@ export function CanchasProgressiveWizard({
       )}
 
       {/* PASO 2: ORGANIZACIÓN */}
-      {step === 2 && (
+      {step === 2 && !uncertainMsg && (
         <div style={{ display: "grid", gap: 16 }} data-testid="ux03-wizard-step-2">
           <div
             style={{
@@ -1132,14 +1135,6 @@ export function CanchasProgressiveWizard({
       {/* PASO 4: REVISAR Y HABILITAR */}
       {step === 4 && (
         <div style={{ display: "grid", gap: 14 }} data-testid="ux03-wizard-step-4">
-          {resumenActivacion && resumenActivacion.mensaje && (
-            <div
-              className={`m02-alert ${resumenActivacion.inactivas.length > 0 ? "m02-alert-warn" : "m02-alert-ok"}`}
-              role="status"
-            >
-              {resumenActivacion.mensaje}
-            </div>
-          )}
 
           <div style={{ display: "grid", gap: 10 }}>
             {canchasParaRevision.length === 0 ? (

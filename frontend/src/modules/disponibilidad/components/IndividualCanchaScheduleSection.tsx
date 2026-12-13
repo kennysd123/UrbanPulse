@@ -82,7 +82,7 @@ export function IndividualCanchaScheduleSection({
   const [selectedCanchaId, setSelectedCanchaId] = useState<string>("");
   const [limitesPorCancha, setLimitesPorCancha] = useState<Record<string, Ux03LimiteHorario>>({});
   const [loadingList, setLoadingList] = useState(true);
-  const [loadingLimit, setLoadingLimit] = useState(false);
+  const [loadFailed, setLoadFailed] = useState(false);
 
   const [modo, setModo] = useState<ModoHorarioCanchaIndividual>("heredar");
   const [diasRecurso, setDiasRecurso] = useState<M04Dia[]>(() => defaultCustomWeek(serverSchedule));
@@ -104,6 +104,7 @@ export function IndividualCanchaScheduleSection({
   const cargarCanchasYLimites = useCallback(async () => {
     const gen = ++genRef.current;
     setLoadingList(true);
+    setLoadFailed(false);
     try {
       const list = await listOwnerResourcesHttps(establecimientoId, { limite: 50 });
       if (gen !== genRef.current) return;
@@ -123,7 +124,7 @@ export function IndividualCanchaScheduleSection({
       if (serverSchedule.estadoHorario === "registrado" && items.length > 0) {
         const pares = await Promise.all(
           items.map(async (r) => {
-            const lim = await leerLimite(establecimientoId, r.recursoId).catch(() => null);
+            const lim = await leerLimite(establecimientoId, r.recursoId);
             return [r.recursoId, lim] as const;
           }),
         );
@@ -136,6 +137,7 @@ export function IndividualCanchaScheduleSection({
       }
     } catch (err) {
       if (gen !== genRef.current) return;
+      setLoadFailed(true);
       onAuthError(err, () => gen === genRef.current);
     } finally {
       if (gen === genRef.current) setLoadingList(false);
@@ -168,38 +170,12 @@ export function IndividualCanchaScheduleSection({
     [serverSchedule, todayLima],
   );
 
+  // La lectura por lote ya incluye la cancha seleccionada. Una segunda petición
+  // podía dejar el selector bloqueado si el lote terminaba primero.
   useEffect(() => {
-    if (!selectedCanchaId) return;
-    if (limitesPorCancha[selectedCanchaId]) {
-      sincronizarFormularioDesdeLimite(limitesPorCancha[selectedCanchaId]);
-      return;
-    }
-    if (serverSchedule.estadoHorario !== "registrado") return;
-
-    let cancelled = false;
-    setLoadingLimit(true);
-    leerLimite(establecimientoId, selectedCanchaId)
-      .then((lim) => {
-        if (cancelled) return;
-        setLimitesPorCancha((prev) => ({ ...prev, [selectedCanchaId]: lim }));
-        sincronizarFormularioDesdeLimite(lim);
-      })
-      .catch(() => {
-        if (!cancelled) sincronizarFormularioDesdeLimite(undefined);
-      })
-      .finally(() => {
-        if (!cancelled) setLoadingLimit(false);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [
-    selectedCanchaId,
-    establecimientoId,
-    serverSchedule.estadoHorario,
-    limitesPorCancha,
-    sincronizarFormularioDesdeLimite,
-  ]);
+    const limite = limitesPorCancha[selectedCanchaId];
+    if (limite && !loadingList && !loadFailed) sincronizarFormularioDesdeLimite(limite);
+  }, [selectedCanchaId, limitesPorCancha, loadingList, loadFailed, sincronizarFormularioDesdeLimite]);
 
   const diasEfectivosParaGuardar: M04Dia[] | null = useMemo(() => {
     if (modo === "heredar") return null;
@@ -232,7 +208,7 @@ export function IndividualCanchaScheduleSection({
       errs.push(...validateWeeklySchedule(diasRecurso));
       if (!diasRecurso.some((d) => d.intervalos.length > 0)) {
         errs.push(
-          "En «Personalizar horario» debes mantener al menos un día abierto. Si deseas cerrar la cancha toda la semana, elige la opción «Cancha cerrada».",
+          "En «Horario personalizado» debes mantener al menos un día abierto. Si deseas cerrar la cancha toda la semana, elige la opción «Cancha cerrada».",
         );
       }
     }
@@ -361,6 +337,17 @@ export function IndividualCanchaScheduleSection({
     );
   }
 
+  if (loadFailed) {
+    return (
+      <section className="m02-glass-card" role="alert">
+        <p>No pudimos comprobar los horarios de las canchas. Vuelve a consultarlos antes de editar.</p>
+        <button type="button" className="m02-btn m02-btn-secondary" onClick={() => void cargarCanchasYLimites()}>
+          Volver a consultar horarios
+        </button>
+      </section>
+    );
+  }
+
   if (canchas.length === 0) {
     return (
       <section className="m02-glass-card" data-testid="ux03-individual-schedule-empty">
@@ -400,7 +387,7 @@ export function IndividualCanchaScheduleSection({
     >
       <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "space-between", alignItems: "flex-start", gap: 12 }}>
         <div>
-          <span className="m02-badge is-neutral">Por cancha · Autoridad de disponibilidad</span>
+          <span className="m02-badge is-neutral">Por cancha</span>
           <h2 id="ux03-cancha-individual-sched-title" style={{ margin: "6px 0 4px", fontSize: "1.12rem" }}>
             Horario individual y compartido por cancha
           </h2>
@@ -414,7 +401,7 @@ export function IndividualCanchaScheduleSection({
           <select
             className="m02-select"
             value={selectedCanchaId}
-            disabled={saving || loadingLimit}
+            disabled={saving}
             onChange={(e) => {
               setSelectedCanchaId(e.target.value);
               setFeedback(undefined);
@@ -461,7 +448,7 @@ export function IndividualCanchaScheduleSection({
             },
             {
               id: "personalizar" as const,
-              titulo: "Personalizar horario",
+              titulo: "Horario personalizado",
               desc: "Define días y horas propios para esta cancha dentro de la semana.",
             },
             {
