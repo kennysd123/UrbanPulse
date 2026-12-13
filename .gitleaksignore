@@ -26,3 +26,8 @@
 435c3b90e58f83ac652fa25ea11de6aae74b6ddf:backend/test/reservas/inicio-operacion-gras.test.ts:generic-api-key:418
 435c3b90e58f83ac652fa25ea11de6aae74b6ddf:backend/test/reservas/inicio-operacion-gras.test.ts:generic-api-key:1112
 435c3b90e58f83ac652fa25ea11de6aae74b6ddf:backend/test/reservas/inicio-operacion-gras.test.ts:generic-api-key:1133
+#
+# 3) ADM01-E (CONSOLIDATED-MAIN-RELEASE-01, 2026-12-12): valor sintetico de la cabecera Idempotency-Key en la prueba
+#    del cliente multimedia con fetch simulado (adm01-e-cola-y-contratos); no es una credencial. En el arbol actual el
+#    literal se sustituyo por un valor de baja entropia; esta huella cubre solo el commit historico 85a83af.
+85a83af724b251532db855d817dbebeda057aa1b:frontend/tests/adm01-e-cola-y-contratos.test.ts:generic-api-key:168

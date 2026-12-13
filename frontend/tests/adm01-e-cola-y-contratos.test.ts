@@ -165,13 +165,13 @@ test("ADM01-E cliente HTTP multimedia: multipart con único campo `archivo`, DEL
     const ref = { entidad: "establecimiento" as const, establecimientoId: "est-1" };
     await getOwnerGalleryHttps(ref);
     await uploadOwnerPhotoHttps(ref, makeFakeFile("frente.jpg", "image/jpeg", 2048), {
-      idempotencyKey: "clave_idempotente_123456",
+      idempotencyKey: "prueba-subida-1",
     });
     await organizeOwnerGalleryHttps(ref, { orden: ["foto-2", "foto-1"], portadaId: "foto-2" });
     await deleteOwnerPhotoHttps(ref, "foto-1");
 
     assert.equal(calls.length, 4);
-    assert.equal(calls[1].headers["idempotency-key"], "clave_idempotente_123456");
+    assert.equal(calls[1].headers["idempotency-key"], "prueba-subida-1");
     assert.equal(calls[2].body, JSON.stringify({ orden: ["foto-2", "foto-1"], portadaId: "foto-2" }));
   } finally {
     env.restore();
