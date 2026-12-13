@@ -152,6 +152,7 @@ function test() {
   ]) resultados.push(ejecutar(nombre, [join(frontend, "scripts", script)], { cwd: frontend }));
   resultados.push(ejecutar("Frontend: paginación de disponibilidad",
     ["--test", "--test-reporter=tap", join(frontend, "scripts", "test-availability-pagination.mjs")], { cwd: frontend }));
+  resultados.push(ejecutar("UX03-GEO01: frontend", [join(frontend, "tests", "run-ux03-geo01-tests.mjs")], { cwd: frontend }));
   resultados.push(ejecutar("UX03-GEO01: contratos", ["--test", "--test-reporter=tap", join(raiz, "scripts", "test-ux03-contratos.mjs")]));
   resumir(resultados);
 }

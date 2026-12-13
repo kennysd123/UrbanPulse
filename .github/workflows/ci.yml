@@ -790,6 +790,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          npm run test:ux03-geo01 2>&1 | tee "$EVIDENCE_DIR/ux03-frontend-tests.log"
           node --test ../scripts/test-ux03-contratos.mjs 2>&1 | tee "$EVIDENCE_DIR/ux03-contratos-tests.log"
 
       - name: Evaluate frontend npm audits
