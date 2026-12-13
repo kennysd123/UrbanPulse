@@ -1,7 +1,7 @@
 import { autorizarPropietario } from "../../establecimientos/aplicacion/autorizacion-propietario.js";
 import type { PuertoIdentidad } from "../../usuarios/aplicacion/puerto-identidad.js";
 import { fechaValida, generarBloques, hoyLima, interpretarHorario, PATRON_ID_M04,
-  solapaVigencia, vigente, desplazar, type Horario } from "../dominio/horarios-https.js";
+  solapaVigencia, vigente, desplazar, type Horario, type LimiteCancha, interpretarLimite, comoHorario } from "../dominio/horarios-https.js";
 import { REFERENCIA_FUNCIONAL } from "../dominio/referencia-temporal.js";
 import { civilLima, detalleConflictos, diaSiguienteAlUltimo, type CompromisoAfectado } from "../dominio/conflictos-compromisos.js";
 
@@ -17,7 +17,7 @@ export type PermisoM04 = typeof permisosM04[number];
 export const conflictosM04Historicos = ["establecimiento_retirado", "modalidad_incompatible", "revision_desactualizada",
   "configuracion_ya_registrada", "vigencia_invalida", "solapamiento_entre_vigencias", "compromisos_no_acreditados"] as const;
 export const conflictosM04 = [...conflictosM04Historicos, "horario_incompatible"] as const;
-export type ConflictoM04 = typeof conflictosM04[number];
+export type ConflictoM04 = typeof conflictosM04[number] | "establecimiento_suspendido";
 export class ErrorM04 extends Error {
   constructor(readonly estado: 400 | 401 | 403 | 404 | 409 | 413 | 415 | 503, readonly codigo?: ConflictoM04,
     readonly detalle?: Readonly<Record<string, unknown>>) {
@@ -30,13 +30,14 @@ export class ErrorM04 extends Error {
  * con la historia resultante (incluido el arrastre tras la medianoche). Las restricciones no exigen apertura.
  */
 export function compromisosIncompatibles(anterior: readonly Horario[], resultante: readonly Horario[],
-  compromisos: readonly CompromisoAfectado[]): CompromisoAfectado[] {
+  compromisos: readonly CompromisoAfectado[], limitesAntes: readonly LimiteCancha[] = [],
+  limitesDespues: readonly LimiteCancha[] = limitesAntes): CompromisoAfectado[] {
   const abiertas = new Map<string, Set<string>>();
   const horas = (historia: readonly Horario[], clave: string, fecha: string) => {
     const id = clave + fecha;
     let conjunto = abiertas.get(id);
     if (!conjunto) {
-      conjunto = new Set(generarBloques(historia, fecha, "horario").bloques.filter(b => b.inicio.fecha === fecha).map(b => b.inicio.hora));
+      conjunto = new Set(generarBloques(historia, fecha, "horario", clave === "a|" ? limitesAntes : limitesDespues).bloques.filter(b => b.inicio.fecha === fecha).map(b => b.inicio.hora));
       abiertas.set(id, conjunto);
     }
     return conjunto;
@@ -51,7 +52,39 @@ export function compromisosIncompatibles(anterior: readonly Horario[], resultant
   });
 }
 
+type CorteEspacial = Readonly<{ desde: number; asignaciones: readonly {
+  recursoId: string; unidades: readonly string[];
+}[] }>;
+
+/** Una reserva de la completa también protege las partes ocupadas, aun con un cambio espacial programado. */
+function afectaCancha(cortes: readonly CorteEspacial[], recursoId: string, compromiso: CompromisoAfectado) {
+  if (recursoId === compromiso.recursoId) return true;
+  return cortes.some((corte, i) => {
+    if (corte.desde >= compromiso.finMs || cortes[i + 1]?.desde <= compromiso.inicioMs) return false;
+    const propias = corte.asignaciones.find(a => a.recursoId === recursoId)?.unidades;
+    const ocupadas = corte.asignaciones.find(a => a.recursoId === compromiso.recursoId)?.unidades;
+    return propias?.some(u => ocupadas?.includes(u));
+  });
+}
+
+function proyectarLimite(establecimientoId: string, recursoId: string, revisionGeneral: string,
+  limites: readonly LimiteCancha[], hoy: string) {
+  const ultimo = limites.at(-1), actual = vigente(limites, hoy);
+  return { establecimientoId, recursoId, revisionGeneral, revisionHorario: ultimo?.id ?? null,
+    vigenteDesde: ultimo?.desde ?? null, dias: ultimo?.dias ?? null, revisionVigente: actual?.id ?? null,
+    diasVigentes: actual?.dias ?? null,
+    estadoVigenciaUltima: !ultimo ? "sin_programacion" : ultimo === actual ? "vigente" : "pendiente" };
+}
+
+function rechazarConflictos(afectados: readonly CompromisoAfectado[], desde: string) {
+  if (!afectados.length) return;
+  const sugerida = diaSiguienteAlUltimo(afectados)!;
+  throw new ErrorM04(409, "horario_incompatible", { ...detalleConflictos(afectados),
+    vigenciaSugerida: sugerida > desde ? sugerida : desde });
+}
+
 export interface AutoridadEstablecimientoM04 {
+  estadoAdministrativo?(id: string): { estado: string };
   propia(id: string, titular: string): { categoria: string; estadoPublicacion: string } | undefined;
 }
 export interface AutoridadRecursoM04 {
@@ -61,6 +94,9 @@ export interface AlmacenHorariosM04 {
   leer<T>(efecto: () => T): T;
   escribir<T>(efecto: () => T): T;
   historia(establecimientoId: string): readonly Horario[];
+  limites(id: string, recursoId: string): readonly LimiteCancha[];
+  cortesEspaciales(id: string): readonly CorteEspacial[];
+  guardarLimite(id: string, recursoId: string, h: LimiteCancha, anterior: string | null, actor: string, ahora: number): void;
   procedenciaRecurso(establecimientoId: string, recursoId: string): boolean;
   guardar(establecimientoId: string, horario: Horario, anterior: string | null, actor: string, ahora: number): void;
 }
@@ -97,6 +133,9 @@ export class GestionHorarioM04 {
     if (permiso === "disponibilidad:horarios:escribir" && ficha.estadoPublicacion === "retirado") {
       throw new ErrorM04(409, "establecimiento_retirado");
     }
+    if (permiso === "disponibilidad:horarios:escribir" && this.establecimientos.estadoAdministrativo?.(id).estado === "suspendido") {
+      throw new ErrorM04(409, "establecimiento_suspendido");
+    }
     if (ficha.categoria !== "cancha" || (recurso && recurso.modalidad !== "gras_sintetico")) {
       throw new ErrorM04(409, "modalidad_incompatible");
     }
@@ -116,9 +155,63 @@ export class GestionHorarioM04 {
       if (!fechaValida(fecha)) throw new ErrorM04(400);
       return { establecimientoId: id, recursoId, fecha, referenciaTemporal: REFERENCIA_FUNCIONAL,
         ...(this.almacen.procedenciaRecurso(id, recursoId)
-          ? generarBloques(this.almacen.historia(id), fecha, recursoId)
+          ? generarBloques(this.almacen.historia(id), fecha, recursoId, this.almacen.limites(id, recursoId))
           : { estadoConfiguracion: "indeterminada", motivo: "procedencia_no_acreditada", bloques: [], revisionesHorario: [] }) };
     });
+  }
+
+  limite(token: string | undefined, id: string, recursoId: string) {
+    return this.almacen.leer(() => {
+      this.prevalidar(token, "disponibilidad:leer", id, recursoId);
+      const general = this.almacen.historia(id).at(-1);
+      if (!general) throw new ErrorM04(409, "compromisos_no_acreditados");
+      return proyectarLimite(id, recursoId, general.id, this.almacen.limites(id, recursoId), hoyLima(this.reloj()));
+    });
+  }
+
+  editarLimite(token: string | undefined, id: string, recursoId: string, cuerpo: unknown) {
+    const resultado = this.almacen.escribir(() => {
+      const actor = this.prevalidar(token, "disponibilidad:horarios:escribir", id, recursoId);
+      const entrada = interpretarLimite(cuerpo, recursoId);
+      if (!entrada) throw new ErrorM04(400);
+      const historia = this.almacen.historia(id), general = historia.at(-1);
+      if (!general || !this.compromisos || !this.almacen.procedenciaRecurso(id, recursoId)) {
+        throw new ErrorM04(409, "compromisos_no_acreditados");
+      }
+      const limites = this.almacen.limites(id, recursoId), ultimo = limites.at(-1);
+      if (entrada.revisionGeneralEsperada !== general.id || entrada.revisionEsperada !== (ultimo?.id ?? null)) {
+        throw new ErrorM04(409, "revision_desactualizada");
+      }
+      const ahora = this.reloj(), hoy = hoyLima(ahora);
+      const desde = entrada.vigenteDesde;
+      if (ultimo?.desde === desde && JSON.stringify(ultimo.dias) === JSON.stringify(entrada.dias)) {
+        return { estado: 200, dato: { ...proyectarLimite(id, recursoId, general.id, limites, hoy), cambioAplicado: false } };
+      }
+      if (desde < hoy || !vigente(historia, desde) || (ultimo && (desde <= hoy || desde < ultimo.desde))) {
+        throw new ErrorM04(409, "vigencia_invalida");
+      }
+      const nuevo = { id: this.nuevoId(), desde, dias: entrada.dias };
+      const vispera = desplazar(desde, -1), semana = comoHorario(nuevo);
+      if (semana && solapaVigencia(vispera ? comoHorario(vigente(limites, vispera)) : undefined, semana)) {
+        throw new ErrorM04(409, "solapamiento_entre_vigencias");
+      }
+      const inicio = Date.parse(desde + "T00:00:00Z") + DESFASE_LIMA_MS;
+      const cortes = this.almacen.cortesEspaciales(id);
+      const aplicable = cortes.findLast(c => c.desde <= Math.max(inicio, ahora));
+      if (aplicable && !aplicable.asignaciones.some(a => a.recursoId === recursoId)
+        && cortes.some(c => c.desde <= aplicable.desde && c.asignaciones.some(a => a.recursoId === recursoId))) {
+        throw new ErrorM04(409, "vigencia_invalida");
+      }
+      const compromisos = this.compromisos(id, inicio, ahora).filter(c => afectaCancha(cortes, recursoId, c));
+      const siguientes = [...limites, nuevo];
+      rechazarConflictos(compromisosIncompatibles(historia, historia, compromisos, limites, siguientes), desde);
+      if (!this.autoridad(id, ahora)) return null;
+      this.almacen.guardarLimite(id, recursoId, nuevo, ultimo?.id ?? null, actor, ahora);
+      return { estado: ultimo ? 200 : 201,
+        dato: { ...proyectarLimite(id, recursoId, general.id, siguientes, hoy), cambioAplicado: true } };
+    });
+    if (!resultado) throw new ErrorM04(409, "compromisos_no_acreditados");
+    return resultado;
   }
 
   editar(token: string | undefined, id: string, cuerpo: unknown) {
@@ -147,12 +240,15 @@ export class GestionHorarioM04 {
       if (this.compromisos) {
         const inicioCivil = Date.parse(proxima.desde + "T00:00:00Z") + DESFASE_LIMA_MS;
         const resultante = [...historia, proxima];
-        const afectados = compromisosIncompatibles(historia, resultante, this.compromisos(id, inicioCivil, ahora));
-        if (afectados.length) {
-          const sugerida = diaSiguienteAlUltimo(afectados)!;
-          throw new ErrorM04(409, "horario_incompatible", { ...detalleConflictos(afectados),
-            vigenciaSugerida: sugerida > proxima.desde ? sugerida : proxima.desde });
+        const porCancha = new Map<string, CompromisoAfectado[]>();
+        for (const c of this.compromisos(id, inicioCivil, ahora)) {
+          const lista = porCancha.get(c.recursoId) ?? [];
+          lista.push(c);
+          porCancha.set(c.recursoId, lista);
         }
+        const afectados = [...porCancha].flatMap(([recursoId, lista]) =>
+          compromisosIncompatibles(historia, resultante, lista, this.almacen.limites(id, recursoId)));
+        rechazarConflictos(afectados, proxima.desde);
       }
       if (!this.autoridad(id, ahora)) return null;
       this.almacen.guardar(id, proxima, ultima?.id ?? null, actor, ahora);

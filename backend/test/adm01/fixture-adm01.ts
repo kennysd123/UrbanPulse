@@ -1,5 +1,7 @@
+import { vigente, hoyLima, interpretarSemana } from "../../src/disponibilidad/dominio/horarios-https.js";
+import { horariosAtencionPublicos } from "../../src/disponibilidad/aplicacion/horario-publico.js";
 // Fixture ADM01: reutiliza la composición UX02 (reloj fijo, M04/CF01/CF02/M05/M08 doble aislado, OBS01 de operador)
-// sobre la base vigente v9 y monta, como en app.ts, los adaptadores ADM01: administración de cuentas (M01),
+// sobre la base vigente y monta, como en app.ts, los adaptadores ADM01: administración de cuentas (M01),
 // administración de establecimientos (M02), cambio de horario compatible (D-06) y reorganización de canchas (D-08).
 // No usa red externa, proveedores reales ni la base personal del responsable.
 
@@ -62,12 +64,23 @@ export async function fixtureAdm01(t: TestContext, opciones: { vacio?: boolean }
     operacionesCliente: (id, a) => guarda.porCliente(id, a), acreditacionTecnica: a => f.autoridadM04.estadoInstancia(a),
     nuevoId: randomUUID, ahora,
   }), ORIGEN_UX02);
+  const horarios = new RepositorioHorariosM04(db);
   const atenderEstablecimientos = crearHttpEstablecimientos(new GestionEstablecimientos(f.acceso, repoEst, randomUUID, ahora,
-    undefined, (id, a) => ocupaciones.compromete(id, a) || comerciales.compromete(id, a, a),
+    {
+      leer: consulta => horarios.leer(consulta),
+      listarGrasActivos: id => repoRec.listarGrasActivos(id),
+      // ADM01-E (24.1): la ficha pública proyecta el horario semanal vigente de M04 (antes siempre vacío).
+      semanaVigente: (id, ahora) => vigente(horarios.historia(id), hoyLima(ahora))?.dias ?? null,
+      interpretarSemana,
+      proyectarSemana: (dias, ahora) => horariosAtencionPublicos([{ id: "informativo", desde: hoyLima(ahora), dias }], ahora),
+      bloqueaCorreccion: (id, ahora) => espacio.revisiones(id).some(revision => revision.desde > ahora)
+        || compromisos.listar(id, ahora, ahora, { incluirBloqueos: true }).length > 0,
+      horariosVigentes: id => horariosAtencionPublicos(horarios.historia(id), ahora()),
+    }, (id, a) => ocupaciones.compromete(id, a) || comerciales.compromete(id, a, a),
     (id, a) => guarda.porEstablecimiento(id, a)), ORIGEN_UX02);
   const atenderHorarios = crearHttpDisponibilidad(new GestionHorarioM04(f.acceso, repoEst, repoRec, new RepositorioHorariosM04(db),
     (id, a) => f.autoridadM04.autorizarEfecto(id, a), randomUUID, (_actor, p) => permisosM04.includes(p), ahora,
-    (id, desde, a) => compromisos.listar(id, desde, a)), ORIGEN_UX02);
+    (id, desde, a) => compromisos.listar(id, desde, a, { incluirMantenimiento: true })), ORIGEN_UX02);
   const preparacion = new PreparacionCanchasSql(db, repoRec,
     (id, a) => f.autoridadM04.evaluarComercialGras(id, a).estado === "acreditado");
   const configuracion = new ConfiguracionCanchasCf01(f.gestionCf01, espacio, f.autoridadCf01, preparacion, preparacion, randomUUID,

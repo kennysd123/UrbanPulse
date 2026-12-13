@@ -93,7 +93,7 @@ export function interpretarHorario(value: unknown): EntradaHorario | undefined {
   return dias && { revisionEsperada, vigenteDesde, dias };
 }
 
-export function vigente(historia: readonly Horario[], fecha: string): Horario | undefined {
+export function vigente<T extends { desde: string }>(historia: readonly T[], fecha: string): T | undefined {
   return historia.findLast(h => h.desde <= fecha);
 }
 
@@ -115,7 +115,37 @@ export function solapaVigencia(anterior: Horario | undefined, nueva: Horario): b
   return horaCubierta(nueva, nueva.desde, false).some(h => arrastre.has(h));
 }
 
-export function generarBloques(historia: readonly Horario[], fecha: string, recursoId: string) {
+/** UX03: null hereda toda la semana general. Siete días sin intervalos cierran explícitamente la cancha. */
+export type LimiteCancha = Readonly<{ id: string; desde: string; dias: readonly Dia[] | null }>;
+
+export function interpretarLimite(valor: unknown, recursoId: string) {
+  if (!formaCerrada(valor, ["recursoId", "revisionEsperada", "revisionGeneralEsperada", "vigenteDesde", "dias"])
+    || valor.recursoId !== recursoId || typeof valor.revisionGeneralEsperada !== "string"
+    || !PATRON_ID_M04.test(valor.revisionGeneralEsperada)) return;
+  const { revisionEsperada, revisionGeneralEsperada, vigenteDesde, dias } = valor;
+  if ((revisionEsperada !== null && (typeof revisionEsperada !== "string" || !PATRON_ID_M04.test(revisionEsperada)))
+    || !fechaValida(vigenteDesde)) return;
+  const semana = dias === null ? null : interpretarSemana(dias);
+  if (semana !== undefined) return { revisionEsperada, revisionGeneralEsperada, vigenteDesde, dias: semana };
+}
+
+export function comoHorario(limite: LimiteCancha | undefined): Horario | undefined {
+  return limite?.dias ? { ...limite, dias: limite.dias } : undefined;
+}
+
+/** La víspera se evalúa con la revisión de su propio día, incluso al cambiar de semana o programación. */
+function horasLimitadas(limites: readonly LimiteCancha[], fecha: string): Set<number> | undefined {
+  const hoy = comoHorario(vigente(limites, fecha));
+  if (!hoy) return;
+  const ayer = desplazar(fecha, -1);
+  const tramos = horaCubierta(hoy, fecha, false);
+  if (ayer) tramos.push(...horaCubierta(comoHorario(vigente(limites, ayer)), ayer, true));
+  if (new Set(tramos).size !== tramos.length) throw new Error("Arrastre individual incoherente");
+  return new Set(tramos);
+}
+
+export function generarBloques(historia: readonly Horario[], fecha: string, recursoId: string,
+  limites: readonly LimiteCancha[] = []) {
   const revision = vigente(historia, fecha);
   const vispera = desplazar(fecha, -1);
   const anterior = vispera && vigente(historia, vispera);
@@ -126,7 +156,8 @@ export function generarBloques(historia: readonly Horario[], fecha: string, recu
   const horas = [...(vispera && anterior ? horaCubierta(anterior, vispera, true) : []), ...horaCubierta(revision, fecha, false)]
     .sort((a, b) => a - b);
   if (new Set(horas).size !== horas.length) throw new Error("Arrastre incoherente");
-  const bloques = horas.map(h => {
+  const permitidas = horasLimitadas(limites, fecha);
+  const bloques = horas.filter(h => !permitidas || permitidas.has(h)).map(h => {
     const fechaFin = h === 23 ? desplazar(fecha, 1) : fecha;
     if (!fechaFin) throw new Error("Fin civil fuera de representación");
     return { bloqueId: ["g1", recursoId, fecha, textoHora(h).slice(0, 2)].join("."),

@@ -47,6 +47,8 @@ type RegistroDeclaracion = {
   huellaPropuesta: string; ventana: VentanaDeclaracion; contexto: string; declarante: string; emitidaEn: number;
   /** D-07 (ADM01): revisión de horario conocida al declarar (franjas declaradas); ausente en declaraciones previas. */
   horario?: string | null;
+  /** UX03: última revisión de cada cancha en el instante de la declaración. */
+  limites?: readonly { recursoId: string; revision: string }[];
 };
 /** Contextos admitidos de la declaración: el vigente (sin horario) y los anteriores a ADM01 por revisión de horario. */
 type ContextosDeclaracion = Readonly<{ vigente: string; legados: ReadonlyMap<string, string | null> }>;
@@ -150,7 +152,14 @@ export class AutoridadCf01 implements PuertoDeclaracionesCf01 {
           .run(ahora, declarante, "Sustituida por una declaración nueva", fila.id);
       }
     }
+    const limites = Number(this.db.prepare("PRAGMA user_version").get()?.user_version) >= 11
+      ? this.db.prepare(`SELECT recurso_id, id FROM disponibilidad_limites_recurso
+          WHERE establecimiento_id=? AND rowid IN
+            (SELECT MAX(rowid) FROM disponibilidad_limites_recurso WHERE establecimiento_id=? GROUP BY recurso_id)
+          ORDER BY recurso_id`).all(establecimientoId, establecimientoId)
+        .map(f => ({ recursoId: String(f.recurso_id), revision: String(f.id) })) : [];
     const registro: RegistroDeclaracion = { origen: ORIGEN_DECLARACION, establecimientoId, tipo, revisionEspacial,
+      ...(limites.length ? { limites } : {}),
       huellaPropuesta, ventana: { inicio: ventana.inicio, fin: ventana.fin }, contexto, declarante, emitidaEn: ahora,
       horario: typeof horario === "string" ? horario : null };
     const id = randomUUID();
@@ -227,7 +236,7 @@ export class AutoridadCf01 implements PuertoDeclaracionesCf01 {
    * la hora abierta según las franjas declaradas (la revisión de horario conocida al declarar). Las franjas que
    * abra un cambio posterior no quedan cubiertas: no se presume la ausencia de compromisos externos.
    */
-  cubrePeriodo(establecimientoId: string, desdeMs: number, hastaMs: number, ahora: number): boolean {
+  cubrePeriodo(establecimientoId: string, desdeMs: number, hastaMs: number, ahora: number, recursoId?: string): boolean {
     try {
       if (!(Number.isSafeInteger(desdeMs) && Number.isSafeInteger(hastaMs) && desdeMs < hastaMs)) return false;
       const contextos = this.contextosDeclaracion(establecimientoId);
@@ -239,7 +248,9 @@ export class AutoridadCf01 implements PuertoDeclaracionesCf01 {
           && r.emitidaEn <= ahora && r.ventana.fin > Math.max(ahora, this.reloj()) && this.contextoAdmitido(r, contextos) };
       }).filter(x => x.valida).map(x => x.r);
       if (!vigentes.length) return false;
-      const historia = new RepositorioHorariosM04(this.db).historia(establecimientoId);
+      const horarios = new RepositorioHorariosM04(this.db);
+      const historia = horarios.historia(establecimientoId);
+      const limites = recursoId ? horarios.limites(establecimientoId, recursoId) : [];
       const espacio = this.db.prepare("SELECT revision,huella_propuesta FROM cf01_espacio WHERE establecimiento_id=? AND desde<=? ORDER BY desde DESC LIMIT 1");
       const abiertas = new Map<string, boolean>();
       for (let t = desdeMs - (desdeMs % HORA_MS); t < hastaMs; t += HORA_MS) {
@@ -253,11 +264,15 @@ export class AutoridadCf01 implements PuertoDeclaracionesCf01 {
             || r.ventana.inicio > t || r.ventana.fin < t + HORA_MS) return false;
           const franja = this.franjaDeclarada(r, contextos);
           if (franja === undefined || franja === null) return false;
-          const clave = `${franja}|${fecha}|${hora}`;
+          if (!recursoId && r.limites?.length) return false;
+          const individual = r.limites?.find(l => l.recursoId === recursoId);
+          const indiceLimite = individual ? limites.findIndex(l => l.id === individual.revision) : -1;
+          if (individual && indiceLimite < 0) return false;
+          const clave = `${franja}|${indiceLimite}|${fecha}|${hora}`;
           let abierta = abiertas.get(clave);
           if (abierta === undefined) {
             const indice = historia.findIndex(h => h.id === franja);
-            abierta = indice >= 0 && generarBloques(historia.slice(0, indice + 1), fecha, "declaracion").bloques
+            abierta = indice >= 0 && generarBloques(historia.slice(0, indice + 1), fecha, "declaracion", limites.slice(0, indiceLimite + 1)).bloques
               .some(b => b.inicio.fecha === fecha && b.inicio.hora === hora);
             abiertas.set(clave, abierta);
           }

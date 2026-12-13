@@ -122,11 +122,12 @@ export function crearHttpEstablecimientos(gestion: GestionEstablecimientos, orig
     // ADM01 (N10/N11): estado administrativo reversible y observaciones sobre borradores.
     const estadoAdministrativo = perfil === "admin" && /^\/[^/]+\/estado-administrativo$/.test(cola);
     const observaciones = perfil === "admin" && /^\/[^/]+\/observaciones$/.test(cola);
-    const subrecurso = cambioEstado || estadoAdministrativo || observaciones;
+    const correccion = perfil === "admin" ? /^\/[^/]+\/correcciones-ubicacion\/([^/]+)$/.exec(cola)?.[1] : undefined;
+    const subrecurso = cambioEstado || estadoAdministrativo || observaciones || correccion;
     if (!coleccion && !subrecurso && cola.slice(1).includes("/")) return false;
     const id = coleccion ? undefined : subrecurso ? cola.split("/")[1] : cola.slice(1);
     const metodos = perfil === "publico" ? ["GET"] : perfil === "propietario"
-      ? coleccion ? ["GET", "POST"] : ["GET", "PATCH"] : cambioEstado || estadoAdministrativo ? ["PATCH"]
+      ? coleccion ? ["GET", "POST"] : ["GET", "PATCH"] : cambioEstado || estadoAdministrativo || correccion ? ["PATCH"]
         : observaciones ? ["POST"] : ["GET"];
     const metodo = req.method ?? "";
     const token = leerToken(req);
@@ -139,13 +140,15 @@ export function crearHttpEstablecimientos(gestion: GestionEstablecimientos, orig
       let actor: string | undefined;
       if (perfil === "propietario") actor = gestion.autorizar(token,
         metodo === "POST" ? "alta" : metodo === "PATCH" ? "edicion" : "lectura-propia");
-      if (perfil === "admin") actor = gestion.autorizar(token, cambioEstado ? "publicar" : "revision");
-      if (estadoAdministrativo || observaciones) {
+      if (perfil === "admin") actor = gestion.autorizar(token, correccion ? "establecimientos:resolver-ubicacion" : cambioEstado ? "publicar" : "revision");
+      if (estadoAdministrativo || observaciones || correccion) {
         if (req.headers.origin !== origen) throw new ErrorGestion(403);
         if (!esIdentificadorEstablecimientoValido(id!) || consultaPartes.length) throw new ErrorGestion(400);
         if ([...cabecerasIdentidad, "x-cliente-id", "x-permisos"].some(h => h in req.headersDistinct)) throw new ErrorGestion(400);
+        if (correccion && !esIdentificadorEstablecimientoValido(correccion)) throw new ErrorGestion(400);
         const entrada = await leerJson(req);
-        if (observaciones) responder(res, 201, gestion.observar(token, id!, entrada));
+        if (correccion) responder(res, 200, gestion.resolverCorreccion(token, id!, correccion, entrada));
+        else if (observaciones) responder(res, 201, gestion.observar(token, id!, entrada));
         else responder(res, 200, gestion.estadoAdministrativo(token, id!, entrada));
         return true;
       }

@@ -28,7 +28,7 @@ function temporal(t: TestContext) {
 }
 
 const datos = {
-  nombrePublico: "Cancha Álamo", categoria: "cancha",
+  nombrePublico: "Cancha Álamo", categoria: "cancha", ubicacionConfirmada: true,
   ubicacion: { distrito: "ayacucho", direccionCivil: "Jirón Sol", coordenadas: { latitud: -13.1, longitud: -74.2 } },
   contactoWhatsApp: { numero: "+51 (900) 000-001", autorizarPublicacion: true },
 };
@@ -277,7 +277,7 @@ test("HTTPS real: alta, edición, revisión, publicación, contacto revocado, re
     assert.equal((await enviar("GET","/docs")).status,200);
     const operacionesM02 = Object.values(api.paths as Record<string, Record<string, { tags?: string[] }>>)
       .flatMap(ruta => Object.values(ruta)).filter(operacion => operacion.tags?.includes("Establecimientos"));
-    assert.equal(operacionesM02.length, 9);
+    assert.equal(operacionesM02.length, 10);
     assert.ok(api.paths[propia].post.responses[201].headers.Location);
     assert.equal(api.paths[publica+"/{establecimientoId}"].get.responses[404].content["application/json"].example.error,
       JSON.parse(retirada.data).error);

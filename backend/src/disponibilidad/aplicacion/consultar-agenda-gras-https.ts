@@ -19,7 +19,7 @@ export class ConsultarAgendaGrasHttps {
   constructor(
     private readonly publicado: (id: string) => { categoria: string } | undefined,
     private readonly grasActivo: (id: string) => RecursoActivoGras | undefined,
-    private readonly horarios: Pick<AlmacenHorariosM04, "leer" | "historia" | "procedenciaRecurso">,
+    private readonly horarios: Pick<AlmacenHorariosM04, "leer" | "historia" | "limites" | "procedenciaRecurso">,
     private readonly ahora: () => number = Date.now,
   ) {}
 
@@ -37,7 +37,7 @@ export class ConsultarAgendaGrasHttps {
         return { ...base, estadoConfiguracion: "indeterminada", motivoConfiguracion: "procedencia_no_acreditada", bloques: [] };
       }
 
-      const jornada = generarBloques(this.horarios.historia(establecimientoId), fecha, recursoId);
+      const jornada = generarBloques(this.horarios.historia(establecimientoId), fecha, recursoId, this.horarios.limites(establecimientoId, recursoId));
       if (jornada.bloques.length > MAX_BLOQUES_GRAS_DIA) throw new Error("Jornada fuera del contrato");
       if (jornada.estadoConfiguracion === "indeterminada") {
         return { ...base, estadoConfiguracion: jornada.estadoConfiguracion, motivoConfiguracion: jornada.motivo, bloques: [] };

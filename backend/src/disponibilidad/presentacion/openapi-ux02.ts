@@ -248,7 +248,7 @@ export function openapiUx02() {
             + "de gras, también sin entradas; una cancha vacía no acredita disponibilidad comercial. `canchasRelacionadas` "
             + "indica las canchas que comparten espacio con la de la entrada (cancha completa y divisiones) según la revisión "
             + "espacial aplicable; no son entradas adicionales. Las retenciones no incluyen datos del cliente. "
-            + "`compromisosFuturos` resume los compromisos desde ahora, que impiden cambiar el horario de atención (M04).",
+            + "`compromisosFuturos` resume los compromisos desde ahora, que deben seguir cubiertos al modificar el horario efectivo (D-06).",
           parameters: [
             parametro("desde", "query", civil, true, "Inicio civil de Lima (incluido)."),
             parametro("hasta", "query", civil, true, "Fin civil de Lima (excluido)."),

@@ -172,6 +172,8 @@ export type ConsultaDisponibilidadExterna = Readonly<{
  * validez espacial de las unidades del recurso y cobertura OBS01 vigente. Sin recálculo económico.
  */
 export interface DisponibilidadExternaConfirmacion {
+  /** UX03: vigencia temporal de los mismos bloques de la instantánea, sin volver a tarificar. */
+  horario(corte: Corte, consulta: Readonly<{ establecimientoId: Id; recursoId: Id; claves: readonly string[]; ahoraMs: MsUtc }>): boolean;
   evaluar(
     corte: Corte,
     consulta: ConsultaDisponibilidadExterna,

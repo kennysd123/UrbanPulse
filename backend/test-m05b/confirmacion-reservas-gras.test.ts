@@ -392,6 +392,15 @@ describe("M05-B — disponibilidad física al confirmar", () => {
     assert.throws(() => lector.leer(Object.freeze({}) as Corte, { establecimientoId: EST, unidades: [U1], inicioMs: 0, finMs: 1, ahoraMs: 0 }));
   });
 
+  it("UX03 impide confirmar si el horario deja de cubrir los bloques aunque la autoridad esté acreditada", () => {
+    const { env } = nuevo("horario-ux03");
+    op(env, "p-horario");
+    env.disponibilidad.horarioVigente = false;
+    assert.deepEqual(env.m05.confirmacion.confirmarComoCliente(cliente(), "p-horario"),
+      { ok: false, error: "CONFIRMACION_NO_PROCEDENTE", motivo: "COBERTURA_INSUFICIENTE" });
+    assert.equal(env.db.prepare("SELECT COUNT(*) AS n FROM m05_b_reservas_gras").get()?.n, 0);
+  });
+
   it("cobertura insuficiente e impedimento externo; una evaluación por proceso y motivo, inmutable", () => {
     const { env } = nuevo("cobertura");
     op(env, "p-cob");

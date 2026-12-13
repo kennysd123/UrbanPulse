@@ -232,6 +232,12 @@ export class RevalidacionDoble implements RevalidacionSesionM01 {
 }
 
 export class DisponibilidadDoble implements DisponibilidadExternaConfirmacion {
+  horarioVigente = true;
+  horario(corte: Corte) {
+    resolverDbDesdeScope(corte, false);
+    return this.horarioVigente;
+  }
+
   valor: "acreditada" | "impedimento" | "no_acreditada" = "acreditada";
   evaluar(corte: Corte) {
     resolverDbDesdeScope(corte, false);

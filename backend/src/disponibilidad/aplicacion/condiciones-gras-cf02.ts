@@ -92,7 +92,7 @@ export interface LecturaMallaCF01 {
 
 /** Ámbito OBS01 vigente para composición, escritores y ventana (A4 lo acredita). */
 export interface AmbitoObs01 {
-  evaluar(corte: Corte, consulta: Readonly<{ establecimientoId: Id; desdeMs: MsUtc; hastaMs: MsUtc; ahoraMs: MsUtc }>):
+  evaluar(corte: Corte, consulta: Readonly<{ establecimientoId: Id; recursoId: Id; desdeMs: MsUtc; hastaMs: MsUtc; ahoraMs: MsUtc }>):
     Readonly<{ estado: "acreditado"; evidencia: readonly Evidencia[] }> | Readonly<{ estado: "no_acreditado" | "revocado" | "vencido" }>;
 }
 
@@ -213,7 +213,7 @@ export class CondicionesGrasCF02 implements FuenteCondicionesCF02 {
     }
 
     // Cobertura íntegra: OBS01 vigente y todos los productores requeridos con evidencia propia.
-    const ambito = this.d.obs01.evaluar(corte, { establecimientoId, desdeMs: inicioMs, hastaMs: finMs, ahoraMs });
+    const ambito = this.d.obs01.evaluar(corte, { establecimientoId, recursoId, desdeMs: inicioMs, hastaMs: finMs, ahoraMs });
     if (ambito.estado !== "acreditado") return sin("Por verificar", recursoId);
     const evidencias = [
       ...malla.evidencia,

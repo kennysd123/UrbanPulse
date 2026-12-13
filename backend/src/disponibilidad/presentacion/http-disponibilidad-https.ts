@@ -60,13 +60,16 @@ export function crearHttpDisponibilidad(gestion: GestionHorarioM04, origen: stri
         return true;
       }
       const permiso = put ? "disponibilidad:horarios:escribir" : "disponibilidad:leer";
-      gestion.prevalidar(token, permiso, id, recursoId, !put || req.headers.origin === origen);
+      const individual = !recursoId && consultas.length === 1
+        ? /^recursoId=([a-zA-Z0-9_-]{1,64})$/.exec(consultas[0])?.[1] : undefined;
+      gestion.prevalidar(token, permiso, id, recursoId ?? individual, !put || req.headers.origin === origen);
       if (["x-propietario-id", "x-usuario-id", "x-cliente-id", "x-rol", "x-roles", "x-permisos"]
         .some(h => h in req.headersDistinct) || ruta.includes("#")) throw new ErrorM04(400);
+      if (!recursoId && consultas.length && !individual) throw new ErrorM04(400);
       if (put) {
-        if (consultas.length) throw new ErrorM04(400);
-        const resultado = gestion.editar(token, id, await leerJson(req));
-        if (resultado.estado === 201) res.setHeader("Location", ruta);
+        const cuerpo = await leerJson(req);
+        const resultado = individual ? gestion.editarLimite(token, id, individual, cuerpo) : gestion.editar(token, id, cuerpo);
+        if (resultado.estado === 201) res.setHeader("Location", req.url!);
         responder(res, resultado.estado, resultado.dato);
       } else {
         if (tieneCuerpo(req)) throw new ErrorM04(400);
@@ -75,8 +78,7 @@ export function crearHttpDisponibilidad(gestion: GestionHorarioM04, origen: stri
           if (!fecha) throw new ErrorM04(400);
           responder(res, 200, gestion.bloques(token, id, recursoId, fecha));
         } else {
-          if (consultas.length) throw new ErrorM04(400);
-          responder(res, 200, gestion.horario(token, id));
+          responder(res, 200, individual ? gestion.limite(token, id, individual) : gestion.horario(token, id));
         }
       }
     } catch (error) {

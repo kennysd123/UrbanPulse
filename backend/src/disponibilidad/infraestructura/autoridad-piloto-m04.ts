@@ -24,6 +24,7 @@ const escritoresM08R2B = [...escritoresIncrementoB, "m08-continuidad-financiera-
 const escritoresAdm01 = [...escritoresM08R2B, "m01-administracion", "m02-administracion", "m04-cli-instancia"] as const;
 /** ADM01-E (v10): metadatos multimedia de M02/M03; no escriben disponibilidad, ocupación, reservas ni pagos. */
 const escritoresAdm01E = [...escritoresAdm01, "m02-m03-multimedia"] as const;
+const escritoresUx03 = [...escritoresAdm01E, "m02-correcciones-ubicacion", "m04-limites-recurso"] as const;
 /** D-05: vigencia máxima de la acreditación de instancia por entorno; producción sin habilitar. */
 const VIGENCIA_INSTANCIA_DEMOSTRACION_MS = 7 * 24 * 3_600_000;
 const VIGENCIA_INSTANCIA_OTROS_MS = 24 * 3_600_000;
@@ -83,7 +84,7 @@ type Evaluacion = { estado: "ausente" } | { estado: "vigente"; id: string; ambit
 type Registro = { id: string; emitidaEn: number; emisor: Operador; manifiesto: Manifiesto; contexto: Contexto };
 type RegistroInstancia = { id: string; emitidaEn: number; emisor: Operador; manifiesto: ManifiestoInstancia; contexto: ContextoInstancia };
 /** D-05/D-07: cobertura de la declaración del propietario para un periodo (la inyecta la composición, vía CF01). */
-export type CoberturaDeclaracionPeriodo = (establecimientoId: string, desdeMs: number, hastaMs: number, ahora: number) => boolean;
+export type CoberturaDeclaracionPeriodo = (establecimientoId: string, desdeMs: number, hastaMs: number, ahora: number, recursoId?: string) => boolean;
 
 export class AutoridadPilotoM04 {
   private declaraciones?: CoberturaDeclaracionPeriodo;
@@ -101,13 +102,13 @@ export class AutoridadPilotoM04 {
     const version = this.db.prepare("PRAGMA user_version").get()?.user_version;
     const familia = this.db.prepare("PRAGMA application_id").get()?.application_id;
     if (familia !== APLICACION_HTTPS || !fila || !idValido(fila.instancia)
-      || (version !== 4 && version !== 5 && version !== 6 && version !== 7 && version !== 8 && version !== 9 && version !== 10)
+      || (version !== 4 && version !== 5 && version !== 6 && version !== 7 && version !== 8 && version !== 9 && version !== 10 && version !== 11)
       || fila.huella_esquema !== huellaEsquema(this.db)) {
       throw new Error("Base de piloto incompatible");
     }
     return { instancia: fila.instancia, entornoVinculado: fila.entorno, version, esquema: String(fila.huella_esquema),
       perfil: "piloto-https", composicion: this.composicion,
-      escritores: version === 10 ? escritoresAdm01E : version === 9 ? escritoresAdm01 : version === 8 ? escritoresM08R2B
+      escritores: version === 11 ? escritoresUx03 : version === 10 ? escritoresAdm01E : version === 9 ? escritoresAdm01 : version === 8 ? escritoresM08R2B
         : version === 7 ? escritoresIncrementoB : version === 6 ? escritoresIncrementoA : version === 5 ? escritoresCf01 : escritores,
       importadorHabilitado: false } as const;
   }
@@ -208,7 +209,7 @@ export class AutoridadPilotoM04 {
   }
 
   /** Evaluación OBS01 real para Incremento A/B: en v7 exige `cubierta` (rechaza `excluida`). */
-  evaluarComercialGras(establecimientoId: string, ahora: number, periodo?: Readonly<{ desdeMs: number; hastaMs: number }>):
+  evaluarComercialGras(establecimientoId: string, ahora: number, periodo?: Readonly<{ desdeMs: number; hastaMs: number; recursoId?: string }>):
     | Readonly<{ estado: "acreditado"; id: string; huella: string; modo: "cubierto" | "excluido"; emitidaEn: number; venceEn: number }>
     | Readonly<{ estado: "no_acreditado" | "revocado" | "vencido" }> {
     const ev = this.evaluar(establecimientoId, ahora);
@@ -223,7 +224,7 @@ export class AutoridadPilotoM04 {
         return { estado: "no_acreditado" };
       }
       // D-05/D-07: la instancia no aprueba datos de negocio; el periodo exige la declaración vigente del propietario.
-      if (periodo && !(this.declaraciones?.(establecimientoId, periodo.desdeMs, periodo.hastaMs, ahora) ?? false)) {
+      if (periodo && !(this.declaraciones?.(establecimientoId, periodo.desdeMs, periodo.hastaMs, ahora, periodo.recursoId) ?? false)) {
         return { estado: "no_acreditado" };
       }
       return { estado: "acreditado", id: ev.id, huella: fila.huella, modo: "cubierto", emitidaEn: registro.emitidaEn,

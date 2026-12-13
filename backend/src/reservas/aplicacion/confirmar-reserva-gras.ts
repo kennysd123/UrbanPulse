@@ -133,6 +133,11 @@ export function crearConfirmacionReservasGras(deps: DependenciasConfirmacionGras
     return reservas.length > 0;
   }
 
+  function mantieneHorario(scope: Corte, op: RegistroOperacionPersistidaM05, ahoraMs: MsUtc): boolean {
+    const { establecimientoId, recursoId, bloques } = op.instantanea;
+    return disponibilidad.horario(scope, { establecimientoId, recursoId, claves: bloques.map(b => b.clave), ahoraMs });
+  }
+
   function guardaM05(scope: Escritura, op: RegistroOperacionPersistidaM05, ahoraMs: MsUtc): MotivoNoConfirmacion | null {
     const ins = op.instantanea;
     if (!retencionVigente(ins.venceEnMs, ahoraMs)) return "RETENCION_EXPIRADA";
@@ -141,6 +146,7 @@ export function crearConfirmacionReservasGras(deps: DependenciasConfirmacionGras
       return "TITULARIDAD_CAMBIADA";
     }
     if (impedimentoInterno(scope, op, ahoraMs)) return "DISPONIBILIDAD_INCOMPATIBLE";
+    if (!mantieneHorario(scope, op, ahoraMs)) return "COBERTURA_INSUFICIENTE";
     const externa = disponibilidad.evaluar(scope, {
       establecimientoId: ins.establecimientoId,
       recursoId: ins.recursoId,
@@ -331,6 +337,8 @@ export function crearConfirmacionReservasGras(deps: DependenciasConfirmacionGras
       const op = repoInicio.leerOperacionPorProceso(corte, sujeto.procesoId);
       if (!op) return null;
       const reserva = repoReservas.reservaPorProceso(corte, sujeto.procesoId);
+      // M08 no debe abrir un nuevo cobro si M04 ya no acredita los bloques retenidos.
+      if (!reserva && retencionVigente(op.instantanea.venceEnMs, ahoraMs) && !mantieneHorario(corte, op, ahoraMs)) return null;
       return {
         venceEnMs: op.instantanea.venceEnMs,
         retenida: reserva === null && retencionVigente(op.instantanea.venceEnMs, ahoraMs),
