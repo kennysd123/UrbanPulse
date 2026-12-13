@@ -1,15 +1,5 @@
-export type M04DiaSemana = 1 | 2 | 3 | 4 | 5 | 6 | 7;
-
-export interface M04Intervalo {
-  horaApertura: string;
-  horaCierre: string;
-  diaSiguiente: boolean;
-}
-
-export interface M04Dia {
-  diaSemana: M04DiaSemana;
-  intervalos: M04Intervalo[];
-}
+import type { M04Dia, M04DiaSemana } from "../../../shared/ux03";
+export type { M04Dia, M04Intervalo, M04DiaSemana } from "../../../shared/ux03";
 
 export interface M04Edicion {
   revisionEsperada: string | null;

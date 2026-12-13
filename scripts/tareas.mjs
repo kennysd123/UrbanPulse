@@ -29,6 +29,11 @@ function ejecutar(nombre, args, { cwd = raiz, env = {}, capturar = true } = {}) 
   });
   if (r.error) throw r.error;
   const salida = `${r.stdout ?? ""}${r.stderr ?? ""}`;
+  // Conservar los nombres TAP que quedarían fuera del extracto de una regresión larga.
+  if (capturar && salida.length > 20_000) {
+    const fallos = salida.slice(0, -20_000).match(/^\s*not ok .+$/gm);
+    if (fallos) console.error(fallos.join("\n"));
+  }
   if (capturar) process.stdout.write(salida.length > 20_000 ? `…\n${salida.slice(-20_000)}` : salida);
   const contar = (clave) => {
     const m = [...salida.matchAll(new RegExp(`^(?:# |ℹ )${clave} (\\d+)`, "gm"))];
@@ -147,6 +152,7 @@ function test() {
   ]) resultados.push(ejecutar(nombre, [join(frontend, "scripts", script)], { cwd: frontend }));
   resultados.push(ejecutar("Frontend: paginación de disponibilidad",
     ["--test", "--test-reporter=tap", join(frontend, "scripts", "test-availability-pagination.mjs")], { cwd: frontend }));
+  resultados.push(ejecutar("UX03-GEO01: contratos", ["--test", "--test-reporter=tap", join(raiz, "scripts", "test-ux03-contratos.mjs")]));
   resumir(resultados);
 }
 

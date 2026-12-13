@@ -1,14 +1,9 @@
+import type { Control, Lugar, M02Distrito, M04Dia } from "../../../shared/ux03";
 import type { M02Fotografia } from "./multimedia.https";
 
 export type M02Categoria = "cancha" | "karaoke" | "salon" | "recreo";
 
-export type M02Distrito =
-  | "ayacucho"
-  | "san_juan_bautista"
-  | "carmen_alto"
-  | "jesus_nazareno"
-  | "quinua"
-  | "andres_avelino_caceres";
+export type { M02Distrito } from "../../../shared/ux03";
 
 export type M02EstadoPublicacion = "borrador" | "publicado" | "retirado";
 
@@ -102,6 +97,7 @@ export interface M02Catalogo {
 }
 
 export interface M02Ficha {
+  atencionActual: { evaluadaEn: string; dias: M04Dia[] | null };
   establecimientoId: string;
   nombrePublico: string;
   categoria: M02Categoria;
@@ -121,7 +117,8 @@ export interface M02RespuestaFicha {
   establecimiento: M02Ficha;
 }
 
-export interface M02Propia {
+export interface M02Propia extends Partial<Control> {
+  atencionInformativa?: M04Dia[] | null;
   establecimientoId: string;
   nombrePublico: string;
   categoria: M02Categoria;
@@ -139,7 +136,7 @@ export interface M02ColeccionPropia {
   navegacion: M02Navegacion;
 }
 
-export interface M02Revision {
+export interface M02Revision extends Partial<Control> {
   establecimientoId: string;
   nombrePublico: string;
   categoria: M02Categoria;
@@ -161,6 +158,7 @@ export interface M02ColeccionRevision {
 }
 
 export interface M02Alta {
+  ubicacionConfirmada?: boolean;
   nombrePublico: string;
   categoria: M02Categoria;
   ubicacion: M02Ubicacion;
@@ -169,6 +167,10 @@ export interface M02Alta {
 }
 
 export interface M02Edicion {
+  versionEsperada?: number;
+  ubicacionConfirmada?: boolean;
+  solicitarCorreccion?: { ubicacion: Lugar; motivo: string };
+  atencionInformativa?: M04Dia[] | null;
   nombrePublico?: string;
   descripcionPublica?: string | null;
   ubicacion?: {
