@@ -321,7 +321,31 @@ export function OwnerResourcesHttpsListPage({
           >
             Ver establecimiento
           </a>
-          {establishment?.categoria === "cancha" && (
+          <a
+            href={`/cuenta/establecimientos/${encodeURIComponent(establecimientoId)}/disponibilidad`}
+            className="m02-btn m02-btn-secondary"
+            onClick={(e) => {
+              e.preventDefault();
+              onNavigate(`/cuenta/establecimientos/${encodeURIComponent(establecimientoId)}/disponibilidad`);
+            }}
+          >
+            Horarios
+          </a>
+          {!isRetired && establishment?.categoria === "cancha" && (
+            <a
+              href={`/cuenta/establecimientos/${encodeURIComponent(establecimientoId)}/espacio`}
+              className="m02-btn m02-btn-primary"
+              data-testid="ux03-unified-canchas-entry"
+              onClick={(e) => {
+                e.preventDefault();
+                onNavigate(`/cuenta/establecimientos/${encodeURIComponent(establecimientoId)}/espacio`);
+              }}
+            >
+              <M02Icon kind="add" size={16} />
+              <span>Registrar o configurar canchas</span>
+            </a>
+          )}
+          {isRetired && establishment?.categoria === "cancha" && (
             <a
               href={`/cuenta/establecimientos/${encodeURIComponent(establecimientoId)}/espacio`}
               className="m02-btn m02-btn-secondary"
@@ -333,7 +357,7 @@ export function OwnerResourcesHttpsListPage({
               Configuración de canchas
             </a>
           )}
-          {!isRetired && (
+          {!isRetired && establishment?.categoria !== "cancha" && (
             <a
               href={ownerResourceNewHttpsRoute(establecimientoId)}
               className="m02-btn m02-btn-primary"
@@ -401,7 +425,7 @@ export function OwnerResourcesHttpsListPage({
             <input
               id="res-filter-q"
               className="m02-input"
-              placeholder="Nombre o ID del recurso…"
+              placeholder="Buscar por nombre del recurso…"
               value={searchLocal}
               onChange={(e) => setSearchLocal(e.target.value)}
             />
@@ -457,14 +481,22 @@ export function OwnerResourcesHttpsListPage({
             </p>
             {items.length === 0 && !isRetired && (
               <a
-                href={ownerResourceNewHttpsRoute(establecimientoId)}
+                href={
+                  establishment?.categoria === "cancha"
+                    ? `/cuenta/establecimientos/${encodeURIComponent(establecimientoId)}/espacio`
+                    : ownerResourceNewHttpsRoute(establecimientoId)
+                }
                 className="m02-btn m02-btn-primary"
                 onClick={(e) => {
                   e.preventDefault();
-                  onNavigate(ownerResourceNewHttpsRoute(establecimientoId));
+                  onNavigate(
+                    establishment?.categoria === "cancha"
+                      ? `/cuenta/establecimientos/${encodeURIComponent(establecimientoId)}/espacio`
+                      : ownerResourceNewHttpsRoute(establecimientoId),
+                  );
                 }}
               >
-                Registrar primer recurso
+                {establishment?.categoria === "cancha" ? "Registrar mis canchas" : "Registrar primer recurso"}
               </a>
             )}
           </EmptyState>
@@ -489,7 +521,9 @@ export function OwnerResourcesHttpsListPage({
                   <tr key={r.recursoId}>
                     <td>
                       <strong>{r.nombre}</strong>
-                      <div className="m02-hint">{r.recursoId}</div>
+                      <div className="m02-hint">
+                        {r.activo ? "Habilitado en inventario" : "Pendiente de activar o configurar"}
+                      </div>
                     </td>
                     <td>{formatM03Modalidad(r.modalidad)}</td>
                     <td>{r.capacidadReferencial !== undefined ? `${r.capacidadReferencial} pers.` : "Sin especificar"}</td>

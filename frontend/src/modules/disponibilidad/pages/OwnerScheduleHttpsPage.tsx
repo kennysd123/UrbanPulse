@@ -46,6 +46,7 @@ import {
   summarizeWeekLines,
   validateWeeklySchedule,
 } from "../utils/weeklyScheduleValidator";
+import { IndividualCanchaScheduleSection } from "../components/IndividualCanchaScheduleSection";
 
 function formatEstado(estado: M02EstadoPublicacion): string {
   return M02_ESTADOS.find((e) => e.value === estado)?.label ?? estado;
@@ -129,6 +130,7 @@ export function OwnerScheduleHttpsPage({
   const [reloadTick, setReloadTick] = useState(0);
 
   const loadRef = useRef<AbortController | null>(null);
+  const generalEditorRef = useRef<HTMLDivElement | null>(null);
   const todayLima = useMemo(() => limaTodayIso(), []);
 
   useEffect(() => {
@@ -391,13 +393,25 @@ export function OwnerScheduleHttpsPage({
   if (establishment.categoria !== "cancha" || !serverSchedule) {
     return (
       <div className="m02-glass-card">
-        <EmptyState title="Modalidad no compatible">
+        <EmptyState title="Horario informativo de atención">
           <p style={{ margin: "0 0 12px" }}>
-            La programación semanal de 60 minutos está habilitada únicamente para establecimientos de categoría cancha.
+            Para establecimientos de {formatM02Categoria(establishment.categoria).toLowerCase()}, el horario semanal informativo de atención se gestiona desde la sección <strong>Horarios</strong> de la edición del establecimiento.
           </p>
-          <a href={availabilityEntryHttpsRoute} className="m02-btn m02-btn-secondary" onClick={(e) => { e.preventDefault(); onNavigate(availabilityEntryHttpsRoute); }}>
-            Elegir otra cancha
-          </a>
+          <div style={{ display: "flex", gap: 8, flexWrap: "wrap", justifyContent: "center" }}>
+            <a
+              href={`/cuenta/establecimientos/${encodeURIComponent(establecimientoId)}/editar?seccion=horarios`}
+              className="m02-btn m02-btn-primary"
+              onClick={(e) => {
+                e.preventDefault();
+                onNavigate(`/cuenta/establecimientos/${encodeURIComponent(establecimientoId)}/editar?seccion=horarios`);
+              }}
+            >
+              Configurar horario de atención
+            </a>
+            <a href={availabilityEntryHttpsRoute} className="m02-btn m02-btn-secondary" onClick={(e) => { e.preventDefault(); onNavigate(availabilityEntryHttpsRoute); }}>
+              Elegir otra cancha
+            </a>
+          </div>
         </EmptyState>
       </div>
     );
@@ -548,13 +562,12 @@ export function OwnerScheduleHttpsPage({
       )}
 
       {/* Editor semanal de 7 días ISO */}
-      <div className="m02-glass-card" style={{ display: "grid", gap: 14 }}>
+      <div ref={generalEditorRef} className="m02-glass-card" style={{ display: "grid", gap: 14 }}>
         <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "space-between", alignItems: "center", gap: 10 }}>
           <div>
-            <h2 style={{ margin: 0, fontSize: "1.08rem" }}>Horario semanal (hora de Lima, en horas exactas)</h2>
+            <h2 style={{ margin: 0, fontSize: "1.08rem" }}>Horario general de atención (hora de Lima, formato 12 h AM/PM)</h2>
             <span className="m02-hint">
-              UrbanPulse genera automáticamente bloques de 60 minutos desde este horario. No garantiza disponibilidad ni
-              reservas.
+              Define cuándo abre el establecimiento. Debajo podrás ajustar horarios individuales por cancha. No genera disponibilidad ficticia ni garantiza reservas.
             </span>
           </div>
           {!isRetired && (
@@ -571,7 +584,41 @@ export function OwnerScheduleHttpsPage({
                 className="m02-btn m02-btn-secondary"
                 onClick={() => setDias((d) => copyDayToWeekdays(d, 1))}
               >
-                Copiar a lunes–viernes
+                Aplicar a días laborables
+              </button>
+              <button
+                type="button"
+                className="m02-btn m02-btn-secondary"
+                onClick={() =>
+                  setDias((prev) => {
+                    const sab = prev.find((d) => d.diaSemana === 6);
+                    if (!sab) return prev;
+                    return prev.map((d) =>
+                      d.diaSemana === 7
+                        ? { ...d, intervalos: sab.intervalos.map((x) => ({ ...x })) }
+                        : d,
+                    );
+                  })
+                }
+              >
+                Aplicar al fin de semana
+              </button>
+              <button
+                type="button"
+                className="m02-btn m02-btn-secondary"
+                onClick={() =>
+                  setDias(
+                    ISO_DAY_LABELS.map(({ dia }) => ({
+                      diaSemana: dia,
+                      intervalos: [
+                        { horaApertura: "00:00", horaCierre: "12:00", diaSiguiente: false },
+                        { horaApertura: "12:00", horaCierre: "00:00", diaSiguiente: true },
+                      ],
+                    })),
+                  )
+                }
+              >
+                Atención continua (24 h)
               </button>
               <button
                 type="button"
@@ -702,8 +749,13 @@ export function OwnerScheduleHttpsPage({
                               }))
                             }
                           />
-                          <span>+1 día</span>
+                          <span>del día siguiente</span>
                         </label>
+                        {it.diaSiguiente && (
+                          <span className="m02-badge is-neutral">
+                            {nombre} · {formatearHora(it.horaApertura)} – {formatearHora(it.horaCierre)} del día siguiente
+                          </span>
+                        )}
                         {!isRetired && dayObj.intervalos.length > 1 && (
                           <button
                             type="button"
@@ -800,6 +852,19 @@ export function OwnerScheduleHttpsPage({
           )}
         </div>
       </div>
+
+      {/* Horarios individuales y compartidos por cancha (Mandato §14 y §15) */}
+      <IndividualCanchaScheduleSection
+        establecimientoId={establecimientoId}
+        serverSchedule={serverSchedule}
+        generalDraftDias={dias}
+        disabled={isRetired || operationsSuspended}
+        isSessionActive={() => status === "authenticated" && isAuthorized && !operationsSuspended}
+        onAuthError={handleAuthError}
+        onScrollToGeneral={() => {
+          generalEditorRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+        }}
+      />
 
       {/* UI-P12C V2: Confirmación de programación */}
       <ConfirmModal open={confirmOpen} title={confirmModeTitle} onClose={() => !saving && setConfirmOpen(false)}>
