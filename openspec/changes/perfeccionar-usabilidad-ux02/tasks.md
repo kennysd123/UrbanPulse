@@ -28,7 +28,7 @@ Las tareas se marcan solo con evidencia. La sección «Evidencia» al final resu
   - invariantes principal y divisiones con Reservas, retenciones y compromisos.
 
   Evidencia: `backend/test/ux02/canchas-ux02.test.ts` (7 pruebas), con la composición HTTPS real y SQLite v8. Las pruebas del rechazo de un horario cambiado y de la ausencia de duplicados se apoyan en la idempotencia y en `nombre_duplicado`.
-- [ ] 1.8 [A] Asistente de canchas con la operación compuesta y la declaración. No se habilita antes de 1.4 ni de la entrega del contrato.
+- [x] 1.8 [A] Asistente de canchas con la operación compuesta y la declaración. No se habilita antes de 1.4 ni de la entrega del contrato. Evidencia consolidada en CONSOLIDATED-MAIN-RELEASE-01 (2026-12-12): frontend F2 `d452b13` integrado en `a1aa73b` (tarea 6.6) y ajustado en R3 (sección 8); E2E en Chrome B1/B2 (alta independiente con declaración, asistente divisible, persistencia, sin duplicados) y capturas `alta-independiente-390.png` y `asistente-paso5-1280.png` en `_runtime/UX02/integracion/evidencias/`. La observación posterior del responsable sobre su dificultad de uso se traslada a UX03-GEO01; no se declara resuelta.
 
 ## 2. B2 · Horarios y tarifas
 
@@ -41,19 +41,19 @@ Las tareas se marcan solo con evidencia. La sección «Evidencia» al final resu
   - compromiso externo;
   - cambio de disponibilidad antes de retener;
   - regresión de la agenda y de `condiciones-gras`.
-- [ ] 2.4 [A] Tabla única «Horarios y tarifas» alimentada por la consulta y selección por `condiciones-gras`.
+- [x] 2.4 [A] Tabla única «Horarios y tarifas» alimentada por la consulta y selección por `condiciones-gras`. Evidencia consolidada en CONSOLIDATED-MAIN-RELEASE-01 (2026-12-12): frontend F2 `d452b13` integrado en `a1aa73b` (tarea 6.6) y ajustado en R3 (sección 8); E2E B4/B5/B6 (tabla única, 2 bloques, total, adelanto y saldo, sin retención al seleccionar, checkout de demostración y confirmación) y capturas `horarios-tarifas-360.png` y `horarios-tarifas-seleccion-1280.png`.
 
 ## 3. B3 · Reservas del propietario
 
 - [x] 3.1 [C] Filtros `desde`, `hasta` y `recursoId` en el SQL antes de paginar, con un cursor ligado a los filtros.
 - [x] 3.2 [C] Pruebas (`horarios-reservas-ux02.test.ts`, B3, y `rango-civil-reservas.test.ts`): rango, cruce de medianoche, 31 y 32 días, `hasta` sin `desde`, parámetros repetidos, cursor incompatible, paginación filtrada, recurso ajeno, compatibilidad sin filtros y listado del cliente sin cambios.
-- [ ] 3.3 [A] Agenda «Hoy», «Mañana», fecha y rango por cancha, con acceso a los compromisos externos CF01.
+- [x] 3.3 [A] Agenda «Hoy», «Mañana», fecha y rango por cancha, con acceso a los compromisos externos CF01. Evidencia consolidada en CONSOLIDATED-MAIN-RELEASE-01 (2026-12-12): frontend F2 `d452b13` integrado en `a1aa73b` (tarea 6.6) y ajustado en R3 (sección 8); E2E C1 (Hoy/Mañana y cancha aplicados en el servidor) y C3 (compromiso telefónico por la interfaz), tareas 8.5 y 9.7, y capturas `agenda-propietario-390.png` y `agenda-operativa-768.png`.
 
 ## 4. B4 · Identidad y Mi cuenta
 
 - [x] 4.1 [C] `correo` en el principal de `GET` y `POST /usuarios/sesion`, y en OpenAPI.
 - [x] 4.2 [C] Pruebas (`usuarios-https.test.ts`): el correo es del propio usuario, la sesión revocada no lo expone y no se exponen secretos.
-- [ ] 4.3 [A] Mi cuenta por roles con el correo, sin formularios de perfil (DH-UX02-06 diferida).
+- [x] 4.3 [A] Mi cuenta por roles con el correo, sin formularios de perfil (DH-UX02-06 diferida). Evidencia consolidada en CONSOLIDATED-MAIN-RELEASE-01 (2026-12-12): frontend F2 `d452b13` integrado en `a1aa73b` (tarea 6.6) y ajustado en R3 (sección 8); E2E A1/A2 (Mi cuenta de ambos roles) y capturas `cuenta-cliente-390.png` y `cuenta-propietario-360.png`. El perfil editable sigue diferido (7.1).
 
 ## 5. B5 · Transversal
 
@@ -62,7 +62,7 @@ Las tareas se marcan solo con evidencia. La sección «Evidencia» al final resu
   - una ruta dentro del repositorio se rechaza;
   - `Cert:\CurrentUser\Root` tiene 53 certificados antes y después.
 - [x] 5.2 [C] `.gitattributes` `eol=lf` focalizado para los dos archivos de huella de `test-m05b`. Acreditar 30/30 en Windows y con materialización LF. Windows: 30/30. LF: 30/30 sobre `git -c core.autocrlf=false archive` del commit `87259ef`, con 0 bytes CR en los dos archivos.
-- [ ] 5.3 [A] Formato es-PE, 12 horas, terminología, iconos del login, accesibilidad y diseño adaptable.
+- [x] 5.3 [A] Formato es-PE, 12 horas, terminología, iconos del login, accesibilidad y diseño adaptable. Evidencia consolidada en CONSOLIDATED-MAIN-RELEASE-01 (2026-12-12): frontend F2 `d452b13` integrado en `a1aa73b` (tarea 6.6) y ajustado en R3 (sección 8); corrección de 12 horas `320d603`, retirada de textos técnicos (8.8), suite frontend UX02 35/35 (9.8) y recorridos en 360, 390, 768 y 1280 px sin desborde ni errores de consola.
 
 ## 6. OpenAPI, integración y Verify
 
@@ -255,3 +255,11 @@ Claude Code como único agente, en la rama `maintenance/repository-cleanup` sobr
   | Base del responsable | sin abrir ni modificar (hash y fecha idénticos); copia: `integrity_check` ok, `user_version` 8 |
 
   La huella de composición cambia con cualquier cambio del backend: el próximo `npm run dev` del responsable volverá a emitir la acreditación OBS01 de la demostración, como en cada cambio anterior.
+
+## 12. Sync en `main` (`CONSOLIDATED-MAIN-RELEASE-01`, 2026-12-12)
+
+Claude Code como único agente, con la autorización consolidada del responsable para Sync y Archive de los changes elegibles.
+
+- [x] 12.1 [C] Tareas [A] 1.8, 2.4, 3.3, 4.3 y 5.3 marcadas con la evidencia ya registrada en 6.6, 8 y 9.8. No se ejecutaron recorridos nuevos.
+- [x] 12.2 [C] Sync de los siete deltas en `openspec/specs/`, primero en el orden de dependencia UX02 → ADM01, con el motor de `openspec archive` 1.13.1 sobre una copia temporal (+12 requisitos añadidos y 4 modificados) y traslado solo de `openspec/specs/`. Capacidades nuevas `consulta-horarios-tarifas-gras` y `consulta-reservas-gras`, con su `Purpose` redactado. `openspec validate --all --strict`: 55/55.
+- [ ] 12.3 Archive: **no ejecutado**. Las tareas 7.1–7.4 están abiertas por definición (perfil editable diferido, B6, deshacer divisiones y cambio de horario con compromisos futuros, PC-05/RF13/ADR-012/M08). No son entregables de UX02, pero marcarlas o reclasificarlas para archivar requiere una decisión del responsable. El change queda abierto en `main` con sus specs ya sincronizadas; al archivarlo, usar el flujo que reconoce el Sync previo (sin volver a aplicar los deltas).

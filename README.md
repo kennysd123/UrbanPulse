@@ -90,6 +90,10 @@ La configuración por defecto funciona sin archivo. Para cambiarla, copie `urban
 | `registroClientes` | `false` | Permite el autorregistro de clientes desde la web. |
 | `swagger` | `true` | Publica Swagger UI en `/docs`. |
 | `sesionMinutos` | `60` | Vigencia de la sesión. |
+| `multimedia` | `local` | Almacén de fotografías (ADR-015): `local` (en `<runtime>/multimedia`), `r2` (Cloudflare R2, bucket privado; el backend entrega las imágenes) o `deshabilitado`. |
+| `multimediaDirectorio` | `null` | Carpeta del almacén `local` si no se usa `<runtime>/multimedia`. Fuera del repositorio. |
+| `multimediaArchivoR2` | `null` | Con `r2`: **ruta** de un archivo privado fuera del repositorio con las credenciales. El lanzador no muestra sus valores; nunca copie credenciales en la configuración. |
+| `multimediaPrefijo` | `null` | Prefijo de las claves de objeto (por defecto `urbanpulse/<entorno>`). Use uno distinto por runtime cuando varios comparten bucket. |
 
 Las rutas relativas se resuelven desde la raíz del repositorio; no hay rutas absolutas obligatorias. Las claves desconocidas se rechazan. La configuración no admite secretos: el entorno `sandbox` y el futuro `produccion` no se pueden iniciar desde estos comandos (el backend rechaza `produccion` mientras no esté habilitado).
 
@@ -109,7 +113,9 @@ Las rutas relativas se resuelven desde la raíz del repositorio; no hay rutas ab
 | `npm run stop` | Detiene solo los procesos registrados por el lanzador (verifica PID, hora de inicio y línea de órdenes), con cierre ordenado del backend; comprueba que los puertos quedan libres. Repetirlo es seguro. Nunca toca la base de datos. |
 | `npm run status` | Muestra procesos, puertos, sondas HTTPS, base de datos y URLs: `EN EJECUCION`, `PARCIAL` o `DETENIDO`. |
 | `npm run build` | Compila el backend y el frontend (comprobación de tipos y paquete de producción de Vite). |
-| `npm test` | Ejecuta las suites automatizadas (backend, M05-B, M08, fronteras, UX02, CF01, M08 frontend, A5.2, Incremento B y paginación de disponibilidad) y muestra un resumen. M08 necesita la huella CF01 previa: se toma de `URBANPULSE_CF01_HUELLA_PREVIA` (64 hex) o, si no existe, se deriva como en CI compilando el commit de referencia `CF01_REFERENCE_SHA` de `.github/workflows/ci.yml`. Si no puede obtenerse, M08 se informa como omitida; `npm test -- --estricto` convierte la omisión en fallo. |
+| `npm run configuracion` | Muestra la configuración efectiva (sin valores secretos). |
+| `npm run aprovisionar -- <correo> [administrador\|propietario]` | Da de alta una cuenta administradora o propietaria en la base existente del entorno, con la contraseña por entrada oculta (no queda en argumentos, variables ni historial). Requiere una base ya creada por `npm run dev`. |
+| `npm test` | Ejecuta las suites automatizadas (backend, M05-B, M08, fronteras, UX02, CF01, M08 frontend, A5.2, Incremento B, ADM01, ADM01-E y paginación de disponibilidad; las fotografías usan almacenes aislados, nunca R2) y muestra un resumen. M08 necesita la huella CF01 previa: se toma de `URBANPULSE_CF01_HUELLA_PREVIA` (64 hex) o, si no existe, se deriva como en CI compilando el commit de referencia `CF01_REFERENCE_SHA` de `.github/workflows/ci.yml`. Si no puede obtenerse, M08 se informa como omitida; `npm test -- --estricto` convierte la omisión en fallo. |
 
 ### URLs (configuración por defecto)
 
@@ -125,12 +131,15 @@ Solo existen en una base de `demostracion` sembrada por el lanzador; son datos d
 |---|---|---|
 | Propietario | `propietario@urbanpulse.test` | `DemoUrbanPulse2026!` |
 | Cliente | `cliente@urbanpulse.test` | `DemoUrbanPulse2026!` |
+| Administrador | `administrador@urbanpulse.test` | `DemoUrbanPulse2026!` |
 
 Con `registroClientes: true` se pueden registrar más clientes desde la web.
 
 ### Preservación de datos
 
-- La base SQLite vive en `<runtime>/urbanpulse.sqlite`, fuera del repositorio, y **nunca se versiona**.
+- La base SQLite vive en `<runtime>/urbanpulse.sqlite`, fuera del repositorio, y **nunca se versiona**. La versión de esquema vigente es la 10.
+- Si `runtime` apunta a una base de una versión anterior, el backend la **migra al arrancar**, después de una copia consistente (`VACUUM INTO`) junto a la base. Para no migrar una base personal, apunte `runtime` a otra carpeta.
+- Las fotografías viven en el almacén configurado y sus metadatos en la base: copie o restaure siempre ambos juntos y con el mismo prefijo.
 - `npm run dev` no reinicia ni borra la base: si ya existe, se conserva con todas sus Reservas y solo se vuelve a emitir la acreditación sintética del proveedor de demostración.
 - `npm run stop` cierra el backend de forma ordenada (cierra la base antes de terminar). Para copiar la base, hágalo con el sistema detenido.
 - Para empezar de cero, detenga el sistema y use otra carpeta `runtime`; los comandos no borran datos.
@@ -171,7 +180,7 @@ No son la forma de ejecutar UrbanPulse y no forman parte de `npm run dev`:
 
 - Solo ejecución local con datos sintéticos; sin despliegue de producción.
 - Pagos: solo el proveedor simulado de demostración. Los pagos reales y la integración real con Mercado Pago no están habilitados (ADR-012 propuesta; M08 2.21/2.26 pendientes).
-- Siguen abiertos, entre otros: PC-05 (garantía de concurrencia), RF13 (cancelación), B6, DH-UX02-06, nuevo panel o cuentas de administrador y automatización de validaciones de operador.
+- Siguen abiertos, entre otros: PC-05 (garantía de concurrencia), RF13 (cancelación), B6, DH-UX02-06 y automatización de validaciones de operador. El siguiente incremento es UX03-GEO01 ([backlog](Doc/05-planificacion/02-proyecto-final/BACKLOG-UX03-GEO01.md)).
 - El piloto de notificaciones de agenda con Socket.IO (ADR-013) y las solicitudes de evento del Sprint 02 solo están disponibles con su punto de entrada histórico; no forman parte de la composición oficial.
 
 ## Piloto histórico de notificaciones de agenda (Sprint 02, Windows PowerShell)

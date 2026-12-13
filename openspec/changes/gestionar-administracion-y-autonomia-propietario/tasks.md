@@ -37,7 +37,7 @@ Las tareas solo se ejecutan tras la aprobación consolidada registrada en [appro
 - [x] 3.5 [F] Panel del propietario: reorganización de canchas, conflictos de horario, estado administrativo, observaciones y edición publicada. El editor avanzado sale de la navegación del propietario.
 - [x] 3.6 [I] Integración `--no-ff` en `integration/adm01`. E2E de los escenarios A–G en el runtime integrado.
 - [x] 3.7 [I] Regresión integrada (§9 del diseño), OpenSpec estricto, `git diff --check` y gitleaks.
-- [ ] 3.8 [I] Entrega para la validación personal del responsable. Commit, push, merge, Sync y Archive solo con autorizaciones separadas.
+- [ ] 3.8 [I] Entrega para la validación personal del responsable. Commit, push, merge, Sync y Archive solo con autorizaciones separadas. **2026-12-12:** entrega realizada; aceptación personal **parcial** registrada en `approval.md` (integración en `main` autorizada, seis observaciones trasladadas a UX03-GEO01). Abierta hasta la aceptación definitiva: el responsable no comunicó comprobaciones personales del panel administrativo.
 
 ## Estado de ejecución (2026-12-11)
 
@@ -111,9 +111,9 @@ Pendiente: 3.8, la aceptación personal del responsable en el runtime de validac
 - [x] 4.7 [B] Regresión global del backend y ajustes de las pruebas que fijan v9 o el inventario de operaciones (1925: 1921 aprobadas, 0 fallidas, 4 omitidas; M05-B 30/30; M08 133/133).
 - [x] 4.8 [I] Prueba acotada en R2 y recorrido integrado por la API con R2.
 - [x] 4.9 [F] Frontend según el mandato ADM01-E (asistente, edición, recursos, asistente compuesto, portal, revisión, 24.2, 24.3, 24.7 y suite `adm01-e-*`). Integrado (`0467c0f`) con los ajustes de integración §6–§8 y la suite en `npm test` y CI.
-- [ ] 4.10 [I] Observaciones 24.4, 24.5 y 24.6. 24.4 acreditada (prueba automatizada y E2E: 23 cuentas → 20 + 3); 24.6 se conserva como D-08 con explicación al propietario; **24.5 pendiente de ejecución manual por el responsable** (contraseña con entrada oculta; procedimiento en la guía de aceptación).
+- [ ] 4.10 [I] Observaciones 24.4, 24.5 y 24.6. 24.4 acreditada (prueba automatizada y E2E: 23 cuentas → 20 + 3); 24.6 se conserva como D-08 con explicación al propietario; **24.5 pendiente de ejecución manual por el responsable** (contraseña con entrada oculta; procedimiento en la guía de aceptación). Sin evidencia de su ejecución al 2026-12-12: se conserva el procedimiento manual (`npm run aprovisionar`).
 - [x] 4.11 [I] Integración en `integration/adm01`, regresión integrada, OpenSpec estricto, gitleaks, `git diff --check`, paridad del proxy, E2E con navegador y runtime de aceptación.
-- [ ] 4.12 [I] Entrega para la validación personal del responsable.
+- [ ] 4.12 [I] Entrega para la validación personal del responsable. **2026-12-12:** aceptación personal **parcial** registrada (registro inicial del establecimiento y fotografías valorados favorablemente; observaciones pendientes en UX03-GEO01). Abierta hasta la aceptación definitiva.
 
 ### Verificación del backend ADM01-E (`claude/adm01-e-multimedia`, 2026-12-12)
 
@@ -138,3 +138,10 @@ Pendiente: 3.8, la aceptación personal del responsable en el runtime de validac
 | E2E con Chrome (CDP), R2 real, sesiones independientes, 1280 y 360 px | A 10/10 + 9/9 · B–D 14/14 + 14/14 · E 8/8 + 8/8 · F (§6 con y sin configuración, compuesta sin cruces) 10/10 · G–I 40/40 · reserva, pago de demostración y confirmación 5/5 · Mis reservas y agenda 8/8 · J (24.7, 24.4) · K 3/3 · fallos de red 5/5 · limpieza 4/4 (prefijo de pruebas vacío) |
 | Fallo del almacenamiento (proveedor local aislado, no R2) | 4/4: error claro y reintentable, sin fotos a medias, recuperación sin duplicar |
 | Runtime de aceptación | Base limpia v10, R2 con prefijo exclusivo `urbanpulse/aceptacion-adm01-e/` (vacío al inicio), tres cuentas verificadas; pendiente la aceptación personal (4.12) |
+
+## 5. Consolidación en `main` (`CONSOLIDATED-MAIN-RELEASE-01`, 2026-12-12)
+
+- [x] 5.1 [I] Aceptación personal parcial registrada en `approval.md`, sin declarar resueltas las observaciones.
+- [x] 5.2 [I] Gitleaks del rango `f7ee11f..6319fe2`: un hallazgo `generic-api-key` en `85a83af`, `frontend/tests/adm01-e-cola-y-contratos.test.ts:168`, valor sintético de la cabecera `Idempotency-Key` de una prueba con `fetch` simulado (no es una credencial). Se sustituyó el literal del árbol actual por un valor de baja entropía (suite ADM01-E 16/16) y se registró la huella exacta del commit histórico en `.gitleaksignore`; el rango queda sin hallazgos.
+- [x] 5.3 [I] Sync en `openspec/specs/` después de UX02 (+20 requisitos añadidos y 8 modificados). El motor de OpenSpec rechazó el MODIFIED de «Declaración operativa del propietario sobre compromisos externos» porque el delta renombraba el escenario «Renovación ante un cambio de contexto» que añadió UX02; se conserva el título histórico con el contenido de D-07 (el cambio de revisión espacial exige una declaración nueva; el horario ya no forma parte del contexto). `openspec validate --all --strict`: 55/55.
+- [ ] 5.4 Archive: no elegible mientras 3.8, 4.10 y 4.12 sigan abiertas.

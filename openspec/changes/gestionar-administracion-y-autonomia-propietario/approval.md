@@ -46,6 +46,23 @@
 | D-19 | Aprobada (mandato ADM01-E) | Observaciones ADM01: 24.1 corregida en el contrato (la ficha devolvía siempre `horariosAtencion: []`; ahora proyecta el horario vigente); 24.2 y 24.3 en el frontend; 24.4 paginación con más de 20 cuentas sintéticas; 24.5 aprovisionamiento interactivo o procedimiento manual; 24.6 revisión del límite de vigencia del retiro programado sin debilitar garantías; 24.7 se conserva el aviso de horas nuevas. |
 | D-20 | Aprobada (mandato ADM01-E) | Experiencia: asistente de seis pasos con Fotografías opcional, creación del borrador antes de cargar, reintento individual, vocabulario natural sin términos técnicos, identidad púrpura y horas en 12 h. Mandato frontend entregado a Antigravity en `_runtime/ADM01-E/MANDATO-FRONTEND-ADM01-E.md`. |
 
+## Aceptación personal parcial e integración en `main` (2026-12-12)
+
+- Autorización: mandato `URBANPULSE — ADM01 + ADM01-E — CONSOLIDATED-MAIN-RELEASE-01` del 12/12/2026. El responsable revisó personalmente el candidato `6319fe2` (tree `4768742`) y autoriza incorporarlo a `main` antes de comenzar nuevas funcionalidades, con Sync y Archive de los changes elegibles, commits, push normal a `origin/main` y verificación de CI.
+- **Alcance de la aceptación: parcial.** No es una aprobación incondicional de todos los escenarios de aceptación ni la aceptación definitiva de todas las tareas OpenSpec. Este registro reproduce lo comunicado por el responsable y no añade comprobaciones que no realizó.
+- Aspectos valorados favorablemente:
+  - el proceso inicial de registro del establecimiento resulta adecuado;
+  - la incorporación de fotografías constituye una mejora favorable;
+  - conviene integrar la versión actual en `main` antes de desarrollar nuevas funcionalidades.
+- Observaciones pendientes (trasladadas al backlog de UX03-GEO01, [`Doc/05-planificacion/02-proyecto-final/BACKLOG-UX03-GEO01.md`](../../../Doc/05-planificacion/02-proyecto-final/BACKLOG-UX03-GEO01.md); ninguna se declara resuelta):
+  1. el registro de recursos resulta poco intuitivo;
+  2. la configuración de canchas presenta una dificultad de uso considerable;
+  3. durante la edición de establecimientos no se pudo activar o configurar adecuadamente la comunicación mediante WhatsApp (incidencia funcional pendiente de diagnóstico; no se presume su causa);
+  4. el propietario necesita configurar y editar los horarios de atención del establecimiento;
+  5. se requiere un proveedor de mapas para seleccionar la ubicación de los establecimientos y facilitar que los clientes lleguen a ellos;
+  6. se requiere mejorar la continuidad entre registro de recursos, configuración de canchas, horarios, tarifas y activación.
+- Efecto sobre las tareas: 3.8 y 4.12 registran la aceptación parcial y siguen abiertas hasta la aceptación definitiva; 4.10 sigue abierta porque 24.5 (aprovisionamiento interactivo con contraseña oculta) no fue ejecutado por el responsable ni acreditado por el agente. El change queda abierto en `main` y **no se archiva**; sus deltas se sincronizaron en `openspec/specs/` después de los de UX02.
+
 ## Contradicción resuelta
 
 - **Fuentes:** `Doc/01-analisis-de-sistema/01-actores.md` (notas), HU11 en `02-historias-del-usuarios.md` y `AGENTS.md` §4.
@@ -58,3 +75,4 @@
 - 2026-12-11 · Diagnose + Propose (mandato `ADM01 — ADMINISTRATION-OWNER-AUTONOMY-COHESIVE-BLOCK-01`). Change creado con `openspec new change`.
 - 2026-12-11 · Aprobación consolidada (`CONSOLIDATED-APPROVAL-APPLY-VERIFY-01`). Precisiones incorporadas a proposal, design, tasks y deltas; validación estricta; inicio de Apply.
 - 2026-12-12 · Ampliación ADM01-E (`MEDIA-R2-COHESIVE-APPLY-VERIFY-01`): D-13–D-20, HU17, RF23 y ADR-015; deltas de establecimientos y recursos (backend y web); Apply backend y mandato frontend.
+- 2026-12-12 · Aceptación personal parcial e integración en `main` (`CONSOLIDATED-MAIN-RELEASE-01`): observaciones trasladadas a UX03-GEO01; Sync de los deltas tras UX02 (con el título histórico del escenario «Renovación ante un cambio de contexto» conservado en el delta de disponibilidad); sin Archive.

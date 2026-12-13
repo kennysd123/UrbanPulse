@@ -138,7 +138,7 @@ El sistema SHALL NOT aceptar declaraciones sobre establecimientos ajenos, SHALL 
 - **WHEN** existe una declaración registrada antes de ADM01 con el contexto que incluía la revisión de horario, y no está revocada ni vencida
 - **THEN** sigue concediendo cobertura en su misma ventana si la instancia, la procedencia y la revisión espacial coinciden; si está vencida, revocada o su procedencia cambió, no concede cobertura.
 
-#### Scenario: Renovación ante un cambio de revisión espacial
+#### Scenario: Renovación ante un cambio de contexto
 
 - **WHEN** el titular registra una revisión espacial nueva
 - **THEN** la declaración de la revisión anterior no cubre la nueva y la operación compuesta registra la declaración correspondiente.

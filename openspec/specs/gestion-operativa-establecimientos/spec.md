@@ -22,7 +22,7 @@ El perfil HTTPS SHALL permitir alta mediante `POST /api/v1/propietario/estableci
 
 ### Requirement: Consultas y edición propias
 
-El perfil HTTPS SHALL permitir listar y consultar establecimientos propios de los tres estados y editar borradores propios con permiso, con la excepción de revocación de contacto publicado descrita abajo. SHALL verificar vigencia del permiso y titularidad en la transacción de escritura. El 404 de recurso ajeno, ausente o carente de evidencia SHALL ser uniforme. Un propietario que solicita editar un registro propio fuera de borrador SHALL recibir 409 salvo la revocación acotada de contacto de un publicado. La edición parcial SHALL preservar omisiones y tratar `null` como eliminación solo en opcionales autorizados. Fuentes HU06/RF08 y precedencia RF08.
+El perfil HTTPS SHALL permitir listar y consultar establecimientos propios de los tres estados y editar borradores propios con permiso, con las excepciones de revocación de contacto publicado y de edición publicada limitada descritas abajo. SHALL verificar vigencia del permiso y titularidad en la transacción de escritura. El 404 de recurso ajeno, ausente o carente de evidencia SHALL ser uniforme. Un propietario que solicita editar un registro propio retirado SHALL recibir 409. En un registro publicado, el propietario SHALL poder editar únicamente `nombrePublico`, `descripcionPublica` y `ubicacion.referencia`, con un evento que conserve valores anteriores, actor y fecha; dirección, distrito, coordenadas y cualquier otro campo SHALL recibir 409 salvo la revocación acotada de contacto. La edición publicada SHALL NOT alterar importes, condiciones ni datos de Reservas existentes, ni la procedencia técnica de la ficha. La edición parcial SHALL preservar omisiones y tratar `null` como eliminación solo en opcionales autorizados. La consulta propia SHALL incluir el estado administrativo y las observaciones abiertas. Fuentes HU06/RF08, precedencia RF08 y D-12 de ADM01 (aprobada el 11/12/2026).
 
 #### Scenario: Aislamiento y paginación
 
@@ -34,9 +34,14 @@ El perfil HTTPS SHALL permitir listar y consultar establecimientos propios de lo
 - **WHEN** se acredita inicialmente titularidad pero deja de ser verificable antes del efecto
 - **THEN** la escritura no confirma cambios y conserva el 404 neutro aplicable.
 
+#### Scenario: Edición publicada limitada
+
+- **WHEN** el titular de un establecimiento publicado cambia su nombre público y su referencia, o intenta cambiar su dirección o distrito
+- **THEN** el primer cambio se aplica con un evento que conserva los valores anteriores y sin alterar la procedencia técnica, las acreditaciones ni las declaraciones; el segundo recibe 409 sin cambios.
+
 ### Requirement: Revisión administrativa y transiciones acotadas
 
-El administrador con permiso específico SHALL poder listar y consultar establecimientos bajo RF15. Un administrador con permiso de publicación SHALL poder transicionar borrador a publicado solo si constan nombre, categoría, distrito, dirección y titularidad acreditada. Un administrador con permiso de retirada SHALL poder transicionar publicado a retirado con motivo registrado. La transición SHALL cotejar estado esperado y estado vigente, revalidar permiso y guardas, y conservar fecha, actor, transición y motivo aplicable junto al efecto. El incremento SHALL excluir otras transiciones y gestión de usuarios. Fuentes HU11/RF15 y ADR-007.
+El administrador con permiso específico SHALL poder listar y consultar establecimientos bajo RF15, con búsqueda por nombre o descripción y por ubicación, filtros por distrito, estado de publicación, estado administrativo y observación abierta, y con los datos mínimos del titular (identificador, correo y estado de su cuenta). Un administrador con permiso de publicación SHALL poder transicionar borrador a publicado solo si constan nombre, categoría, distrito, dirección y titularidad acreditada y la ficha no está suspendida. Un administrador con permiso de retirada SHALL poder transicionar publicado a retirado con motivo registrado. La transición SHALL cotejar estado esperado y estado vigente, revalidar permiso y guardas, y conservar fecha, actor, transición y motivo aplicable junto al efecto. Al publicar, las observaciones abiertas SHALL cerrarse en la misma transacción. Las respuestas administrativas SHALL NOT incluir el contacto privado, datos de cobro ni datos de clientes. El administrador SHALL NOT adquirir titularidad, operar el establecimiento ni obtener permisos financieros. Las transiciones no enumeradas en este requisito y en el estado administrativo reversible quedan excluidas. Fuentes HU11/RF15, ADR-007 y D-04 de ADM01 (aprobada el 11/12/2026).
 
 #### Scenario: Publicación y retirada con historial
 
@@ -48,19 +53,34 @@ El administrador con permiso específico SHALL poder listar y consultar establec
 - **WHEN** un principal carece de permiso específico o dos operaciones compiten con el mismo estado esperado
 - **THEN** se deniega el acceso insuficiente, a lo sumo un efecto se confirma para ese estado y la transición obsoleta recibe 409 sin duplicar historial.
 
+#### Scenario: Búsqueda y filtros administrativos
+
+- **WHEN** el administrador filtra por `estado=borrador` y busca por una parte del nombre
+- **THEN** recibe solo los borradores coincidentes con el correo de su titular, sin contacto privado.
+
+#### Scenario: Publicación de una ficha suspendida
+
+- **WHEN** el administrador intenta publicar un borrador suspendido
+- **THEN** recibe `409 establecimiento_suspendido` y el borrador se conserva.
+
 ### Requirement: Catálogo y ficha de publicados
 
-El catálogo y la ficha SHALL leer publicaciones desde la fuente relacional, con paginación determinista y filtros base de texto, categoría, distrito y ubicación en catálogo. Las lecturas iniciadas después del COMMIT de retirada SHALL excluir el establecimiento, y la ficha SHALL responder 404 uniforme para borrador, retirado o inexistente. La ubicación SHALL conservar dirección civil y coordenadas únicamente como par opcional. La publicación SHALL seguir siendo informativa. Fuentes RF01/HU01, RF02/HU02 y alcance de retirada de ADR-010. RF16 permanece parcial.
+El catálogo y la ficha SHALL leer publicaciones desde la fuente relacional, con paginación determinista y filtros base de texto, categoría, distrito y ubicación en catálogo. Las lecturas iniciadas después del COMMIT de retirada o de suspensión administrativa SHALL excluir el establecimiento, y la ficha SHALL responder 404 uniforme para borrador, retirado, suspendido o inexistente. La ubicación SHALL conservar dirección civil y coordenadas únicamente como par opcional. La publicación SHALL seguir siendo informativa. La ficha SHALL proyectar el horario semanal **vigente** del establecimiento (`horariosAtencion`), agrupando días consecutivos con el mismo intervalo, omitiendo los días cerrados e indicando el cruce de medianoche; sin horario vigente SHALL devolver una lista vacía y SHALL NOT inventar horarios. Un fallo al leer el horario SHALL NOT impedir la ficha. Fuentes RF01/HU01, RF02/HU02, alcance de retirada de ADR-010, D-04 de ADM01 y D-19 de ADM01-E (observación 24.1). RF16 permanece parcial.
 
 #### Scenario: Visibilidad observada después de transición
 
-- **WHEN** un mismo establecimiento pasa de borrador a publicado y de publicado a retirado
-- **THEN** solo aparece mientras está publicado y nuevas lecturas posteriores a la retirada excluyen la ficha y su contacto.
+- **WHEN** un mismo establecimiento pasa de borrador a publicado, se suspende, se reactiva y pasa de publicado a retirado
+- **THEN** solo aparece mientras está publicado y activo, y nuevas lecturas posteriores a la suspensión o la retirada excluyen la ficha y su contacto.
 
 #### Scenario: Ficha informativa sin dependencias operativas
 
 - **WHEN** un borrador cumple los mínimos de publicación y carece de recursos, disponibilidad o condiciones financieras
 - **THEN** se puede publicar informativamente sin habilitar una reserva o pago y sin simular datos inexistentes.
+
+#### Scenario: Horario de atención publicado
+
+- **WHEN** un establecimiento publicado tiene un horario vigente de lunes a viernes de 08:00 a 23:00 y sábado y domingo de 07:00 a 01:00 del día siguiente, y otro programado para el futuro
+- **THEN** la ficha devuelve dos grupos («Lunes a viernes», «Sábado y domingo» con `diaSiguiente`) del horario vigente, sin el programado.
 
 ### Requirement: Contacto de WhatsApp con autorización explícita
 
@@ -138,3 +158,87 @@ En el borde HTTP, M02 SHALL validar el patrón de `establecimientoId` devolviend
 
 - **WHEN** una revisión M02 no retroactiva compite con un inicio comercial M05 sobre la frontera serializada (`I4`)
 - **THEN** la operación que entra primero se compromete y el inicio posterior con `condicionesVersion` obsoleta es rechazado con `409`, preservando intactas las instantáneas ya comprometidas (`I2`/`I5`).
+
+### Requirement: Estado administrativo reversible del establecimiento
+
+El sistema SHALL distinguir el estado administrativo (`activo` o `suspendido`) del estado de publicación, que se conserva como dimensión independiente. Un administrador SHALL poder suspender o reactivar un establecimiento no retirado cotejando el estado esperado y con motivo obligatorio. Mientras esté suspendido, el establecimiento SHALL NOT aparecer en el catálogo, la ficha, la agenda pública ni la consulta pública de horarios y tarifas, y SHALL NOT admitir selecciones, retenciones ni operaciones de reserva nuevas; la decisión SHALL tomarse en la misma transacción que la escritura de M05, sin crear otra autoridad de disponibilidad. Las Reservas confirmadas SHALL conservarse y seguir visibles para su cliente y para su propietario, que conserva el historial, la agenda operativa y la consulta de sus reservas. La suspensión SHALL rechazarse temporalmente con `409 operaciones_en_curso`, sin cambiar el estado, mientras el establecimiento tenga una retención vigente no confirmada, un intento de pago en curso o un resultado financiero incierto; la ausencia de retención vigente SHALL NOT considerarse suficiente. La suspensión SHALL NOT cancelar pagos, liberar retenciones, confirmar reservas ni ampliar los permisos financieros del administrador, y la recuperación y la conciliación M08 SHALL seguir disponibles. SHALL informar el número de Reservas confirmadas futuras. El titular SHALL ver el estado y el motivo. Cada transición SHALL registrar actor, motivo y fecha. Fuentes: HU11/RF15 y D-04 de ADM01 (aprobada el 11/12/2026).
+
+#### Scenario: Suspensión de un publicado con reservas futuras
+
+- **WHEN** un administrador suspende un establecimiento publicado sin operaciones en curso y con una Reserva confirmada para mañana
+- **THEN** la ficha deja de ser pública, una nueva selección responde como no encontrada, y la Reserva confirmada sigue visible para el cliente y el propietario sin cambios.
+
+#### Scenario: Suspensión con operaciones financieras en curso
+
+- **WHEN** existe una retención vigente no confirmada, o un intento de pago pendiente o incierto aunque la retención haya vencido
+- **THEN** la suspensión recibe `409 operaciones_en_curso` con los conteos por tipo y el estado no cambia.
+
+#### Scenario: Carrera entre suspensión e inicio de reserva
+
+- **WHEN** una suspensión y un inicio de reserva compiten por el mismo establecimiento
+- **THEN** si el inicio confirma primero, la suspensión recibe `409 operaciones_en_curso`; si la suspensión confirma primero, el inicio responde como no encontrado sin retención ni obligación.
+
+#### Scenario: Reactivación
+
+- **WHEN** el administrador reactiva el establecimiento suspendido con el estado esperado
+- **THEN** recupera su visibilidad según su estado de publicación y queda registrado el evento.
+
+### Requirement: Observaciones administrativas sobre borradores
+
+Un administrador SHALL poder registrar observaciones de texto (1–1000) sobre un borrador. El titular SHALL verlas como abiertas en su consulta propia. Las observaciones abiertas SHALL cerrarse al publicarse el establecimiento, conservando autor y fecha. Las observaciones SHALL NOT aplicarse a establecimientos publicados ni retirados. Fuente: D-04 de ADM01.
+
+#### Scenario: Observación y corrección
+
+- **WHEN** el administrador observa un borrador, el titular lo corrige y el administrador lo publica
+- **THEN** el titular ve la observación abierta antes de publicar y cerrada después, con autor y fecha.
+
+#### Scenario: Observación sobre un publicado
+
+- **WHEN** el administrador intenta observar un establecimiento publicado
+- **THEN** recibe `409 conflicto_estado`.
+
+### Requirement: Galería de fotografías del establecimiento
+
+El titular autorizado SHALL poder gestionar una galería de hasta **10** fotografías por establecimiento propio en borrador, publicado o suspendido: cargar (multipart, una sola parte `archivo`, cabecera opcional `Idempotency-Key`), reemplazar, eliminar, elegir la portada y ordenar con el orden completo esperado. Un establecimiento retirado SHALL admitir solo la consulta de su galería (`409 establecimiento_retirado` en modificaciones). El sistema SHALL validar el contenido real (JPG, PNG o WebP por firma, coherencia con tipo declarado y extensión, máximo 5 MB, dimensiones mínimas y máximas, sin animación ni SVG, documentos o ejecutables), corregir la orientación, retirar metadatos y ubicación, y conservar una principal de hasta 1920 px y una miniatura de hasta 480 px en WebP. SHALL existir exactamente una portada mientras haya fotografías; al eliminar la portada SHALL pasar a serlo la primera del orden restante. El cupo SHALL respetarse bajo cargas concurrentes. Las fotografías SHALL NOT alterar publicación, observaciones, acreditaciones, declaraciones, horarios, tarifas, reservas ni pagos. El administrador SHALL ver las fotografías en el detalle de revisión y SHALL NOT modificarlas. Fuentes HU17/RF23, ADR-015 y D-13–D-18 de ADM01-E (12/12/2026).
+
+#### Scenario: Cupo bajo concurrencia
+
+- **WHEN** el titular envía a la vez más cargas válidas que el cupo restante
+- **THEN** solo se registran hasta el máximo, las demás reciben `409 cupo_fotografias_agotado` con el máximo, y el orden queda 1..n con una sola portada.
+
+#### Scenario: Contenido rechazado
+
+- **WHEN** se envía un PNG con extensión `.jpg`, un SVG, un PDF, un ejecutable, un archivo truncado, una imagen animada o una de dimensiones excesivas
+- **THEN** se rechaza con un error natural (415 o 422) sin registrar metadatos ni objetos.
+
+#### Scenario: Visibilidad del contenido
+
+- **WHEN** se solicita el contenido de una fotografía de un borrador, de un establecimiento suspendido o de uno publicado
+- **THEN** los dos primeros solo se entregan al titular y al administrador (404 para los demás), y el publicado se entrega a cualquier visitante, siempre con `Cache-Control: private, no-cache`.
+
+### Requirement: Fotografías en catálogo y ficha
+
+El catálogo SHALL incluir la `portada` de cada establecimiento publicado que la tenga y la ficha SHALL incluir la galería del establecimiento y la de cada recurso activo, ordenadas y con URL de contenido servidas por el backend. Estas proyecciones SHALL leer solo metadatos: la indisponibilidad del almacenamiento SHALL NOT impedir el catálogo, la ficha, la disponibilidad, las reservas ni los pagos. Fuentes HU17/RF23, RF01/RF02 y ADR-015.
+
+#### Scenario: Almacenamiento no disponible
+
+- **WHEN** el almacenamiento de objetos no responde
+- **THEN** catálogo y ficha responden 200 con sus metadatos y el contenido de la imagen responde 503 sin términos técnicos.
+
+### Requirement: Consistencia del almacenamiento de fotografías
+
+Las cargas SHALL procesarse fuera de toda transacción SQLite y registrarse como pendientes antes de guardar los objetos; la publicación SHALL ocurrir en una transacción corta. Un fallo o resultado incierto del almacenamiento SHALL dejar la fotografía como fallida y registrar obligaciones persistentes de limpieza de sus claves; el sistema SHALL NOT reenviar a ciegas una mutación de resultado incierto. Las pendientes vencidas tras un reinicio SHALL pasar a fallidas con su limpieza. La conciliación SHALL eliminar solo claves registradas y no en uso, con reintentos crecientes que sobreviven al reinicio. Un reemplazo SHALL conservar la fotografía anterior hasta que la nueva esté guardada. La repetición de una carga con la misma clave de idempotencia y el mismo archivo SHALL devolver la misma fotografía sin otra carga, y con otro archivo `409`. Fuentes RF23, ADR-015 y D-16 de ADM01-E.
+
+#### Scenario: Carga incierta
+
+- **WHEN** el almacenamiento agota el tiempo después de aplicar la escritura
+- **THEN** la API responde `503 carga_no_confirmada`, no reintenta, la fotografía no aparece y la conciliación elimina los objetos registrados.
+
+### Requirement: Migración v10 de metadatos multimedia
+
+La autoridad de migraciones existente SHALL aplicar una migración aditiva v10 con las tablas de metadatos de fotografías y de obligaciones de limpieza, con restricciones de galería, orden único por galería, portada única, estados y claves foráneas, guarda de la versión previa v9, copia previa `VACUUM INTO` de una base existente, `integrity_check` y `foreign_key_check` limpios y apertura repetida sin nueva migración. SHALL NOT guardar imágenes ni Base64 en SQLite. Fuentes ADR-015 y D-17 de ADM01-E.
+
+#### Scenario: Migración sobre una base v9
+
+- **WHEN** se abre con la versión vigente una base v9 existente
+- **THEN** se crea la copia previa, la versión pasa a 10 con integridad y claves foráneas limpias, y una segunda apertura no migra ni copia de nuevo.
