@@ -384,12 +384,11 @@ export function PublicPlaceDetailPage({
                       ? "is-draft"
                       : "is-neutral"
                 }`}
-                style={{ whiteSpace: "normal", lineHeight: 1.35 }}
+                style={{ whiteSpace: "normal", lineHeight: 1.35, display: "inline-grid", gap: 2, maxWidth: "100%" }}
                 data-testid="ux03-apertura-badge"
               >
-                <span>{apertura.etiquetaPrincipal}</span>
-                {apertura.detalle ? <span> · {apertura.detalle}</span> : null}
-                {apertura.avisoProgramado ? <span> ({apertura.avisoProgramado})</span> : null}
+                <strong>{apertura.etiquetaPrincipal}</strong>
+                <span>{[apertura.detalle, apertura.avisoProgramado].filter(Boolean).join(" · ")}</span>
               </span>
             )}
           </div>
@@ -461,16 +460,17 @@ export function PublicPlaceDetailPage({
                     onClick={() => void handleShareEstablishment()}
                     data-testid="ux03-share-btn"
                   >
-                    <span>Compartir establecimiento</span>
+                    <span>{typeof navigator.share === "function" ? "Compartir establecimiento" : "Compartir establecimiento · Copiar enlace"}</span>
                   </button>
-                  <button
-                    type="button"
-                    className="m02-btn m02-btn-secondary"
-                    onClick={() => void handleCopyShareLink()}
-                    data-testid="ux03-copy-share-link-btn"
-                  >
-                    <span>Copiar enlace</span>
-                  </button>
+                  {typeof navigator.share === "function" && (
+                    <details>
+                      <summary>Más opciones</summary>
+                      <button type="button" className="m02-btn m02-btn-secondary"
+                        onClick={() => void handleCopyShareLink()} data-testid="ux03-copy-share-link-btn">
+                        Copiar enlace
+                      </button>
+                    </details>
+                  )}
                 </>
               )}
             </div>

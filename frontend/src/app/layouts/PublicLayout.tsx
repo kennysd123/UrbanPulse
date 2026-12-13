@@ -53,7 +53,6 @@ export function PublicLayout({
             {isHttpsProfile && !isAuthenticated && (
               <>
                 <a aria-current={path === loginRoute ? "page" : undefined} href={loginRoute}>Iniciar sesión</a>
-                <a href={loginRoute}>Área del propietario</a>
               </>
             )}
             {isHttpsProfile && isAuthenticated && (

@@ -2124,7 +2124,7 @@ export function OwnerHttpsFormPage({
             <div>
               <h2 style={{ margin: 0, fontSize: "1.12rem" }}>Comunicación por WhatsApp</h2>
               <p className="m02-hint" style={{ margin: "4px 0 0" }}>
-                Decide si deseas mostrar un botón de contacto directo en tu ficha pública. Puedes desactivarlo temporalmente sin borrar tu número o revocarlo por completo.
+                Decide si deseas mostrar un botón de contacto directo en tu ficha pública. Puedes desactivarlo temporalmente sin borrar tu número o eliminar el número y retirar el permiso.
               </p>
             </div>
             <span
@@ -2250,7 +2250,7 @@ export function OwnerHttpsFormPage({
                   onClick={() => setRevokeModalOpen(true)}
                   data-testid="ux03-btn-revoke-whatsapp"
                 >
-                  Revocar y eliminar contacto
+                  Eliminar número
                 </button>
               )}
             </div>
@@ -2412,7 +2412,7 @@ export function OwnerHttpsFormPage({
         }}
       >
         <p style={{ margin: 0 }}>
-          ¿Confirmas revocar y eliminar el número de WhatsApp registrado en <strong>{initial.nombrePublico}</strong>?
+          ¿Quieres quitar el permiso y eliminar el número de WhatsApp registrado en <strong>{initial.nombrePublico}</strong>?
         </p>
         <div className="m02-alert m02-alert-info">
           Si solo quieres ocultarlo temporalmente del público conservando el número guardado, cancela este diálogo y usa «Desactivar WhatsApp». Al confirmar aquí, el contacto vigente se eliminará y dejará de mostrarse en tu ficha pública.
