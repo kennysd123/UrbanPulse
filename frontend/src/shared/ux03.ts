@@ -43,7 +43,7 @@ export class ErrorGestionPropietario extends ApiError {
   }
 }
 
-async function consultar<T>(ruta: string, metodo: "GET" | "PUT" | "PATCH", entrada?: object, signal?: AbortSignal): Promise<T> {
+async function respuestaJson<T>(ruta: string, metodo: "GET" | "PUT" | "PATCH", entrada?: object, signal?: AbortSignal): Promise<{status: number; data: T}> {
   const timeout = AbortSignal.timeout(12000);
   const respuesta = await callRaw(ruta, {
     method: metodo, credentials: "include", redirect: "error",
@@ -54,7 +54,11 @@ async function consultar<T>(ruta: string, metodo: "GET" | "PUT" | "PATCH", entra
     const error = await respuesta.json().catch(() => null);
     throw new ErrorGestionPropietario(respuesta.status, error && typeof error === "object" ? error : {});
   }
-  return respuesta.json();
+  return { status: respuesta.status, data: await respuesta.json() };
+}
+
+async function consultar<T>(...args: Parameters<typeof respuestaJson<T>>) {
+  return (await respuestaJson<T>(...args)).data;
 }
 
 function segmento(valor: string) {
@@ -70,11 +74,15 @@ export function leerLimite(id: string, recursoId: string, signal?: AbortSignal) 
   return consultar<Limite>(rutaLimite(id, recursoId), "GET", undefined, signal);
 }
 
-export function guardarLimite(id: string, entrada: EdicionLimite, signal?: AbortSignal) {
-  return consultar<Limite & { cambioAplicado: boolean }>(rutaLimite(id, entrada.recursoId), "PUT", entrada, signal);
+export function guardarLimiteConEstado(id: string, entrada: EdicionLimite, signal?: AbortSignal) {
+  return respuestaJson<Limite & { cambioAplicado: boolean }>(rutaLimite(id, entrada.recursoId), "PUT", entrada, signal);
 }
 
-export function resolverCorreccion(id: string, solicitudId: string, decision: Decision, signal?: AbortSignal) {
+export async function guardarLimite(...args: Parameters<typeof guardarLimiteConEstado>) {
+  return (await guardarLimiteConEstado(...args)).data;
+}
+
+export function resolverCorreccion<T extends Control = Control>(id: string, solicitudId: string, decision: Decision, signal?: AbortSignal) {
   const ruta = `/v1/admin/establecimientos/${segmento(id)}/correcciones-ubicacion/${segmento(solicitudId)}`;
-  return consultar<Control>(ruta, "PATCH", decision, signal);
+  return consultar<T>(ruta, "PATCH", decision, signal);
 }

@@ -63,9 +63,14 @@ test("UX03-GEO01 Mapas: configuración segura por defecto, captura controlada co
   assert.equal(cfgDefault.capturaHabilitada, false);
 
   // Aunque exista API Key, la captura real permanece bloqueada mientras no se habilite explícitamente
+  assert.equal(leerConfiguracionMapas({
+    VITE_MAPAS_HABILITADOS: "true", VITE_GOOGLE_MAPS_API_KEY: "doble",
+    VITE_MAPAS_CAPTURA_HABILITADA: "true",
+  }).habilitado, false);
   const cfgKeySinCaptura = leerConfiguracionMapas({
     VITE_MAPAS_HABILITADOS: "true",
     VITE_GOOGLE_MAPS_API_KEY: "clave-sintetica",
+    VITE_GOOGLE_MAPS_MAP_ID: "mapa-sintetico",
     VITE_MAPAS_CAPTURA_HABILITADA: "false",
   });
   assert.equal(cfgKeySinCaptura.habilitado, true);

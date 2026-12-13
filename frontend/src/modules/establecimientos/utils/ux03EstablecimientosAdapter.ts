@@ -1,3 +1,4 @@
+import { resolverCorreccion as decidir, type Decision, type Control, type Lugar, type Solicitud } from "../../../shared/ux03";
 import { ApiError, callRaw } from "../../../shared/api/httpClient";
 import { M02HttpError, isUncertainM02MutationError } from "../api/establecimientos.https.api";
 import { getOwnerGalleryHttps } from "../api/multimedia.https.api";
@@ -5,7 +6,6 @@ import { getPoliticaComercialGrasHttps, type PoliticaComercialGras } from "../ap
 import type {
   M02Alta,
   M02Coordenadas,
-  M02Distrito,
   M02Edicion,
   M02Ficha,
   M02Propia,
@@ -16,29 +16,10 @@ import type { Ux03AtencionActual, Ux03DiaHorario } from "./ux03HorarioAtencion";
 
 export type Ux03Par = M02Coordenadas;
 
-export interface Ux03Lugar {
-  distrito: M02Distrito;
-  direccionCivil: string;
-  referencia?: string;
-  coordenadas?: Ux03Par;
-  ubicacionConfirmada: boolean;
-}
-
-export type Ux03EstadoSolicitudCorreccion = "pendiente" | "aprobada" | "rechazada" | "invalidada";
-
-export interface Ux03SolicitudCorreccion {
-  solicitudId: string;
-  ubicacion: Ux03Lugar;
-  motivo: string;
-  estado: Ux03EstadoSolicitudCorreccion;
-  motivoDecision?: string;
-}
-
-export interface Ux03Control {
-  versionEdicion?: number;
-  ubicacionConfirmada?: boolean;
-  correccionUbicacion?: Ux03SolicitudCorreccion | null;
-}
+export type Ux03Lugar = Lugar;
+export type Ux03EstadoSolicitudCorreccion = Solicitud["estado"];
+export type Ux03SolicitudCorreccion = Solicitud;
+export type Ux03Control = Partial<Control>;
 
 export type Ux03Propia = M02Propia &
   Ux03Control & {
@@ -65,12 +46,7 @@ export type Ux03Edicion =
   | { versionEsperada: number; solicitarCorreccion: { ubicacion: Ux03Lugar; motivo: string } }
   | { versionEsperada: number; atencionInformativa: Ux03DiaHorario[] | null };
 
-export interface Ux03DecisionCorreccion {
-  versionEsperada: number;
-  estadoEsperado: "pendiente";
-  decision: "aprobada" | "rechazada";
-  motivo: string;
-}
+export type Ux03DecisionCorreccion = Decision;
 
 const TIMEOUT_MS = 12_000;
 
@@ -191,24 +167,9 @@ export function resolverCorreccion(
   decision: Ux03DecisionCorreccion,
   signal?: AbortSignal,
 ): Promise<Ux03Revision> {
-  const payload: Ux03DecisionCorreccion = {
-    versionEsperada: decision.versionEsperada,
-    estadoEsperado: "pendiente",
-    decision: decision.decision,
-    motivo: decision.motivo.trim(),
-  };
-  return callUx03Json<Ux03Revision>(
-    `/v1/admin/establecimientos/${encodeURIComponent(establecimientoId)}/correcciones-ubicacion/${encodeURIComponent(solicitudId)}`,
-    200,
-    {
-      method: "PATCH",
-      credentials: "include",
-      redirect: "error",
-      signal: withTimeout(signal),
-      headers: { "Content-Type": "application/json; charset=utf-8" },
-      body: JSON.stringify(payload),
-    },
-  );
+  return decidir<M02Revision & Control>(establecimientoId, solicitudId, {
+    ...decision, motivo: decision.motivo.trim(),
+  }, signal);
 }
 
 export function describirErrorEdicionEstablecimiento(err: unknown): string {

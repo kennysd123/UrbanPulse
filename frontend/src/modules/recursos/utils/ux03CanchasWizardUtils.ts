@@ -1,3 +1,4 @@
+import { leerLimite, guardarLimite, type Limite } from "../../../shared/ux03";
 import { ApiError, callRaw } from "../../../shared/api/httpClient";
 import { formatearHora } from "../../../shared/format/fechaHora";
 import type {
@@ -756,50 +757,17 @@ export async function leerHorarioGeneralEstablecimientoUx03(
   };
 }
 
-export async function leerLimiteCanchaRecurso(
-  establecimientoId: string,
-  recursoId: string,
-  signal?: AbortSignal,
-): Promise<LimiteHorarioCanchaDto> {
-  const qs = new URLSearchParams({ recursoId });
-  const path = `/v1/propietario/establecimientos/${encodeURIComponent(
-    establecimientoId,
-  )}/horarios-atencion?${qs.toString()}`;
-  const res = await callRaw(path, {
-    method: "GET",
-    credentials: "include",
-    redirect: "error",
-    signal,
-  });
-  const d = await readJsonObj(res);
-  if (!res.ok) {
-    throw new ApiError(
-      res.status,
-      [],
-      typeof d.error === "string" ? d.error : "http_error",
-      undefined,
-      typeof d.mensaje === "string" ? d.mensaje : undefined,
-    );
-  }
-  const diasRaw = Array.isArray(d.dias) ? parseDiasSimple(d.dias) : null;
-  const estadoLimite = diasRaw !== null ? "personalizado" : "heredado";
-  const revLim = d.revisionHorario ?? d.revisionLimite;
+function limiteDeCancha(d: Limite): LimiteHorarioCanchaDto {
   return {
-    establecimientoId,
-    recursoId,
-    estadoLimite,
-    revisionGeneral:
-      typeof d.revisionGeneral === "string"
-        ? d.revisionGeneral
-        : typeof d.revisionGeneral === "number"
-          ? String(d.revisionGeneral)
-          : "",
-    revisionLimite:
-      typeof revLim === "string" ? revLim : typeof revLim === "number" ? String(revLim) : null,
-    vigenteDesde: typeof d.vigenteDesde === "string" ? d.vigenteDesde : null,
-    dias: estadoLimite === "heredado" ? null : diasRaw,
-    actualizadoEn: typeof d.actualizadoEn === "string" ? d.actualizadoEn : null,
+    establecimientoId: d.establecimientoId, recursoId: d.recursoId,
+    estadoLimite: d.dias === null ? "heredado" : "personalizado",
+    revisionGeneral: d.revisionGeneral, revisionLimite: d.revisionHorario,
+    vigenteDesde: d.vigenteDesde, dias: d.dias, actualizadoEn: null,
   };
+}
+
+export async function leerLimiteCanchaRecurso(establecimientoId: string, recursoId: string, signal?: AbortSignal) {
+  return limiteDeCancha(await leerLimite(establecimientoId, recursoId, signal));
 }
 
 export async function guardarLimiteCanchaRecurso(
@@ -813,50 +781,7 @@ export async function guardarLimiteCanchaRecurso(
   },
   signal?: AbortSignal,
 ): Promise<LimiteHorarioCanchaDto> {
-  const qs = new URLSearchParams({ recursoId });
-  const path = `/v1/propietario/establecimientos/${encodeURIComponent(
-    establecimientoId,
-  )}/horarios-atencion?${qs.toString()}`;
-  const body = {
-    recursoId,
-    revisionEsperada: input.revisionEsperada,
-    revisionGeneralEsperada: input.revisionGeneralEsperada,
-    vigenteDesde: input.vigenteDesde,
-    dias: input.dias,
-  };
-  const res = await callRaw(path, {
-    method: "PUT",
-    credentials: "include",
-    redirect: "error",
-    headers: { "Content-Type": "application/json; charset=utf-8" },
-    body: JSON.stringify(body),
-    signal,
-  });
-  const d = await readJsonObj(res);
-  if (!res.ok) {
-    throw new ApiError(
-      res.status,
-      [],
-      typeof d.error === "string" ? d.error : "http_error",
-      undefined,
-      typeof d.mensaje === "string" ? d.mensaje : undefined,
-    );
-  }
-  const diasRaw = Array.isArray(d.dias) ? parseDiasSimple(d.dias) : null;
-  const revLim = d.revisionHorario ?? d.revisionLimite;
-  return {
-    establecimientoId,
-    recursoId,
-    estadoLimite: diasRaw === null ? "heredado" : "personalizado",
-    revisionGeneral:
-      typeof d.revisionGeneral === "string"
-        ? d.revisionGeneral
-        : input.revisionGeneralEsperada,
-    revisionLimite:
-      typeof revLim === "string" ? revLim : typeof revLim === "number" ? String(revLim) : null,
-    vigenteDesde: typeof d.vigenteDesde === "string" ? d.vigenteDesde : input.vigenteDesde,
-    dias: diasRaw,
-  };
+  return limiteDeCancha(await guardarLimite(establecimientoId, { recursoId, ...input }, signal));
 }
 
 export async function leerPoliticaBaseGrasUx03(

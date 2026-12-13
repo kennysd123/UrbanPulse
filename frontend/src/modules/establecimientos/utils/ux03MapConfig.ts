@@ -1,47 +1,14 @@
 import type { M02Coordenadas } from "../types/establecimiento.https";
 
-export interface Ux03ConfiguracionMapas {
-  habilitado: boolean;
-  capturaHabilitada: boolean;
-  apiKey: string;
-  mapId: string;
-}
+import { leerConfiguracionMapas } from "../../../shared/mapas";
+export { leerConfiguracionMapas };
+export type Ux03ConfiguracionMapas = ReturnType<typeof leerConfiguracionMapas>;
 
 /** Centro referencial de Huamanga (Plaza Mayor de Ayacucho). Nunca se guarda como ubicación confirmada por defecto. */
 export const HUAMANGA_DEFAULT_CENTER: Readonly<M02Coordenadas> = Object.freeze({
   latitud: -13.16058,
   longitud: -74.22568,
 });
-
-function parseEnvBool(raw: unknown): boolean {
-  if (typeof raw === "boolean") return raw;
-  if (typeof raw !== "string") return false;
-  return raw.trim().toLowerCase() === "true" || raw.trim() === "1";
-}
-
-/**
- * Lee la configuración pública de mapas compatible con `frontend/src/shared/mapas.ts` de R1.1.
- * En pruebas aisladas permanece deshabilitada por defecto para garantizar cero tráfico externo.
- */
-export function leerConfiguracionMapas(
-  envOverride?: Record<string, unknown>,
-): Ux03ConfiguracionMapas {
-  const env: Record<string, unknown> =
-    envOverride ?? ((import.meta as unknown as { env?: Record<string, unknown> }).env ?? {});
-  const apiKey = typeof env.VITE_GOOGLE_MAPS_API_KEY === "string" ? env.VITE_GOOGLE_MAPS_API_KEY.trim() : "";
-  const mapId = typeof env.VITE_GOOGLE_MAPS_MAP_ID === "string" ? env.VITE_GOOGLE_MAPS_MAP_ID.trim() : "";
-  const habilitadoFlag = parseEnvBool(env.VITE_MAPAS_HABILITADOS);
-  const capturaFlag = parseEnvBool(env.VITE_MAPAS_CAPTURA_HABILITADA);
-  const habilitado = Boolean(habilitadoFlag && apiKey.length > 0);
-  // R1.1: la captura sobre cartografía real de Google permanece desactivada salvo habilitación explícita tras aclaración normativa.
-  const capturaHabilitada = Boolean(habilitado && capturaFlag);
-  return {
-    habilitado,
-    capturaHabilitada,
-    apiKey,
-    mapId,
-  };
-}
 
 export function esParCoordenadasValido(par: unknown): par is M02Coordenadas {
   if (!par || typeof par !== "object") return false;

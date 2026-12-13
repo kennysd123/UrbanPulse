@@ -1,122 +1,26 @@
-import { ApiError, callRaw } from "../../../shared/api/httpClient";
+import { ApiError } from "../../../shared/api/httpClient";
 import { formatearHora } from "../../../shared/format/fechaHora";
 import { extraerDetalleConflictos } from "../../recursos";
 import { M04ScheduleConflictError, isUncertainM04Error } from "../api/disponibilidad.https.api";
 import { ISO_DAY_LABELS, type M04Dia, type M04DiaSemana } from "../types/disponibilidad.https";
 
-export interface Ux03EdicionLimite {
-  recursoId: string;
-  revisionEsperada: string | null;
-  revisionGeneralEsperada: string;
-  vigenteDesde: string;
-  dias: M04Dia[] | null;
-}
+import { ErrorGestionPropietario, guardarLimiteConEstado, type EdicionLimite, type Limite } from "../../../shared/ux03";
+export { leerLimite } from "../../../shared/ux03";
+export type Ux03EdicionLimite = EdicionLimite;
+export type Ux03LimiteHorario = Limite;
+export type Ux03LimiteHorarioGuardado = Limite & { cambioAplicado: boolean };
 
-export interface Ux03LimiteHorario {
-  establecimientoId: string;
-  recursoId: string;
-  revisionGeneral: string;
-  revisionHorario: string | null;
-  vigenteDesde: string | null;
-  dias: M04Dia[] | null;
-  revisionVigente: string | null;
-  diasVigentes: M04Dia[] | null;
-  estadoVigenciaUltima: "sin_programacion" | "pendiente" | "vigente";
-}
-
-export interface Ux03LimiteHorarioGuardado extends Ux03LimiteHorario {
-  cambioAplicado: boolean;
-}
-
-const TIMEOUT_MS = 12_000;
-
-function withTimeout(signal?: AbortSignal): AbortSignal {
-  const timeout = AbortSignal.timeout(TIMEOUT_MS);
-  return signal ? AbortSignal.any([signal, timeout]) : timeout;
-}
-
-function individualSchedulePath(establecimientoId: string, recursoId: string): string {
-  const qs = new URLSearchParams({ recursoId });
-  return `/v1/propietario/establecimientos/${encodeURIComponent(establecimientoId)}/horarios-atencion?${qs.toString()}`;
-}
-
-/**
- * Compatible 1 a 1 con `leerLimite(id, recursoId)` de `frontend/src/shared/ux03.ts` (R1.1).
- * `GET /api/v1/propietario/establecimientos/{id}/horarios-atencion?recursoId={recursoId}`.
- */
-export async function leerLimite(
-  establecimientoId: string,
-  recursoId: string,
-  signal?: AbortSignal,
-): Promise<Ux03LimiteHorario> {
-  const response = await callRaw(individualSchedulePath(establecimientoId, recursoId), {
-    method: "GET",
-    credentials: "include",
-    redirect: "error",
-    signal: withTimeout(signal),
-  });
-  if (response.status !== 200) {
-    const errBody = await response.json().catch(() => null);
-    const code =
-      errBody && typeof errBody === "object" && "error" in errBody && typeof errBody.error === "string"
-        ? errBody.error
-        : undefined;
-    throw new ApiError(response.status, [], code);
-  }
-  return (await response.json()) as Ux03LimiteHorario;
-}
-
-/**
- * Compatible 1 a 1 con `guardarLimite(id, entrada)` de `frontend/src/shared/ux03.ts` (R1.1).
- * `PUT /api/v1/propietario/establecimientos/{id}/horarios-atencion?recursoId={entrada.recursoId}`.
- * Verifica igualdad de `recursoId` entre query y cuerpo y nunca envía este cuerpo como horario general.
- */
-export async function guardarLimite(
-  establecimientoId: string,
-  entrada: Ux03EdicionLimite,
-  signal?: AbortSignal,
-): Promise<{ status: number; data: Ux03LimiteHorarioGuardado }> {
-  const recursoId = entrada.recursoId.trim();
-  if (!recursoId) {
-    throw new ApiError(400, ["recursoId"], "recurso_invalido");
-  }
-  const body: Ux03EdicionLimite = {
-    recursoId,
-    revisionEsperada: entrada.revisionEsperada,
-    revisionGeneralEsperada: entrada.revisionGeneralEsperada,
-    vigenteDesde: entrada.vigenteDesde,
-    dias: entrada.dias,
-  };
-  const response = await callRaw(individualSchedulePath(establecimientoId, recursoId), {
-    method: "PUT",
-    credentials: "include",
-    redirect: "error",
-    headers: { "Content-Type": "application/json; charset=utf-8" },
-    body: JSON.stringify(body),
-    signal: withTimeout(signal),
-  });
-  if (response.status !== 200 && response.status !== 201) {
-    const errBody = await response.json().catch(() => null);
-    const code =
-      errBody && typeof errBody === "object" && "error" in errBody && typeof errBody.error === "string"
-        ? errBody.error
-        : undefined;
-    const mensaje =
-      errBody && typeof errBody === "object" && "mensaje" in errBody && typeof errBody.mensaje === "string"
-        ? errBody.mensaje
-        : undefined;
-    if (response.status === 409 && code === "horario_incompatible") {
-      throw new M04ScheduleConflictError(
-        response.status,
-        code,
-        mensaje,
-        extraerDetalleConflictos(errBody),
-      );
+export async function guardarLimite(...args: Parameters<typeof guardarLimiteConEstado>) {
+  try {
+    return await guardarLimiteConEstado(...args);
+  } catch (error) {
+    if (error instanceof ErrorGestionPropietario && error.status === 409 && error.code === "horario_incompatible") {
+      const { mensaje } = error.detalle;
+      throw new M04ScheduleConflictError(error.status, error.code,
+        typeof mensaje === "string" ? mensaje : undefined, extraerDetalleConflictos(error.detalle));
     }
-    throw new ApiError(response.status, [], code);
+    throw error;
   }
-  const data = (await response.json()) as Ux03LimiteHorarioGuardado;
-  return { status: response.status, data };
 }
 
 export type ModoHorarioCanchaIndividual = "heredar" | "personalizar" | "cerrada";
