@@ -342,11 +342,13 @@ export function OwnerResourceHttpsDetailPage({
             </strong>
           </div>
           <div className="m02-kpi-card">
-            <span className="m02-kpi-label">Tarifa referencial</span>
+            <span className="m02-kpi-label">Tarifa referencial (informativa)</span>
             <strong style={{ fontSize: "1rem" }}>{formatM03Tarifa(resource.tarifaReferencial)}</strong>
-            {resource.tarifaReferencial && (
-              <span className="m02-hint">{resource.tarifaReferencial.concepto}</span>
-            )}
+            <span className="m02-hint">
+              {resource.tarifaReferencial
+                ? `${resource.tarifaReferencial.concepto} · No sustituye el precio comercial de reserva`
+                : "Opcional · Los precios efectivos de reserva se configuran por franja en soles (PEN)"}
+            </span>
           </div>
         </div>
 
@@ -364,16 +366,30 @@ export function OwnerResourceHttpsDetailPage({
               ← Volver al inventario
             </a>
             {resource.modalidad === "gras_sintetico" && (
-              <a
-                href={`/cuenta/establecimientos/${encodeURIComponent(establecimientoId)}/disponibilidad/bloques`}
-                className="m02-btn m02-btn-secondary"
-                onClick={(e) => {
-                  e.preventDefault();
-                  onNavigate(`/cuenta/establecimientos/${encodeURIComponent(establecimientoId)}/disponibilidad/bloques`);
-                }}
-              >
-                Ver bloques configurados
-              </a>
+              <>
+                <a
+                  href={`/cuenta/establecimientos/${encodeURIComponent(establecimientoId)}/disponibilidad?recursoId=${encodeURIComponent(recursoId)}`}
+                  className="m02-btn m02-btn-secondary"
+                  onClick={(e) => {
+                    e.preventDefault();
+                    onNavigate(
+                      `/cuenta/establecimientos/${encodeURIComponent(establecimientoId)}/disponibilidad?recursoId=${encodeURIComponent(recursoId)}`,
+                    );
+                  }}
+                >
+                  Horario de esta cancha
+                </a>
+                <a
+                  href={`/cuenta/establecimientos/${encodeURIComponent(establecimientoId)}/disponibilidad/bloques`}
+                  className="m02-btn m02-btn-secondary"
+                  onClick={(e) => {
+                    e.preventDefault();
+                    onNavigate(`/cuenta/establecimientos/${encodeURIComponent(establecimientoId)}/disponibilidad/bloques`);
+                  }}
+                >
+                  Ver bloques configurados
+                </a>
+              </>
             )}
             {!isRetired && (
               <a

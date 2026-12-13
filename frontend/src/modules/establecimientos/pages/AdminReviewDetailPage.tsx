@@ -4,8 +4,8 @@ import { Loading } from "../../../shared/components/States";
 import { formatearFechaHora } from "../../../shared/format/fechaHora";
 import { loginRoute } from "../../usuarios";
 import {
-  getAdminEstablishmentHttps,
   isUncertainM02MutationError,
+  M02HttpError,
   patchAdminEstablishmentAdminStateHttps,
   postAdminEstablishmentObservationHttps,
   transitionAdminEstablishmentHttps,
@@ -18,8 +18,14 @@ import {
   formatM02Distrito,
   isValidEstablishmentId,
   type M02EstadoAdministrativo,
-  type M02Revision,
 } from "../types/establecimiento.https";
+import {
+  describirErrorEdicionEstablecimiento,
+  leerRevisionAdminUx03Https,
+  resolverCorreccion,
+  type Ux03Revision,
+} from "../utils/ux03EstablecimientosAdapter";
+import { construirUrlComoLlegar, esParCoordenadasValido } from "../utils/ux03MapConfig";
 
 const MOTIVO_MAX = 500;
 const OBSERVACION_MAX = 1000;
@@ -46,11 +52,14 @@ export function AdminReviewDetailPage({
   const [errorMsg, setErrorMsg] = useState<string>();
   const [uncertainMsg, setUncertainMsg] = useState<string>();
   const [successMsg, setSuccessMsg] = useState<string>();
-  const [item, setItem] = useState<M02Revision | null>(null);
+  const [item, setItem] = useState<Ux03Revision | null>(null);
 
   const [publishOpen, setPublishOpen] = useState(false);
   const [retireOpen, setRetireOpen] = useState(false);
   const [adminStateModal, setAdminStateModal] = useState<M02EstadoAdministrativo | null>(null);
+  const [geoDecisionModal, setGeoDecisionModal] = useState<"aprobada" | "rechazada" | null>(null);
+  const [geoMotivo, setGeoMotivo] = useState("");
+  const [geoMotivoError, setGeoMotivoError] = useState<string>();
 
   const [motivo, setMotivo] = useState("");
   const [motivoError, setMotivoError] = useState<string>();
@@ -74,6 +83,9 @@ export function AdminReviewDetailPage({
     setPublishOpen(false);
     setRetireOpen(false);
     setAdminStateModal(null);
+    setGeoDecisionModal(null);
+    setGeoMotivo("");
+    setGeoMotivoError(undefined);
     setMotivo("");
     setMotivoError(undefined);
     setObsText("");
@@ -101,7 +113,7 @@ export function AdminReviewDetailPage({
     setNotFound(false);
     setForbidden(false);
 
-    getAdminEstablishmentHttps(establecimientoId, req.signal)
+    leerRevisionAdminUx03Https(establecimientoId, req.signal)
       .then((res) => {
         if (!req.isCurrent()) return;
         setItem(res);
@@ -111,9 +123,9 @@ export function AdminReviewDetailPage({
         if (!req.isCurrent()) return;
         setLoading(false);
         if (handleAuthError(err, req.isCurrent)) return;
-        if (err instanceof ApiError && (err.status === 404 || err.status === 400)) {
+        if ((err instanceof ApiError || err instanceof M02HttpError) && (err.status === 404 || err.status === 400)) {
           setNotFound(true);
-        } else if (err instanceof ApiError && err.status === 403) {
+        } else if ((err instanceof ApiError || err instanceof M02HttpError) && err.status === 403) {
           setForbidden(true);
         } else {
           setErrorMsg("No se pudo cargar la ficha de revisión.");
@@ -153,7 +165,7 @@ export function AdminReviewDetailPage({
         req.signal,
       );
       if (!req.isCurrent()) return;
-      const fresh = await getAdminEstablishmentHttps(item.establecimientoId, req.signal).catch(() => null);
+      const fresh = await leerRevisionAdminUx03Https(item.establecimientoId, req.signal).catch(() => null);
       if (!req.isCurrent()) return;
       if (fresh) {
         setItem(fresh);
@@ -175,7 +187,7 @@ export function AdminReviewDetailPage({
       if (handleAuthError(err, req.isCurrent)) return;
       if (err instanceof ApiError && err.status === 409) {
         try {
-          const fresh = await getAdminEstablishmentHttps(item.establecimientoId, req.signal);
+          const fresh = await leerRevisionAdminUx03Https(item.establecimientoId, req.signal);
           if (!req.isCurrent()) return;
           setItem(fresh);
           if (err.code === "establecimiento_suspendido") {
@@ -197,7 +209,7 @@ export function AdminReviewDetailPage({
         setErrorMsg(`No se pudo completar la transición (HTTP ${err.status}).`);
       } else {
         try {
-          const observed = await getAdminEstablishmentHttps(item.establecimientoId, req.signal);
+          const observed = await leerRevisionAdminUx03Https(item.establecimientoId, req.signal);
           if (!req.isCurrent()) return;
           setItem(observed);
           setUncertainMsg(
@@ -247,7 +259,7 @@ export function AdminReviewDetailPage({
         req.signal,
       );
       if (!req.isCurrent()) return;
-      const fresh = await getAdminEstablishmentHttps(item.establecimientoId, req.signal).catch(() => null);
+      const fresh = await leerRevisionAdminUx03Https(item.establecimientoId, req.signal).catch(() => null);
       if (!req.isCurrent()) return;
       if (fresh) {
         setItem(fresh);
@@ -283,7 +295,7 @@ export function AdminReviewDetailPage({
           );
         } else {
           try {
-            const fresh = await getAdminEstablishmentHttps(item.establecimientoId, req.signal);
+            const fresh = await leerRevisionAdminUx03Https(item.establecimientoId, req.signal);
             if (!req.isCurrent()) return;
             setItem(fresh);
             setErrorMsg(
@@ -302,7 +314,7 @@ export function AdminReviewDetailPage({
         }
       } else if (isUncertainM02MutationError(err)) {
         try {
-          const observed = await getAdminEstablishmentHttps(item.establecimientoId, req.signal);
+          const observed = await leerRevisionAdminUx03Https(item.establecimientoId, req.signal);
           if (!req.isCurrent()) return;
           setItem(observed);
           setUncertainMsg(
@@ -348,7 +360,7 @@ export function AdminReviewDetailPage({
     try {
       await postAdminEstablishmentObservationHttps(item.establecimientoId, clean, req.signal);
       if (!req.isCurrent()) return;
-      const fresh = await getAdminEstablishmentHttps(item.establecimientoId, req.signal);
+      const fresh = await leerRevisionAdminUx03Https(item.establecimientoId, req.signal);
       if (!req.isCurrent()) return;
       setItem(fresh);
       setObsText("");
@@ -359,7 +371,7 @@ export function AdminReviewDetailPage({
 
       if (err instanceof ApiError && err.status === 409) {
         try {
-          const fresh = await getAdminEstablishmentHttps(item.establecimientoId, req.signal);
+          const fresh = await leerRevisionAdminUx03Https(item.establecimientoId, req.signal);
           if (!req.isCurrent()) return;
           setItem(fresh);
           setErrorMsg("Solo se pueden registrar observaciones sobre establecimientos en estado borrador.");
@@ -369,7 +381,7 @@ export function AdminReviewDetailPage({
         }
       } else if (isUncertainM02MutationError(err)) {
         try {
-          const observed = await getAdminEstablishmentHttps(item.establecimientoId, req.signal);
+          const observed = await leerRevisionAdminUx03Https(item.establecimientoId, req.signal);
           if (!req.isCurrent()) return;
           setItem(observed);
           setUncertainMsg(
@@ -383,6 +395,98 @@ export function AdminReviewDetailPage({
         }
       } else {
         setErrorMsg("No se pudo registrar la observación administrativa.");
+      }
+    } finally {
+      req.finish();
+      lockRef.current = false;
+      setSubmitting(false);
+    }
+  }
+
+  async function executeGeoCorrectionDecision() {
+    if (!item || !item.correccionUbicacion || !geoDecisionModal || lockRef.current || submitting || operationsSuspended) {
+      return;
+    }
+    const solicitud = item.correccionUbicacion;
+    if (solicitud.estado !== "pendiente") {
+      setErrorMsg("Esta solicitud de corrección geográfica ya fue resuelta.");
+      setGeoDecisionModal(null);
+      return;
+    }
+
+    const cleanMotivo = geoMotivo.trim();
+    const len = [...cleanMotivo].length;
+    if (len < 1 || len > MOTIVO_MAX) {
+      setGeoMotivoError("Ingresa un motivo obligatorio de 1 a 500 caracteres.");
+      return;
+    }
+    setGeoMotivoError(undefined);
+
+    const decisionSolicitada = geoDecisionModal;
+    const req = beginRequest();
+    lockRef.current = true;
+    setSubmitting(true);
+    setErrorMsg(undefined);
+    setUncertainMsg(undefined);
+    setSuccessMsg(undefined);
+
+    try {
+      const updated = await resolverCorreccion(
+        item.establecimientoId,
+        solicitud.solicitudId,
+        {
+          versionEsperada: item.versionEdicion ?? 1,
+          estadoEsperado: "pendiente",
+          decision: decisionSolicitada,
+          motivo: cleanMotivo,
+        },
+        req.signal,
+      );
+      if (!req.isCurrent()) return;
+      const fresh = await leerRevisionAdminUx03Https(item.establecimientoId, req.signal).catch(() => null);
+      if (!req.isCurrent()) return;
+      setItem(fresh ?? updated);
+      setGeoDecisionModal(null);
+      setGeoMotivo("");
+      setSuccessMsg(
+        decisionSolicitada === "aprobada"
+          ? "Corrección geográfica aprobada y aplicada como nueva ubicación vigente del establecimiento."
+          : "Solicitud de corrección geográfica rechazada. Se conservó intacta la ubicación pública vigente.",
+      );
+    } catch (err) {
+      if (!req.isCurrent()) return;
+      setGeoDecisionModal(null);
+      if (handleAuthError(err, req.isCurrent)) return;
+
+      if ((err instanceof M02HttpError || err instanceof ApiError) && err.status === 409) {
+        try {
+          const fresh = await leerRevisionAdminUx03Https(item.establecimientoId, req.signal);
+          if (!req.isCurrent()) return;
+          setItem(fresh);
+          setErrorMsg(describirErrorEdicionEstablecimiento(err));
+        } catch {
+          if (!req.isCurrent()) return;
+          setUncertainMsg(
+            "No pudimos verificar el estado actual de la solicitud tras el conflicto. Vuelve a consultar manualmente.",
+          );
+        }
+      } else if (isUncertainM02MutationError(err)) {
+        try {
+          const observed = await leerRevisionAdminUx03Https(item.establecimientoId, req.signal);
+          if (!req.isCurrent()) return;
+          setItem(observed);
+          const estadoObs = observed.correccionUbicacion?.estado ?? "sin solicitud activa";
+          setUncertainMsg(
+            `No pudimos confirmar la respuesta de la decisión geográfica. Estado observado en el servidor: «${estadoObs}». Verifica antes de tomar otra acción.`,
+          );
+        } catch {
+          if (!req.isCurrent()) return;
+          setUncertainMsg(
+            "No pudimos confirmar el resultado de la decisión geográfica ni reconsultar la ficha. No se reenvió automáticamente.",
+          );
+        }
+      } else {
+        setErrorMsg(describirErrorEdicionEstablecimiento(err));
       }
     } finally {
       req.finish();
@@ -694,6 +798,214 @@ export function AdminReviewDetailPage({
           )}
         </div>
       </div>
+
+      {/* Revisión administrativa de corrección geográfica (Mandato §28 · R1.1) */}
+      {item.correccionUbicacion && (() => {
+        const corr = item.correccionUbicacion;
+        const prop = corr.ubicacion;
+        const coordsVigentes = esParCoordenadasValido(item.ubicacion.coordenadas)
+          ? item.ubicacion.coordenadas
+          : null;
+        const coordsPropuestas = esParCoordenadasValido(prop.coordenadas)
+          ? prop.coordenadas
+          : null;
+        const urlMapaVigente = construirUrlComoLlegar(coordsVigentes);
+        const urlMapaPropuesta = construirUrlComoLlegar(coordsPropuestas);
+        const esPendiente = corr.estado === "pendiente";
+
+        return (
+          <div
+            className="m02-glass-card"
+            style={{
+              display: "grid",
+              gap: 14,
+              border: esPendiente
+                ? "2px solid rgba(124, 58, 237, 0.35)"
+                : "1px solid var(--m02-glass-border)",
+            }}
+            data-testid="ux03-admin-geo-correction-section"
+          >
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 12, flexWrap: "wrap" }}>
+              <div>
+                <h2 style={{ margin: 0, fontSize: "1.1rem" }}>
+                  Revisión de corrección geográfica
+                </h2>
+                <p className="m02-hint" style={{ margin: "4px 0 0" }}>
+                  Compara la ubicación pública vigente frente a la propuesta del propietario titular antes de aprobar o rechazar.
+                </p>
+              </div>
+              <span
+                className={`m02-badge ${
+                  corr.estado === "aprobada"
+                    ? "is-ok"
+                    : corr.estado === "rechazada" || corr.estado === "invalidada"
+                      ? "is-retirado"
+                      : "is-warn"
+                }`}
+                data-testid="ux03-admin-geo-status-badge"
+              >
+                {corr.estado === "pendiente"
+                  ? "Pendiente de revisión"
+                  : corr.estado === "aprobada"
+                    ? "Aprobada"
+                    : corr.estado === "rechazada"
+                      ? "Rechazada"
+                      : "Invalidada"}
+              </span>
+            </div>
+
+            <div className="m02-two-col">
+              {/* Ubicación vigente */}
+              <div
+                style={{
+                  padding: 14,
+                  borderRadius: 12,
+                  background: "#ffffff",
+                  border: "1px solid var(--m02-glass-border)",
+                  display: "grid",
+                  gap: 6,
+                  alignContent: "start",
+                }}
+                data-testid="ux03-admin-geo-current"
+              >
+                <strong style={{ color: "var(--m02-muted)", fontSize: "0.85rem", textTransform: "uppercase" }}>
+                  Ubicación vigente
+                </strong>
+                <p style={{ margin: 0 }}>
+                  <strong>Distrito:</strong> {formatM02Distrito(item.ubicacion.distrito)}
+                </p>
+                <p style={{ margin: 0 }}>
+                  <strong>Dirección actual:</strong> {item.ubicacion.direccionCivil}
+                </p>
+                <p style={{ margin: 0 }}>
+                  <strong>Referencia actual:</strong> {item.ubicacion.referencia || "Sin referencia"}
+                </p>
+                <p style={{ margin: 0 }}>
+                  <strong>Coordenadas actuales:</strong>{" "}
+                  {coordsVigentes
+                    ? `${coordsVigentes.latitud.toFixed(6)}, ${coordsVigentes.longitud.toFixed(6)}`
+                    : "Sin ubicación exacta confirmada"}
+                </p>
+                {urlMapaVigente && (
+                  <div>
+                    <a
+                      href={urlMapaVigente}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="text-link"
+                    >
+                      Abrir ubicación vigente en Google Maps ↗
+                    </a>
+                  </div>
+                )}
+              </div>
+
+              {/* Ubicación propuesta */}
+              <div
+                style={{
+                  padding: 14,
+                  borderRadius: 12,
+                  background: "#faf7ff",
+                  border: "1px solid rgba(124, 58, 237, 0.28)",
+                  display: "grid",
+                  gap: 6,
+                  alignContent: "start",
+                }}
+                data-testid="ux03-admin-geo-proposed"
+              >
+                <strong style={{ color: "#5b21b6", fontSize: "0.85rem", textTransform: "uppercase" }}>
+                  Ubicación propuesta
+                </strong>
+                <p style={{ margin: 0 }}>
+                  <strong>Distrito propuesto:</strong> {formatM02Distrito(prop.distrito)}
+                </p>
+                <p style={{ margin: 0 }}>
+                  <strong>Dirección propuesta:</strong> {prop.direccionCivil}
+                </p>
+                <p style={{ margin: 0 }}>
+                  <strong>Referencia propuesta:</strong> {prop.referencia || "Sin referencia"}
+                </p>
+                <p style={{ margin: 0 }}>
+                  <strong>Coordenadas propuestas:</strong>{" "}
+                  {coordsPropuestas
+                    ? `${coordsPropuestas.latitud.toFixed(6)}, ${coordsPropuestas.longitud.toFixed(6)} (${
+                        prop.ubicacionConfirmada ? "Entrada confirmada" : "Sin confirmar"
+                      })`
+                    : "Sin coordenadas propuestas"}
+                </p>
+                {urlMapaPropuesta && (
+                  <div>
+                    <a
+                      href={urlMapaPropuesta}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="text-link"
+                    >
+                      Abrir ubicación propuesta en Google Maps ↗
+                    </a>
+                  </div>
+                )}
+              </div>
+            </div>
+
+            <div
+              style={{
+                padding: "10px 14px",
+                borderRadius: 10,
+                background: "#f8fafc",
+                border: "1px solid var(--m02-glass-border)",
+                display: "grid",
+                gap: 4,
+              }}
+            >
+              <strong>Motivo declarado por el propietario:</strong>
+              <p style={{ margin: 0, whiteSpace: "pre-wrap" }}>{corr.motivo}</p>
+              {corr.motivoDecision && (
+                <p style={{ margin: "6px 0 0", color: "var(--m02-muted)" }}>
+                  <strong>Motivo de la resolución administrativa:</strong> {corr.motivoDecision}
+                </p>
+              )}
+            </div>
+
+            {esPendiente && item.estadoPublicacion !== "retirado" && (
+              <div style={{ display: "flex", justifyContent: "flex-end", gap: 10, flexWrap: "wrap" }}>
+                <button
+                  type="button"
+                  className="m02-btn m02-btn-danger"
+                  disabled={submitting || operationsSuspended}
+                  onClick={() => {
+                    setGeoMotivo("");
+                    setGeoMotivoError(undefined);
+                    setGeoDecisionModal("rechazada");
+                  }}
+                  data-testid="ux03-admin-reject-geo-btn"
+                >
+                  Rechazar corrección
+                </button>
+                <button
+                  type="button"
+                  className="m02-btn m02-btn-primary"
+                  disabled={submitting || operationsSuspended || isAdminSuspended}
+                  title={
+                    isAdminSuspended
+                      ? "Reactiva administrativamente el establecimiento antes de aprobar cambios públicos"
+                      : undefined
+                  }
+                  onClick={() => {
+                    setGeoMotivo("");
+                    setGeoMotivoError(undefined);
+                    setGeoDecisionModal("aprobada");
+                  }}
+                  data-testid="ux03-admin-approve-geo-btn"
+                >
+                  <M02Icon kind="check" size={16} />
+                  <span>Aprobar corrección</span>
+                </button>
+              </div>
+            )}
+          </div>
+        );
+      })()}
 
       <div className="m02-glass-card" style={{ display: "grid", gap: 12 }} data-testid="admin-review-photos">
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
@@ -1008,6 +1320,68 @@ export function AdminReviewDetailPage({
             onClick={() => void executeTransition("retirado")}
           >
             {submitting ? "Retirando…" : "Retirar"}
+          </button>
+        </div>
+      </ConfirmModal>
+
+      <ConfirmModal
+        open={geoDecisionModal !== null}
+        title={
+          geoDecisionModal === "aprobada"
+            ? "Aprobar corrección geográfica"
+            : "Rechazar corrección geográfica"
+        }
+        onClose={() => !submitting && setGeoDecisionModal(null)}
+      >
+        <p style={{ margin: 0, color: "var(--m02-muted)" }}>
+          {geoDecisionModal === "aprobada"
+            ? "La ubicación propuesta sustituirá a la ubicación pública vigente únicamente tras recibir confirmación del servidor."
+            : "Se rechazará la solicitud y la ficha pública conservará su ubicación vigente."}
+        </p>
+        <div className="m02-field">
+          <label className="m02-label" htmlFor="admin-geo-motivo">
+            Motivo de la decisión (obligatorio, 1–500 caracteres) *
+          </label>
+          <textarea
+            id="admin-geo-motivo"
+            rows={3}
+            className="m02-textarea"
+            placeholder={
+              geoDecisionModal === "aprobada"
+                ? "Ej. Dirección y coordenadas coherentes con la referencia del local…"
+                : "Ej. La referencia no coincide con la vía indicada en el distrito…"
+            }
+            value={geoMotivo}
+            onChange={(e) => setGeoMotivo(e.target.value)}
+            data-testid="ux03-admin-geo-motivo-input"
+          />
+          {geoMotivoError && <span className="m02-alert m02-alert-error">{geoMotivoError}</span>}
+        </div>
+        <div className="m02-modal-actions">
+          <button
+            type="button"
+            className="m02-btn m02-btn-secondary"
+            disabled={submitting}
+            onClick={() => setGeoDecisionModal(null)}
+          >
+            Cancelar
+          </button>
+          <button
+            type="button"
+            className={
+              geoDecisionModal === "aprobada"
+                ? "m02-btn m02-btn-primary"
+                : "m02-btn m02-btn-danger-solid"
+            }
+            disabled={submitting}
+            onClick={() => void executeGeoCorrectionDecision()}
+            data-testid="ux03-admin-geo-confirm-btn"
+          >
+            {submitting
+              ? "Procesando…"
+              : geoDecisionModal === "aprobada"
+                ? "Confirmar aprobación"
+                : "Confirmar rechazo"}
           </button>
         </div>
       </ConfirmModal>

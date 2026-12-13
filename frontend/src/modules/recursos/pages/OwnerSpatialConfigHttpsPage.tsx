@@ -35,7 +35,9 @@ import {
   spatialEntryHttpsRoute,
 } from "../api/espacio.https.api";
 import { activateOwnerResourceHttps, listOwnerResourcesHttps } from "../api/recursos.https.api";
+import { CanchasProgressiveWizard } from "../components/CanchasProgressiveWizard";
 import { ConflictosCompromisosPanel } from "../components/ConflictosCompromisosPanel";
+import { SharedCanchasConfigPanel } from "../components/SharedCanchasConfigPanel";
 import { classifySpatialConfiguration, SpatialLayoutDiagram } from "../components/SpatialLayoutDiagram";
 import type {
   ADM01DetalleConflictos,
@@ -62,6 +64,7 @@ import {
   resumirActivacionCanchas,
   type ResumenActivacionCanchas,
 } from "../utils/canchasConfigAssistant";
+import { clasificarEstadoActivacionCanchaUx03 } from "../utils/ux03CanchasWizardUtils";
 
 const TEXTO_DECLARACION_A =
   "Declaro que no tengo compromisos externos pendientes de registrar (reservas tomadas por teléfono, WhatsApp o en caja) para las canchas de este establecimiento.";
@@ -101,6 +104,10 @@ export function OwnerSpatialConfigHttpsPage({
   const validId = isValidEstablishmentId(establecimientoId);
   const [placeName, setPlaceName] = useState<string>("");
   const [placeCategory, setPlaceCategory] = useState<M02Categoria | undefined>(undefined);
+  const [placeAdminSuspended, setPlaceAdminSuspended] = useState(false);
+  const [wizardUx03Dismissed, setWizardUx03Dismissed] = useState(false);
+  const [wizardUx03ForcedOpen, setWizardUx03ForcedOpen] = useState(false);
+  const [sharedPanelOpen, setSharedPanelOpen] = useState(false);
   const [resources, setResources] = useState<M03Recurso[]>([]);
   const [espacio, setEspacio] = useState<CF01Espacio | null>(null);
   const [estadoCanchas, setEstadoCanchas] = useState<UX02EstadoCanchas | null>(null);
@@ -250,6 +257,7 @@ export function OwnerSpatialConfigHttpsPage({
         if (!req.isCurrent()) return;
         setPlaceName(est.nombrePublico);
         setPlaceCategory(est.categoria);
+        setPlaceAdminSuspended(est.estadoAdministrativo === "suspendido");
         setResources(resList.recursos);
         setEspacio(esp);
         setEstadoCanchas(cfgCanchas);
@@ -915,6 +923,26 @@ export function OwnerSpatialConfigHttpsPage({
           <button
             type="button"
             className="m02-btn m02-btn-primary"
+            onClick={() => {
+              setWizardUx03Dismissed(false);
+              setWizardUx03ForcedOpen((prev) => !prev);
+            }}
+            data-testid="btn-asistente-rapido-canchas"
+          >
+            <Cf01Icon kind="plus" size={16} />
+            <span>Asistente paso a paso</span>
+          </button>
+          <button
+            type="button"
+            className="m02-btn m02-btn-secondary"
+            onClick={() => setSharedPanelOpen((prev) => !prev)}
+            data-testid="btn-tarifas-horarios-compartidos"
+          >
+            <span>Horarios y precios compartidos</span>
+          </button>
+          <button
+            type="button"
+            className="m02-btn m02-btn-secondary"
             onClick={() => setNuevaCanchaOpen((prev) => !prev)}
             data-testid="btn-anadir-cancha"
           >
@@ -949,6 +977,35 @@ export function OwnerSpatialConfigHttpsPage({
 
       {!loading && espacio && (
         <>
+          {(wizardUx03ForcedOpen || (!wizardUx03Dismissed && canchasEnDistribucion.length === 0 && resources.length === 0)) && (
+            <CanchasProgressiveWizard
+              establecimientoId={establecimientoId}
+              categoria={placeCategory}
+              establecimientoSuspendido={placeAdminSuspended}
+              estadoCanchas={estadoCanchas}
+              revisionFallback={espacio.revisionUltima}
+              recursosInventario={resources}
+              disabled={operationsSuspended || ux02Submitting}
+              onNavigate={onNavigate}
+              onRefresh={() => setReloadTick((t) => t + 1)}
+              onClose={() => {
+                setWizardUx03ForcedOpen(false);
+                setWizardUx03Dismissed(true);
+              }}
+            />
+          )}
+
+          {sharedPanelOpen && estadoCanchas && canchasEnDistribucion.length > 0 && (
+            <SharedCanchasConfigPanel
+              establecimientoId={establecimientoId}
+              canchas={canchasEnDistribucion.map((x) => x.cancha)}
+              recursosInventario={resources}
+              disabled={operationsSuspended || ux02Submitting}
+              onNavigate={onNavigate}
+              onApplied={() => setReloadTick((t) => t + 1)}
+            />
+          )}
+
           <section className="cf01-status-strip" aria-labelledby="p18-status-title">
             <h2 id="p18-status-title" className="sr-only">
               Estado de habilitación y vigencia
@@ -1482,21 +1539,39 @@ export function OwnerSpatialConfigHttpsPage({
                               )}
                             </td>
                             <td>
-                              <span
-                                className={
-                                  c.publicable || (evalInfo.situacion === "salida_programada" && c.activo)
-                                    ? "cf01-badge is-ok"
-                                    : "cf01-badge is-warn"
-                                }
-                              >
-                                {c.publicable
-                                  ? "Disponible para reservas"
-                                  : evalInfo.situacion === "salida_programada" && c.activo
-                                    ? "Activa hasta su fecha de salida"
-                                    : c.activo
-                                      ? "Activa (con pasos pendientes)"
-                                      : "Pendiente de activar"}
-                              </span>
+                              {(() => {
+                                const diagUx03 = clasificarEstadoActivacionCanchaUx03({
+                                  cancha: c,
+                                  estadoCanchas,
+                                  establecimientoSuspendido: placeAdminSuspended,
+                                });
+                                return (
+                                  <div style={{ display: "grid", gap: 4 }}>
+                                    <span
+                                      className={
+                                        c.publicable || (evalInfo.situacion === "salida_programada" && c.activo)
+                                          ? "cf01-badge is-ok"
+                                          : diagUx03.tono === "danger"
+                                            ? "cf01-badge is-error"
+                                            : "cf01-badge is-warn"
+                                      }
+                                    >
+                                      {c.publicable
+                                        ? "Disponible para reservas"
+                                        : evalInfo.situacion === "salida_programada" && c.activo
+                                          ? "Activa hasta su fecha de salida"
+                                          : diagUx03.etiquetaEstado}
+                                    </span>
+                                    {diagUx03.accionesPendientes
+                                      .filter((a) => a.codigo === "horario" || a.codigo === "politica_comercial")
+                                      .map((a) => (
+                                        <span key={a.codigo} className="m02-hint" style={{ fontSize: "0.78rem" }}>
+                                          {a.mensaje}
+                                        </span>
+                                      ))}
+                                  </div>
+                                );
+                              })()}
                             </td>
                             <td>
                               <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>

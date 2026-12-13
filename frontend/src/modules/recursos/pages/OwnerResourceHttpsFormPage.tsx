@@ -589,6 +589,43 @@ export function OwnerResourceHttpsFormPage({
         </div>
       )}
 
+      {mode === "create" && establishment.categoria === "cancha" ? (
+        <div
+          className="m02-glass-card"
+          style={{ display: "grid", gap: 14 }}
+          data-testid="ux03-cancha-single-path-card"
+        >
+          <span className="m02-badge is-review">Camino unificado para canchas</span>
+          <h2 style={{ margin: 0, fontSize: "1.2rem" }}>
+            Registra una o varias canchas desde el asistente simplificado
+          </h2>
+          <p style={{ margin: 0, color: "var(--m02-muted)" }}>
+            Para evitar pasos duplicados y dejar cada cancha lista con su espacio, capacidad, fotografías, horarios y precios en soles, utilizamos un único asistente guiado de canchas.
+          </p>
+          <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
+            <a
+              href={`/cuenta/establecimientos/${encodeURIComponent(establecimientoId)}/espacio`}
+              className="m02-btn m02-btn-primary"
+              onClick={(e) => {
+                e.preventDefault();
+                onNavigate(`/cuenta/establecimientos/${encodeURIComponent(establecimientoId)}/espacio`);
+              }}
+            >
+              Abrir asistente de canchas →
+            </a>
+            <a
+              href={ownerResourcesHttpsRoute(establecimientoId)}
+              className="m02-btn m02-btn-secondary"
+              onClick={(e) => {
+                e.preventDefault();
+                onNavigate(ownerResourcesHttpsRoute(establecimientoId));
+              }}
+            >
+              Volver a mis recursos
+            </a>
+          </div>
+        </div>
+      ) : (
       <form className="m02-glass-card" onSubmit={(e) => void handleSubmit(e)} style={{ display: "grid", gap: 16 }}>
         {/* Bloque de solo lectura: establecimiento, modalidad derivada y estado */}
         <div className="m02-form-grid">
@@ -772,6 +809,7 @@ export function OwnerResourceHttpsFormPage({
           )}
         </div>
       </form>
+      )}
 
       {mode === "edit" && initialResource && recursoId && (
         <ServerPhotoGallerySection
