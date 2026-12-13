@@ -85,3 +85,57 @@ export function openapiDisponibilidadHttps() {
     },
   };
 }
+
+/** Contrato oficial UX03. El perfil M04 anterior permanece disponible para composiciones históricas. */
+export function openapiDisponibilidadUx03() {
+  const base = openapiDisponibilidadHttps();
+  const horario = base.paths[RUTA_HORARIO_M04];
+  if (!horario.put) throw new Error("Falta la escritura de horario M04");
+  const individual = { establecimientoId: id, recursoId: id, revisionGeneral: id, revisionHorario: revision,
+    vigenteDesde: { anyOf: [fecha, { type: "null" }] }, revisionVigente: revision,
+    estadoVigenciaUltima: enumTexto("sin_programacion", "pendiente", "vigente"),
+    dias: { anyOf: [dias, { type: "null" }] }, diasVigentes: { anyOf: [dias, { type: "null" }] } };
+  const solicitud = { recursoId: id, revisionEsperada: revision, revisionGeneralEsperada: id,
+    vigenteDesde: fecha, dias: individual.dias };
+  const seleccion = { name: "recursoId", in: "query", required: false, schema: id,
+    description: "Omitir para la semana general. Una única cancha propia para la limitación individual." };
+  const conflicto = respuesta("Precondición incumplida. Si hay compromisos incompatibles, incluye el detalle y la vigencia sugerida cuando exista.", {
+    oneOf: [
+      cerrado({ error: enumTexto(...conflictosM04Historicos, "establecimiento_suspendido"), mensaje: { type: "string" } }),
+      { $ref: "#/components/schemas/ADM01ConflictoHorario" },
+    ],
+  });
+  const consulta = { oneOf: [ref("Horario"), ref("Limite")] };
+  const edicion = { oneOf: [ref("HorarioEditado"), ref("LimiteEditado")] };
+  const sello = { "x-urbanpulse-ux03-geo01": true };
+  return {
+    paths: {
+      ...base.paths,
+      [RUTA_HORARIO_M04]: {
+        parameters: parametros,
+        get: { ...horario.get, ...sello, parameters: [seleccion],
+          description: "Requiere disponibilidad:leer. La última programación puede ser futura. Null en días individuales "
+            + "significa herencia. La semana de siete días cerrados es una restricción explícita.",
+          responses: { ...horario.get.responses, 200: respuesta("Semana general o restricción individual.", consulta), 409: conflicto } },
+        put: { ...horario.put, ...sello, parameters: [seleccion,
+          { name: "Origin", in: "header", required: true, schema: { type: "string", format: "uri" } }],
+          description: "Requiere disponibilidad:horarios:escribir, origen HTTPS exacto y JSON UTF-8 de hasta 64 KiB. "
+            + "En modo individual el recursoId del cuerpo y la consulta deben coincidir. Se cotejan ambas revisiones. "
+            + "Se guarda la restricción solicitada y solo se ofrecen bloques dentro de la intersección con el general. "
+            + "Enviar dias null para restablecer herencia. America/Lima, días ISO únicos y sin solapes semanales.",
+          requestBody: { required: true, content: { "application/json": {
+            schema: { oneOf: [ref("Edicion"), ref("EdicionLimite")] },
+            examples: {
+              general: { value: horario.put.requestBody.content["application/json"].example },
+              herencia: { value: { recursoId: "c1", revisionEsperada: "l1", revisionGeneralEsperada: "g2",
+                vigenteDesde: "2030-01-01", dias: null } },
+            },
+          } } },
+          responses: { ...horario.put.responses, 200: respuesta("Corrección o repetición sin cambio.", edicion),
+            201: respuesta("Primera configuración.", edicion, ubicacion), 409: conflicto } },
+      },
+    },
+    schemas: { ...base.schemas, M04Limite: cerrado(individual),
+      M04LimiteEditado: cerrado({ ...individual, cambioAplicado: booleano }), M04EdicionLimite: cerrado(solicitud) },
+  };
+}

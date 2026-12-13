@@ -1,3 +1,4 @@
+import { MIGRACION_UX03 } from "./migracion-ux03.js";
 import { closeSync, existsSync, openSync, statSync, unlinkSync } from "node:fs";
 import { isAbsolute } from "node:path";
 import { DatabaseSync } from "node:sqlite";
@@ -76,7 +77,8 @@ export const MIGRACIONES_HTTPS_V10 = [
 ] as const;
 
 /** Versión de esquema de la composición oficial vigente. */
-export const MIGRACIONES_HTTPS_VIGENTES = MIGRACIONES_HTTPS_V10;
+export const MIGRACIONES_HTTPS_V11 = [...MIGRACIONES_HTTPS_V10, MIGRACION_UX03] as const;
+export const MIGRACIONES_HTTPS_VIGENTES = MIGRACIONES_HTTPS_V11;
 
 export function enEscritura<T>(db: DatabaseSync, operacion: () => T): T {
   db.exec("BEGIN IMMEDIATE");
@@ -164,10 +166,11 @@ export function abrirBaseHttps(ruta: string,
             throw new Error("Integridad referencial previa inválida");
           }
         }
-        const deltaAdm01 = migraciones[i] === MIGRACION_ADM01 || migraciones[i] === MIGRACION_ADM01_E;
-        if (deltaAdm01) {
+        const previa = migraciones[i] === MIGRACION_ADM01 ? 8 : migraciones[i] === MIGRACION_ADM01_E ? 9
+          : migraciones[i] === MIGRACION_UX03 ? 10 : undefined;
+        const verificarIntegridad = previa !== undefined;
+        if (verificarIntegridad) {
           const identidad = db.prepare("SELECT huella_esquema FROM disponibilidad_instancia WHERE unica=1").get();
-          const previa = migraciones[i] === MIGRACION_ADM01 ? 8 : 9;
           if (i !== previa || identidad?.huella_esquema !== huellaEsquema(db)) throw new Error(`Esquema v${previa} no acreditado`);
           if (db.prepare("PRAGMA integrity_check").get()?.integrity_check !== "ok") throw new Error("Integridad física previa inválida");
           if (db.prepare("PRAGMA foreign_key_check").all().length > 0) {
@@ -175,11 +178,14 @@ export function abrirBaseHttps(ruta: string,
           }
         }
         db.exec(migraciones[i]);
+        if (previa === 10 && db.prepare("PRAGMA integrity_check").get()?.integrity_check !== "ok") {
+          throw new Error("Integridad física posterior inválida");
+        }
         if (migraciones[i] === MIGRACION_DISPONIBILIDAD) identificarMigracionDisponibilidad(db);
-        if ((migraciones[i] === MIGRACION_INCREMENTO_B || deltaPagos || deltaAdm01) && db.prepare("PRAGMA foreign_key_check").all().length > 0) {
+        if ((migraciones[i] === MIGRACION_INCREMENTO_B || deltaPagos || verificarIntegridad) && db.prepare("PRAGMA foreign_key_check").all().length > 0) {
           throw new Error("Integridad referencial posterior inválida");
         }
-        if (migraciones[i] === MIGRACION_CF01 || migraciones[i] === MIGRACION_INCREMENTO_A || migraciones[i] === MIGRACION_INCREMENTO_B || deltaPagos || deltaAdm01) {
+        if (migraciones[i] === MIGRACION_CF01 || migraciones[i] === MIGRACION_INCREMENTO_A || migraciones[i] === MIGRACION_INCREMENTO_B || deltaPagos || verificarIntegridad) {
           db.prepare("UPDATE disponibilidad_instancia SET huella_esquema=? WHERE unica=1").run(huellaEsquema(db));
         }
         db.exec(`PRAGMA user_version = ${i + 1}`);

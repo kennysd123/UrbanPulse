@@ -3,22 +3,22 @@ import { enEscritura } from "../../piloto/infraestructura/base-https.js";
 import { crearClaveBusquedaCatalogo, type ParametrosConsultaCatalogo }
   from "../aplicacion/consultar-catalogo-establecimientos.js";
 import type { AlmacenEstablecimientos } from "../aplicacion/gestion-https.js";
-import type { EstadoPublicacion, FichaPropia, FichaRevision } from "../dominio/gestion-https.js";
+import type { EstadoPublicacion, FichaPropia, FichaRevision, SolicitudCorreccion, CorreccionInterna, SemanaAtencion } from "../dominio/gestion-https.js";
 import type { CategoriaEstablecimiento, DistritoDemoHuamanga } from "../dominio/establecimiento.js";
 import type { EstadoAdministrativo, FiltroRevision, ObservacionAdministrativa } from "../aplicacion/gestion-https.js";
 import { condicionNoSuspendido, tieneEstadoAdministrativo } from "./estado-administrativo-sql.js";
 
-type Fila = { id: string; nombre: string; categoria: CategoriaEstablecimiento; descripcion: string | null;
+type Fila = { version_edicion?: number; ubicacion_confirmada?: number; id: string; nombre: string; categoria: CategoriaEstablecimiento; descripcion: string | null;
   distrito: DistritoDemoHuamanga; direccion: string; referencia: string | null;
   latitud: number | null; longitud: number | null; estado: EstadoPublicacion; numero: string | null; autoriza: number };
 
-function descriptiva(f: Fila) {
+function descriptiva(f: Fila, publica = false) {
   return { establecimientoId: f.id, nombrePublico: f.nombre, categoria: f.categoria,
     ...(f.descripcion !== null ? { descripcionPublica: f.descripcion } : {}),
     ubicacion: {
       distrito: f.distrito, direccionCivil: f.direccion,
       ...(f.referencia !== null ? { referencia: f.referencia } : {}),
-      ...(f.latitud !== null && f.longitud !== null ? { coordenadas: { latitud: f.latitud, longitud: f.longitud } } : {}),
+      ...((!publica || f.ubicacion_confirmada === 1) && f.latitud !== null && f.longitud !== null ? { coordenadas: { latitud: f.latitud, longitud: f.longitud } } : {}),
     } };
 }
 
@@ -39,7 +39,74 @@ const OBSERVACION_ABIERTA = `EXISTS (SELECT 1 FROM establecimientos_evento o WHE
   AND json_extract(r.detalle, '$.observacionId') = o.id))`;
 
 export class RepositorioEstablecimientosHttps implements AlmacenEstablecimientos {
+  private readonly versionada: boolean;
+
+  private incrementarVersion(id: string) {
+    if (this.versionada && this.db.prepare("UPDATE establecimientos SET version_edicion=version_edicion+1 WHERE id=?")
+      .run(id).changes !== 1) throw new Error("No se confirmó la versión de la ficha");
+  }
+
+  atencion(id: string): unknown {
+    if (!this.versionada) return null;
+    const semana = this.db.prepare("SELECT atencion_informativa FROM establecimientos WHERE id=?").get(id)?.atencion_informativa;
+    return typeof semana === "string" ? JSON.parse(semana) : null;
+  }
+
+  private control(f: Fila) {
+    if (!this.versionada) return {};
+    const ultima = this.correccion(f.id);
+    let correccionUbicacion: SolicitudCorreccion | null = null;
+    if (ultima) {
+      const { solicitante, revisor, versionDecision, ...publicableEnDetallePrivado } = ultima;
+      correccionUbicacion = publicableEnDetallePrivado;
+    }
+    return { versionEdicion: f.version_edicion, ubicacionConfirmada: f.ubicacion_confirmada === 1, correccionUbicacion };
+  }
+
+  correccion(id: string, solicitud?: string): CorreccionInterna | undefined {
+    const f = this.db.prepare(`SELECT id,propuesta,motivo,estado,solicitante,revisor,version_decision,motivo_decision
+      FROM establecimientos_correcciones WHERE establecimiento_id=? AND (? IS NULL OR id=?)
+      ORDER BY version_base DESC LIMIT 1`).get(id, solicitud ?? null, solicitud ?? null);
+    if (!f) return;
+    return { solicitudId: String(f.id), ubicacion: JSON.parse(String(f.propuesta)), motivo: String(f.motivo),
+      estado: f.estado as CorreccionInterna["estado"], solicitante: String(f.solicitante),
+      revisor: f.revisor as string | null, versionDecision: f.version_decision as number | null,
+      ...(f.motivo_decision ? { motivoDecision: String(f.motivo_decision) } : {}) };
+  }
+
+  solicitar(actual: FichaPropia, solicitud: SolicitudCorreccion, titular: string, fecha: number) {
+    this.db.prepare(`INSERT INTO establecimientos_correcciones
+      (id, establecimiento_id, version_base, propuesta, anterior, solicitante, creada_en, estado, motivo)
+      VALUES (?,?,?,?,?,?,?,'pendiente',?)`).run(solicitud.solicitudId, actual.establecimientoId, actual.versionEdicion!,
+      JSON.stringify(solicitud.ubicacion), JSON.stringify({ ...actual.ubicacion, ubicacionConfirmada: actual.ubicacionConfirmada }),
+      titular, fecha, solicitud.motivo);
+    this.incrementarVersion(actual.establecimientoId);
+  }
+
+  decidir(id: string, solicitud: CorreccionInterna, decision: "aprobada" | "rechazada", version: number,
+    actor: string, motivo: string, fecha: number) {
+    const efecto = this.db.prepare(`UPDATE establecimientos_correcciones SET estado=?, revisor=?, resuelta_en=?,
+      motivo_decision=?, version_decision=? WHERE id=? AND establecimiento_id=? AND estado='pendiente'`)
+      .run(decision, actor, fecha, motivo, version, solicitud.solicitudId, id);
+    if (efecto.changes !== 1) throw new Error("No se confirmó la resolución");
+    if (decision === "aprobada") {
+      const u = solicitud.ubicacion;
+      const guardada = this.db.prepare(`UPDATE establecimientos SET distrito=?, direccion=?, referencia=?, latitud=?,
+        longitud=?, ubicacion_confirmada=? WHERE id=? AND estado='publicado' AND version_edicion=?`)
+        .run(u.distrito, u.direccionCivil, u.referencia ?? null, u.coordenadas?.latitud ?? null,
+          u.coordenadas?.longitud ?? null, Number(u.ubicacionConfirmada), id, version);
+      if (guardada.changes !== 1) throw new Error("No se confirmó la ubicación");
+    }
+    this.incrementarVersion(id);
+  }
+
+  private invalidarPendiente(id: string, actor: string, fecha: number, motivo: string) {
+    if (this.versionada) this.db.prepare(`UPDATE establecimientos_correcciones SET estado='invalidada', revisor=?,
+      resuelta_en=?, motivo_decision=? WHERE establecimiento_id=? AND estado='pendiente'`).run(actor, fecha, motivo, id);
+  }
+
   constructor(private readonly db: DatabaseSync) {
+    this.versionada = Number(db.prepare("PRAGMA user_version").get()?.user_version) >= 11;
     db.function("establecimientos_contiene", { deterministic: true }, (a, b, clave) => {
       const coincide = (valor: unknown) =>
         typeof valor === "string" && crearClaveBusquedaCatalogo(valor).includes(String(clave));
@@ -51,10 +118,14 @@ export class RepositorioEstablecimientosHttps implements AlmacenEstablecimientos
 
   insertar(ficha: FichaPropia, titular: string, fecha: number): void {
     const { establecimientoId: id, ubicacion: u, contactoWhatsApp: contacto } = ficha;
-    this.db.prepare(`INSERT INTO establecimientos VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'borrador', ?, ?)`)
+    this.db.prepare(`INSERT INTO establecimientos
+      (id,nombre,categoria,descripcion,distrito,direccion,referencia,latitud,longitud,estado,numero,autoriza) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'borrador', ?, ?)`)
       .run(id, ficha.nombrePublico, ficha.categoria, ficha.descripcionPublica ?? null, u.distrito, u.direccionCivil,
         u.referencia ?? null, u.coordenadas?.latitud ?? null, u.coordenadas?.longitud ?? null,
         contacto?.numero ?? null, Number(contacto?.autorizarPublicacion ?? false));
+    if (this.versionada && ficha.ubicacionConfirmada) {
+      this.db.prepare("UPDATE establecimientos SET ubicacion_confirmada=1 WHERE id=?").run(id);
+    }
     this.db.prepare("INSERT INTO establecimientos_titularidad VALUES (?, ?, ?, ?, ?, ?)")
       .run(id, titular, id, "alta-https", titular, fecha);
     this.registrarEstado(id, null, "borrador", titular, fecha);
@@ -63,13 +134,20 @@ export class RepositorioEstablecimientosHttps implements AlmacenEstablecimientos
 
   actualizar(anterior: FichaPropia, ficha: FichaPropia, actor: string, fecha: number): void {
     const { ubicacion: u, contactoWhatsApp: contacto } = ficha;
+    const extras = this.versionada ? [Number(ficha.ubicacionConfirmada ?? false),
+      ficha.atencionInformativa ? JSON.stringify(ficha.atencionInformativa) : null] : [];
     const actualizado = this.db.prepare(`UPDATE establecimientos SET nombre=?, descripcion=?, distrito=?, direccion=?,
-      referencia=?, latitud=?, longitud=?, numero=?, autoriza=? WHERE id=? AND estado=?`)
+      referencia=?, latitud=?, longitud=?, numero=?, autoriza=?
+      ${this.versionada ? ", ubicacion_confirmada=?, atencion_informativa=?, version_edicion=version_edicion+1" : ""}
+      WHERE id=? AND estado=?`)
       .run(ficha.nombrePublico, ficha.descripcionPublica ?? null, u.distrito, u.direccionCivil, u.referencia ?? null,
         u.coordenadas?.latitud ?? null, u.coordenadas?.longitud ?? null,
         contacto?.numero ?? null, Number(contacto?.autorizarPublicacion ?? false),
-        ficha.establecimientoId, anterior.estadoPublicacion);
+        ...extras, ficha.establecimientoId, anterior.estadoPublicacion);
     if (actualizado.changes !== 1) throw new Error("No se confirmó la edición");
+    if (anterior.ubicacion.referencia !== u.referencia) {
+      this.invalidarPendiente(ficha.establecimientoId, actor, fecha, "Cambió la referencia de llegada.");
+    }
     if (anterior.contactoWhatsApp?.numero !== contacto?.numero
       || anterior.contactoWhatsApp?.autorizarPublicacion !== contacto?.autorizarPublicacion) {
       this.registrarContacto(anterior, ficha, actor, fecha);
@@ -81,6 +159,8 @@ export class RepositorioEstablecimientosHttps implements AlmacenEstablecimientos
     const cambio = this.db.prepare("UPDATE establecimientos SET estado=? WHERE id=? AND estado=?")
       .run(nuevo, id, anterior);
     if (cambio.changes !== 1) throw new Error("No se confirmó la transición");
+    this.incrementarVersion(id);
+    if (nuevo === "retirado") this.invalidarPendiente(id, actor, fecha, "Se retiró el establecimiento.");
     this.registrarEstado(id, anterior, nuevo, actor, fecha, motivo);
   }
 
@@ -101,12 +181,13 @@ export class RepositorioEstablecimientosHttps implements AlmacenEstablecimientos
   propia(id: string, titular: string) {
     const f = this.db.prepare(`SELECT e.* FROM establecimientos e JOIN establecimientos_titularidad t
       ON t.establecimiento_id = e.id WHERE e.id = ? AND t.titular_id = ?`).get(id, titular) as Fila | undefined;
-    return f && propia(f);
+    return f && { ...propia(f), ...this.control(f),
+      ...(this.versionada && f.categoria !== "cancha" ? { atencionInformativa: this.atencion(id) as SemanaAtencion | null } : {}) };
   }
 
   revision(id: string) {
     const f = this.db.prepare(CONSULTA_REVISION + " WHERE id = ?").get(id) as (Fila & { acredita: number }) | undefined;
-    return f && revision(f);
+    return f && { ...revision(f), ...this.control(f) };
   }
 
   titular(id: string): string | undefined {
@@ -124,7 +205,7 @@ export class RepositorioEstablecimientosHttps implements AlmacenEstablecimientos
     const f = this.db.prepare("SELECT * FROM establecimientos e WHERE e.id=? AND e.estado='publicado'"
       + condicionNoSuspendido(this.db, "e")).get(id) as Fila | undefined;
     if (!f) return;
-    return { ...descriptiva(f), servicios: [], horariosAtencion: [], tarifasReferenciales: [], condicionesPublicas: [],
+    return { ...descriptiva(f, true), servicios: [], horariosAtencion: [], tarifasReferenciales: [], condicionesPublicas: [],
       recursos: [], ...(f.autoriza === 1 && f.numero && /^\+[1-9][0-9]{7,14}$/.test(f.numero)
         ? { enlaceWhatsApp: "https://wa.me/" + f.numero.slice(1) } : {}) };
   }
@@ -182,6 +263,7 @@ export class RepositorioEstablecimientosHttps implements AlmacenEstablecimientos
 
   cambiarEstadoAdministrativo(id: string, nuevo: "activo" | "suspendido", motivo: string, actor: string, fecha: number,
     eventoId: string): void {
+    this.incrementarVersion(id);
     const existe = this.db.prepare("SELECT 1 FROM establecimientos_estado_administrativo WHERE establecimiento_id=?").get(id);
     if (existe) {
       const cambio = this.db.prepare(`UPDATE establecimientos_estado_administrativo SET estado=?, motivo=?, actor=?, fecha=?
@@ -248,7 +330,7 @@ export class RepositorioEstablecimientosHttps implements AlmacenEstablecimientos
     }
     const filas = this.db.prepare(`SELECT * FROM establecimientos WHERE ${filtros.join(" AND ")}
       ORDER BY id LIMIT ? OFFSET ?`).all(...valores, p.limite + 1, p.desplazamiento) as Fila[];
-    return { establecimientos: filas.slice(0, p.limite).map(f => ({ ...descriptiva(f), servicios: [] })),
+    return { establecimientos: filas.slice(0, p.limite).map(f => ({ ...descriptiva(f, true), servicios: [] })),
       hayMas: filas.length > p.limite };
   }
 }

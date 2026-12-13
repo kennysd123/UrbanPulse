@@ -293,7 +293,10 @@ test("HTTPS real: proyección, validación, privacidad, degradación, calendario
     assert.equal(Object.entries(api.paths as Record<string, object>).filter(([ruta]) => rutasAdm01E.has(ruta)).reduce(
       (total, [, rutas]) => total + Object.keys(rutas).filter(k => ["post", "get", "put", "patch", "delete"].includes(k)).length, 0),
     OPERACIONES_OPENAPI_ADM01_E);
-    assert.equal(Object.entries(api.paths as Record<string, object>).filter(([ruta]) => !rutasM08.has(ruta) && !rutasUx02.has(ruta)
+    const decision = "/api/v1/admin/establecimientos/{establecimientoId}/correcciones-ubicacion/{solicitudId}";
+    assert.deepEqual(Object.keys(api.paths[decision]), ["patch"]);
+    assert.equal(api.paths[decision].patch.operationId, "resolverCorreccionUbicacion");
+    assert.equal(Object.entries(api.paths as Record<string, object>).filter(([ruta]) => ruta !== decision && !rutasM08.has(ruta) && !rutasUx02.has(ruta)
       && !rutasAdm01.has(ruta) && !rutasAdm01E.has(ruta)).reduce(
       (total, [, rutas]) => total + Object.keys(rutas).filter(k => ["post", "get", "put", "patch", "delete", "head", "options"].includes(k)).length, 0),
     registro ? 40 : 39);

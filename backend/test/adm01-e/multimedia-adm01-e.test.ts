@@ -12,7 +12,7 @@ import { esAnimadaPorEstructura, formatoPorFirma, LIMITES_MULTIMEDIA } from "../
 import { AlmacenObjetosLocal } from "../../src/multimedia/infraestructura/almacen-objetos-local.js";
 import { credencialesR2, leerConfiguracionMultimedia } from "../../src/multimedia/infraestructura/configuracion-multimedia.js";
 import { horariosAtencionPublicos } from "../../src/disponibilidad/aplicacion/horario-publico.js";
-import { abrirBaseHttps, MIGRACIONES_HTTPS_V9, MIGRACIONES_HTTPS_VIGENTES, respaldarAntesDeMigrar }
+import { abrirBaseHttps, MIGRACIONES_HTTPS_V9, MIGRACIONES_HTTPS_V10, respaldarAntesDeMigrar }
   from "../../src/piloto/infraestructura/base-https.js";
 import { RepositorioEstablecimientosHttps } from "../../src/establecimientos/infraestructura/repositorio-establecimientos-https.js";
 import { AlmacenMemoria, AHORA, fixtureMultimedia, imagenes } from "./fixture-multimedia.js";
@@ -24,10 +24,10 @@ test("ADM01-E migración v10: aditiva, respaldo previo, integridad y apertura re
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   const ruta = join(dir, "base.sqlite");
   abrirBaseHttps(ruta, MIGRACIONES_HTTPS_V9).close();
-  const copia = respaldarAntesDeMigrar(ruta, MIGRACIONES_HTTPS_VIGENTES, AHORA);
+  const copia = respaldarAntesDeMigrar(ruta, MIGRACIONES_HTTPS_V10, AHORA);
   assert.match(copia ?? "", /respaldo-v9-/);
-  const db = abrirBaseHttps(ruta, MIGRACIONES_HTTPS_VIGENTES);
-  assert.equal(MIGRACIONES_HTTPS_VIGENTES.length, 10);
+  const db = abrirBaseHttps(ruta, MIGRACIONES_HTTPS_V10);
+  assert.equal(MIGRACIONES_HTTPS_V10.length, 10);
   assert.equal(db.prepare("PRAGMA user_version").get()?.user_version, 10);
   assert.equal(db.prepare("PRAGMA integrity_check").get()?.integrity_check, "ok");
   assert.equal(db.prepare("PRAGMA foreign_key_check").all().length, 0);
@@ -36,8 +36,8 @@ test("ADM01-E migración v10: aditiva, respaldo previo, integridad y apertura re
   assert.deepEqual(tablas, ["multimedia_fotografias", "multimedia_limpiezas"]);
   db.close();
   // Apertura repetida: sin migración ni copia nuevas.
-  assert.equal(respaldarAntesDeMigrar(ruta, MIGRACIONES_HTTPS_VIGENTES, AHORA + 1), undefined);
-  abrirBaseHttps(ruta, MIGRACIONES_HTTPS_VIGENTES).close();
+  assert.equal(respaldarAntesDeMigrar(ruta, MIGRACIONES_HTTPS_V10, AHORA + 1), undefined);
+  abrirBaseHttps(ruta, MIGRACIONES_HTTPS_V10).close();
 });
 
 test("ADM01-E formatos: JPG, PNG y WebP válidos; optimización, miniatura, orientación y sin metadatos", async t => {

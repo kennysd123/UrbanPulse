@@ -93,6 +93,7 @@ export default defineConfig(({ command, mode }) => {
     proxy["^/api/v1/establecimientos/[A-Za-z0-9_-]{1,64}/reservas-gras(?:\\?.*)?$"] = httpsProxy;
     proxy["^/api/v1/propietarios/me/vinculo-mercado-pago(?:/autorizaciones)?(?:\\?.*)?$"] = httpsProxy;
     proxy["^/api/v1/admin/establecimientos(?:/[A-Za-z0-9_-]{1,64}(?:/(?:estado-publicacion|estado-administrativo|observaciones))?)?(?:\\?.*)?$"] = httpsProxy;
+    proxy["^/api/v1/admin/establecimientos/[A-Za-z0-9_-]{1,64}/correcciones-ubicacion/[A-Za-z0-9_-]{1,64}$"] = httpsProxy;
     // ADM01 (HU15/HU16, RF21/RF22): solicitudes del rol propietario, administración de cuentas y resumen.
     proxy["^/api/v1/usuarios/solicitudes-propietario(?:\\?.*)?$"] = httpsProxy;
     proxy["^/api/v1/admin/solicitudes-propietario(?:/[A-Za-z0-9_-]{1,64}(?:/estado)?)?(?:\\?.*)?$"] = httpsProxy;

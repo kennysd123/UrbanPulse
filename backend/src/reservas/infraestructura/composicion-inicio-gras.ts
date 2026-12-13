@@ -22,7 +22,7 @@ import {
 import { crearHttpCondicionesGras } from "../../disponibilidad/presentacion/http-condiciones-gras.js";
 import { ConsultarHorariosTarifasGras } from "../../disponibilidad/aplicacion/consultar-horarios-tarifas-gras.js";
 import { crearHttpHorariosTarifasGras } from "../../disponibilidad/presentacion/http-horarios-tarifas-gras.js";
-import { generarBloques } from "../../disponibilidad/dominio/horarios-https.js";
+import { generarBloques, vigente, desplazar } from "../../disponibilidad/dominio/horarios-https.js";
 import { huellaJson } from "../../disponibilidad/infraestructura/identidad-base-disponibilidad.js";
 import { AutoridadPilotoM04 } from "../../disponibilidad/infraestructura/autoridad-piloto-m04.js";
 import type { PoliticaPiloto } from "../../disponibilidad/infraestructura/politica-operativa-piloto.js";
@@ -79,7 +79,7 @@ function sha256Texto(texto: string): string {
 
 export type EvaluadorObs01Aislado = (
   db: DatabaseSync,
-  consulta: Readonly<{ establecimientoId: string; desdeMs: number; hastaMs: number; ahoraMs: number }>,
+  consulta: Readonly<{ establecimientoId: string; recursoId?: string; desdeMs: number; hastaMs: number; ahoraMs: number }>,
 ) =>
   | Readonly<{
       estado: "acreditado";
@@ -177,7 +177,7 @@ export type DependenciasComposicionInicioGras = Readonly<{
 export function crearEvaluadorObs01Real(autoridad: AutoridadPilotoM04): EvaluadorObs01Aislado {
   return (_db, consulta) => {
     const res = autoridad.evaluarComercialGras(consulta.establecimientoId, consulta.ahoraMs,
-      { desdeMs: consulta.desdeMs, hastaMs: consulta.hastaMs });
+      { desdeMs: consulta.desdeMs, hastaMs: consulta.hastaMs, recursoId: consulta.recursoId });
     if (res.estado !== "acreditado") return res;
     return {
       estado: "acreditado",
@@ -239,13 +239,19 @@ export function componerInicioComercialGras(deps: DependenciasComposicionInicioG
         return { estado: "no_acreditada" };
       }
       const historia = horarios.historia(consulta.establecimientoId);
+      const limites = horarios.limites(consulta.establecimientoId, consulta.recursoId);
       if (!historia.length) return { estado: "no_acreditada" };
       const fechas = new Set(consulta.claves.map((c) => c.split(".")[2]));
       const porClave = new Map<string, BloqueMallaCF01>();
       const revisionesUsadas = new Map<string, number>();
 
       for (const fecha of fechas) {
-        const jornada = generarBloques(historia, fecha, consulta.recursoId);
+        const jornada = generarBloques(historia, fecha, consulta.recursoId, limites);
+        // UX03: conservar g1, pero cotejar la revisión individual y el arrastre en la huella de malla.
+        const hoy = vigente(limites, fecha), vispera = desplazar(fecha, -1);
+        if (hoy) revisionesUsadas.set("limite:" + hoy.id, 1);
+        const anterior = vispera && vigente(limites, vispera);
+        if (anterior && hoy?.dias) revisionesUsadas.set("limite:" + anterior.id, 1);
         if (jornada.estadoConfiguracion !== "generada") return { estado: "no_acreditada" };
         const revNum = jornada.revisionesHorario.length;
         for (const b of jornada.bloques) {
@@ -429,7 +435,7 @@ export function componerInicioComercialGras(deps: DependenciasComposicionInicioG
       if (!horarios.procedenciaRecurso(establecimientoId, recursoId)) {
         return { estadoConfiguracion: "indeterminada", motivo: "procedencia_no_acreditada", bloques: [] };
       }
-      const jornada = generarBloques(horarios.historia(establecimientoId), fecha, recursoId);
+      const jornada = generarBloques(horarios.historia(establecimientoId), fecha, recursoId, horarios.limites(establecimientoId, recursoId));
       if (jornada.estadoConfiguracion === "indeterminada") {
         return { estadoConfiguracion: "indeterminada", motivo: jornada.motivo ?? "horario_ausente", bloques: [] };
       }
@@ -551,6 +557,9 @@ export function componerInicioComercialGras(deps: DependenciasComposicionInicioG
   );
 
   const disponibilidadExterna: DisponibilidadExternaConfirmacion = {
+    horario(corte, consulta) {
+      return consulta.claves.length > 0 && mallaCF01.bloques(corte as never, consulta).estado === "acreditada";
+    },
     evaluar(corte, consulta) {
       const dbCorte = resolverDb(corte as unknown as object, false);
       const u = unidadesDeSeleccion(repoM03, corte as never, {
@@ -569,6 +578,7 @@ export function componerInicioComercialGras(deps: DependenciasComposicionInicioG
         return "impedimento";
       }
       const obs = evaluarObs01(dbCorte, {
+        recursoId: consulta.recursoId,
         establecimientoId: consulta.establecimientoId,
         desdeMs: consulta.inicioMs,
         hastaMs: consulta.finMs,

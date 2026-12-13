@@ -152,3 +152,127 @@ export function openapiEstablecimientosHttps() {
     },
   };
 }
+
+// Solo para composición oficial. El adaptador demo y las pruebas de preservación consumen el perfil anterior.
+export function openapiEstablecimientosUx03() {
+  const base = openapiEstablecimientosHttps();
+  const propia = rutas.propietario + "/{establecimientoId}";
+  const publica = rutas.publico + "/{establecimientoId}";
+  const admin = rutas.admin + "/{establecimientoId}";
+  const origen = { name: "Origin", in: "header", required: true, schema: { type: "string", format: "uri" },
+    description: "Origen HTTPS exacto de la aplicación." };
+  const motivo = { ...texto, maxLength: 500, pattern: "\\S" };
+  const semana = { ...lista({ $ref: "#/components/schemas/M04Dia" }), minItems: 7, maxItems: 7,
+    description: "Días ISO 1–7 únicos en America/Lima. Intervalos no solapados, incluido el arrastre de la víspera." };
+  const lugar = {
+    ...objeto({ ...ubicacion, ubicacionConfirmada: booleano }, ["distrito", "direccionCivil", "ubicacionConfirmada"]),
+    if: { required: ["coordenadas"] },
+    then: { properties: { ubicacionConfirmada: { const: true } } },
+    else: { properties: { ubicacionConfirmada: { const: false } } },
+  };
+  const control = {
+    versionEdicion: entero, ubicacionConfirmada: booleano,
+    correccionUbicacion: permiteBorrar(ref("CorreccionUbicacion")),
+  };
+  const observaciones = lista({ $ref: "#/components/schemas/ADM01Observacion" });
+  const estadoAdministrativo = { type: "string", enum: ["activo", "suspendido"] };
+  const foto = { $ref: "#/components/schemas/ADM01EFotografia" };
+  const fotografias = lista(foto);
+  const alta = {
+    ...base.schemas.M02Alta,
+    properties: { ...base.schemas.M02Alta.properties, ubicacionConfirmada: booleano },
+    if: { properties: { ubicacion: { required: ["coordenadas"] } } },
+    then: { required: ["ubicacionConfirmada"], properties: { ubicacionConfirmada: { const: true } } },
+    else: { properties: { ubicacionConfirmada: { const: false } } },
+    examples: [{ nombrePublico: "Norte", categoria: "cancha", ubicacion: { distrito: "ayacucho", direccionCivil: "Calle 12" } }],
+  };
+  const propuesta = objeto({ ubicacion: lugar, motivo }, ["ubicacion", "motivo"]);
+  const versionEsperada = entero;
+  const edicion = {
+    description: "Borrador propio o edición limitada de publicado. En publicado mantener separadas las secciones descriptiva, "
+      + "contactoWhatsApp, atención informativa y solicitud de corrección. Todo cambio de par requiere versión y confirmación "
+      + "expresa al registrar coordenadas. Contacto no nulo publicado requiere versión. Autorizar en false oculta sin borrar. "
+      + "Null revoca de manera repetible. Suspendido permite solo ocultar o revocar el contacto. Retirado solo lectura.",
+    oneOf: [
+      { ...objeto({ ...base.schemas.M02Edicion.properties, versionEsperada, ubicacionConfirmada: booleano }),
+        anyOf: ["nombrePublico", "descripcionPublica", "ubicacion", "contactoWhatsApp"].map(campo => ({ required: [campo] })),
+        if: { required: ["ubicacion"], properties: { ubicacion: { required: ["coordenadas"] } } },
+        then: { required: ["versionEsperada"],
+          if: { properties: { ubicacion: { properties: { coordenadas: { type: "object" } } } } },
+          then: { required: ["ubicacionConfirmada"], properties: { ubicacionConfirmada: { const: true } } },
+          else: { properties: { ubicacionConfirmada: { const: false } } } } },
+      objeto({ versionEsperada, solicitarCorreccion: propuesta }, ["versionEsperada", "solicitarCorreccion"]),
+      objeto({ versionEsperada, atencionInformativa: permiteBorrar(semana) }, ["versionEsperada", "atencionInformativa"]),
+    ],
+    examples: [
+      { versionEsperada: 3, contactoWhatsApp: { numero: "+51900000001", autorizarPublicacion: true } },
+      { contactoWhatsApp: null },
+      { versionEsperada: 4, solicitarCorreccion: { motivo: "Corregir numeración", ubicacion: {
+        distrito: "ayacucho", direccionCivil: "Calle 14", ubicacionConfirmada: false } } },
+    ],
+  };
+  const ocultar = "Solo publicaciones activas y coordenadas confirmadas para difusión. Sin ubicaciones propuestas ni contactos privados.";
+  const sello = { "x-urbanpulse-ux03-geo01": true };
+  const conflicto = (description: string, error: string) => ({
+    ...respuestaErrores([409])[409], description,
+    content: { "application/json": { schema: ref("Error"), example: { error, mensaje: "Revisa la información vigente." } } },
+  });
+  const editar = operacion("editarEstablecimientoPropio", "Propietario · guardar una sección o proponer una corrección",
+    "DetallePropio", [...escritura,404,409], true, [...idParam, origen], "Edicion");
+  const resolver = operacion("resolverCorreccionUbicacion", "Administrador · resolver la corrección de ubicación",
+    "DetalleRevision", [...escritura,404,409], true,
+    [...idParam, { name: "solicitudId", in: "path", required: true, schema: id }, origen], "DecisionUbicacion");
+  return {
+    paths: {
+      ...base.paths,
+      [rutas.publico]: { get: { ...base.paths[rutas.publico].get, ...sello, description: ocultar } },
+      [publica]: { get: { ...base.paths[publica].get, ...sello,
+        description: ocultar + " La ficha expone gras sintético propio y activo. La apertura declarada no implica disponibilidad." } },
+      [rutas.propietario]: { ...base.paths[rutas.propietario], post: {
+        ...operacion("altaEstablecimiento", "Propietario · alta propia", "DetallePropio", escritura, true, [origen], "Alta", true),
+        ...sello, description: "Versión inicial 0. Sin reintento automático si se pierde la respuesta." } },
+      [propia]: {
+        get: { ...operacion("detalleEstablecimientoPropio", "Propietario · detalle propio", "DetallePropio",
+          [...lecturaPrivada,404], true, idParam), ...sello },
+        patch: { ...editar, ...sello, description: edicion.description, responses: { ...editar.responses,
+          409: conflicto("conflicto_estado, revision_desactualizada, correccion_pendiente o establecimiento_suspendido.",
+            "revision_desactualizada") } },
+      },
+      [admin]: { get: { ...operacion("detalleEstablecimientoRevision", "Administrador · revisar establecimiento RF15",
+        "DetalleRevision", [...lecturaPrivada,404], true, idParam), ...sello } },
+      [admin + "/correcciones-ubicacion/{solicitudId}"]: { patch: { ...resolver,
+        description: "Requiere establecimientos:resolver-ubicacion y publicación activa. Aprobar aplica el lugar propuesto "
+          + "solo sin compromisos vigentes. Rechazar lo conserva sin aplicar. La misma decisión exacta del mismo actor no se duplica.",
+        responses: { ...resolver.responses,
+          409: conflicto("compromisos_vigentes, revision_desactualizada o conflicto_estado.", "compromisos_vigentes") },
+      } },
+    },
+    schemas: {
+      ...base.schemas,
+      M02Alta: alta, M02Edicion: edicion,
+      M02CorreccionUbicacion: objeto({ solicitudId: id, ubicacion: lugar, motivo,
+        estado: { type: "string", enum: ["pendiente", "aprobada", "rechazada", "invalidada"] }, motivoDecision: motivo },
+        ["solicitudId", "ubicacion", "motivo", "estado"]),
+      M02DecisionUbicacion: {
+        ...objeto({ versionEsperada, estadoEsperado: { const: "pendiente" },
+          decision: { type: "string", enum: ["aprobada", "rechazada"] }, motivo },
+        ["versionEsperada", "estadoEsperado", "decision", "motivo"]),
+        examples: [{ versionEsperada: 5, estadoEsperado: "pendiente", decision: "aprobada", motivo: "Numeración contrastada" }],
+      },
+      M02DetallePropio: objeto({ ...propias.properties, ...control, estadoAdministrativo, motivoSuspension: texto,
+        observaciones, atencionInformativa: permiteBorrar(semana) }, [...propias.required!, ...Object.keys(control)]),
+      M02DetalleRevision: objeto({ ...revision.properties, ...control, estadoAdministrativo, observaciones, fotografias,
+        administracion: { $ref: "#/components/schemas/ADM01EstadoAdministrativo" }, observacionAbierta: booleano,
+        titular: objeto({ usuarioId: id, correo: texto, estado: { enum: ["habilitada", "suspendida"] } }, ["correo"]) },
+        [...revision.required!, ...Object.keys(control)]),
+      M02Resumen: { ...base.schemas.M02Resumen, properties: { ...base.schemas.M02Resumen.properties, portada: foto } },
+      M02Ficha: objeto({ ...base.schemas.M02Ficha.properties, fotografias,
+        recursos: lista({ ...recurso, properties: { ...recurso.properties, fotografias } }),
+        horariosAtencion: lista({ ...horario, properties: { ...horario.properties, diaSiguiente: booleano } }),
+        atencionActual: { ...objeto({ evaluadaEn: { type: "string", format: "date-time" }, dias: permiteBorrar(semana) },
+          ["evaluadaEn", "dias"]), description: "Semana vigente. Null indica horario no informado o no legible. "
+            + "Siete días sin intervalos indican cierre explícito." } },
+        [...base.schemas.M02Ficha.required!, "atencionActual"]),
+    },
+  };
+}

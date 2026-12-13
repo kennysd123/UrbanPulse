@@ -492,7 +492,12 @@ test("HTTPS real M03: 6 operaciones, 4 categorías, paginación, retirada, concu
     assert.equal(Object.hasOwn(api.paths, "/api/v1/usuarios/registro"), false);
     const operaciones = Object.values(api.paths as Record<string, Record<string, { tags?: string[] }>>)
       .flatMap(ruta => Object.values(ruta));
-    assert.equal(operaciones.filter(operacion => operacion.tags?.includes("Establecimientos")).length, 9);
+    const decision = api.paths["/api/v1/admin/establecimientos/{establecimientoId}/correcciones-ubicacion/{solicitudId}"];
+    assert.deepEqual(Object.keys(decision), ["patch"]);
+    assert.equal(decision.patch.operationId, "resolverCorreccionUbicacion");
+    const m02 = operaciones.filter(operacion => operacion.tags?.includes("Establecimientos"));
+    assert.ok(m02.includes(decision.patch));
+    assert.equal(m02.filter(op => op !== decision.patch).length, 9);
     assert.equal(operaciones.filter(operacion => operacion.tags?.includes("Recursos")).length, 6);
     assert.ok(api.paths[`${estProp}/{establecimientoId}/recursos`].post.responses["201"].headers.Location);
     assert.ok(api.paths[`${estProp}/{establecimientoId}/recursos/{recursoId}/desactivar`].post.responses["409"].content["application/json"].examples.compromisos_no_acreditados);

@@ -5,6 +5,7 @@
 //
 //   node scripts/e2e/e2e-composicion-oficial.mjs <ca.pem> <url web> <url api> [--persistencia <archivo.json>]
 //
+// UX03 aislado en loopback: añadir --ux03 <archivo-nuevo.json> y tras reiniciar --ux03-reinicio <mismo-archivo.json>.
 // Sin --persistencia ejecuta el recorrido y guarda los identificadores creados en el archivo indicado por
 // URBANPULSE_E2E_SALIDA (opcional). Con --persistencia comprueba, tras un reinicio, que esas Reservas siguen
 // confirmadas. Solo usa cuentas y datos sintéticos; nunca debe ejecutarse sobre una base con datos personales.
@@ -58,6 +59,53 @@ async function iniciarSesion(correo, registrar = false) {
   if (registrar) await c("POST", "/api/v1/usuarios/registro", { correo, contrasena: PASS });
   const r = await c("POST", "/api/v1/usuarios/sesion", { correo, contrasena: PASS });
   return { c, status: r.status };
+}
+
+// Solo con una base sintética de demostración dedicada a UX03. No se contacta con WhatsApp ni Maps.
+if (modo === "--ux03" || modo === "--ux03-reinicio") {
+  const { default: assert } = await import("node:assert/strict");
+  assert.equal(new URL(web).hostname, "127.0.0.1");
+  const { c, status } = await iniciarSesion("propietario@urbanpulse.test");
+  assert.equal(status, 200);
+  const propia = "/api/v1/propietario/establecimientos/" + EST;
+  const publica = "/api/v1/establecimientos/" + EST;
+  const numero = "+51900000001";
+  const coordenadas = { latitud: -13.16, longitud: -74.22 };
+  const dias = Array.from({ length: 7 }, (_, i) => ({ diaSemana: i + 1, intervalos: [
+    { horaApertura: "17:00", horaCierre: "01:00", diaSiguiente: true }] }));
+  if (modo === "--ux03") {
+    const actual = await c("GET", propia);
+    assert.equal(actual.status, 200);
+    assert.equal((await c("PATCH", propia, { versionEsperada: actual.body.versionEdicion,
+      contactoWhatsApp: { numero, autorizarPublicacion: true } })).status, 200);
+    assert.equal((await cliente()("GET", publica)).body.establecimiento.enlaceWhatsApp, "https://wa.me/" + numero.slice(1));
+    assert.equal((await c("PATCH", propia, { contactoWhatsApp: null })).status, 200);
+    const alta = await c("POST", "/api/v1/propietario/establecimientos", {
+      nombrePublico: "Karaoke de prueba UX03", categoria: "karaoke", ubicacionConfirmada: true,
+      ubicacion: { distrito: "ayacucho", direccionCivil: "Calle de prueba 100", coordenadas },
+      contactoWhatsApp: { numero, autorizarPublicacion: false },
+    });
+    assert.equal(alta.status, 201);
+    const ruta = "/api/v1/propietario/establecimientos/" + alta.body.establecimientoId;
+    const guardado = await c("PATCH", ruta, { versionEsperada: alta.body.versionEdicion, atencionInformativa: dias });
+    assert.equal(guardado.status, 200);
+    writeFileSync(archivo, JSON.stringify({ id: alta.body.establecimientoId }), { flag: "wx" });
+  }
+  const { id } = JSON.parse(readFileSync(archivo, "utf8"));
+  const detalle = await c("GET", "/api/v1/propietario/establecimientos/" + id);
+  assert.equal(detalle.status, 200);
+  assert.deepEqual(detalle.body.atencionInformativa, dias);
+  assert.deepEqual(detalle.body.ubicacion.coordenadas, coordenadas);
+  assert.equal(detalle.body.ubicacionConfirmada, true);
+  assert.deepEqual(detalle.body.contactoWhatsApp, { numero, autorizarPublicacion: false });
+  const ficha = await cliente()("GET", publica);
+  assert.equal(ficha.status, 200);
+  assert.equal(ficha.body.establecimiento.enlaceWhatsApp, undefined);
+  assert.equal((await cliente()("GET", "/api/v1/establecimientos/" + id)).status, 404);
+  const recurso = await cliente()("PATCH", "/api/v1/admin/establecimientos/" + EST + "/correcciones-ubicacion/prueba", {});
+  assert.equal(recurso.status, 401);
+  console.log("OK UX03 · proxy, revocación, borrador privado, consentimiento, punto y semana", modo);
+  process.exit(0);
 }
 
 if (modo === "--persistencia") {

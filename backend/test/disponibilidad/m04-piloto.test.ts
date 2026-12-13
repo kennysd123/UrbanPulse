@@ -1,3 +1,5 @@
+import { openapiEstablecimientosHttps } from "../../src/establecimientos/presentacion/openapi-establecimientos-https.js";
+import { openapiDisponibilidadHttps } from "../../src/disponibilidad/presentacion/openapi-disponibilidad-https.js";
 import assert from "node:assert/strict";
 import { execFile, spawn, spawnSync } from "node:child_process";
 import { createHash, randomBytes, X509Certificate } from "node:crypto";
@@ -132,6 +134,12 @@ test("Piloto HTTPS real y CLI OBS01: emisión, 16/17 bloques, concurrencia, revo
     assert.deepEqual(Object.keys(documentadas).filter(ruta => rutasAdm01E.has(ruta)).sort(), [...rutasAdm01E].sort());
     assert.equal(contar(Object.fromEntries(Object.entries(documentadas).filter(([ruta]) => rutasAdm01E.has(ruta)))),
       OPERACIONES_OPENAPI_ADM01_E);
+    // UX03 amplía contratos reales. Comprobar los pares autorizados y reconstruir exclusivamente
+    // sus formas M02/M04 antes de verificar las mismas huellas históricas de la composición.
+    const decision = "/api/v1/admin/establecimientos/{establecimientoId}/correcciones-ubicacion/{solicitudId}";
+    assert.deepEqual(Object.keys(doc.paths[decision]), ["patch"]);
+    assert.equal(doc.paths[decision].patch.operationId, "resolverCorreccionUbicacion");
+    delete documentadas[decision];
     assert.equal(contar(Object.fromEntries(Object.entries(documentadas)
       .filter(([ruta]) => !rutasM08.has(ruta) && !rutasUx02.has(ruta) && !rutasAdm01.has(ruta) && !rutasAdm01E.has(ruta)))),
     registro ? 40 : 39);
@@ -148,6 +156,31 @@ test("Piloto HTTPS real y CLI OBS01: emisión, 16/17 bloques, concurrencia, revo
     assert.deepEqual(ampliadas, OPERACIONES_AMPLIADAS_ADM01.map(([metodo, ruta]) => `${metodo} ${ruta}`).sort());
     for (const item of Object.values(documentadas) as Record<string, Record<string, unknown>>[]) {
       for (const op of Object.values(item)) if (op && typeof op === "object") delete op[EXTENSION_ADM01];
+    }
+    const m02 = openapiEstablecimientosHttps();
+    const m04 = openapiDisponibilidadHttps();
+    const previas: Record<string, Record<string, unknown>> = { ...m02.paths, ...m04.paths };
+    const ampliacionesUx03: string[] = [];
+    for (const [ruta, item] of Object.entries(documentadas)) {
+      for (const [verbo, operacion] of Object.entries(item)) {
+        if (operacion?.["x-urbanpulse-ux03-geo01"] !== true) continue;
+        ampliacionesUx03.push(operacion.operationId);
+        const original = previas[ruta][verbo] as Record<string, unknown>;
+        assert.equal(operacion.operationId, original.operationId);
+        assert.deepEqual(operacion.security, original.security);
+        doc.paths[ruta][verbo] = original;
+      }
+    }
+    assert.deepEqual(ampliacionesUx03.sort(), ["catalogoEstablecimientos", "fichaEstablecimiento", "altaEstablecimiento",
+      "detalleEstablecimientoPropio", "editarEstablecimientoPropio", "detalleEstablecimientoRevision",
+      "obtenerHorarioAtencionM04", "guardarHorarioAtencionM04"].sort());
+    for (const nombre of ["M02Alta", "M02Edicion", "M02Resumen", "M02Ficha"] as const) {
+      doc.components.schemas[nombre] = m02.schemas[nombre];
+    }
+    for (const nombre of ["M02CorreccionUbicacion", "M02DecisionUbicacion", "M02DetallePropio", "M02DetalleRevision",
+      "M04Limite", "M04LimiteEditado", "M04EdicionLimite"]) {
+      assert.ok(doc.components.schemas[nombre]);
+      delete doc.components.schemas[nombre];
     }
     const { paths, components } = doc;
     const esIncrementoA = (ruta: string) => !rutasM08.has(ruta) && (

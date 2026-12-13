@@ -122,8 +122,9 @@ test("composición oficial: cada operación del OpenAPI único está montada en 
       "/api/v1/operaciones-gras/{procesoId}/intentos-pago", "/api/v1/reservas-gras",
       "/api/v1/establecimientos/{establecimientoId}/reservas-gras", "/api/v1/propietarios/me/vinculo-mercado-pago",
     ]) assert.ok(esperada in spec.paths, `Falta ${esperada} en el OpenAPI oficial`);
-    // 56 operaciones históricas, las 11 nuevas de ADM01 y las 12 de ADM01-E (galerías de fotografías).
-    assert.equal(operaciones.length, 67 + OPERACIONES_OPENAPI_ADM01_E, `Operaciones documentadas: ${operaciones.length}`);
+    // UX03 añade la resolución administrativa a las 79 operaciones de ADM01-E.
+    assert.ok(spec.paths["/api/v1/admin/establecimientos/{establecimientoId}/correcciones-ubicacion/{solicitudId}"].patch);
+    assert.equal(operaciones.length, 67 + OPERACIONES_OPENAPI_ADM01_E + 1, `Operaciones documentadas: ${operaciones.length}`);
     assert.equal(operaciones.filter(([, ruta]) => RUTAS_OPENAPI_ADM01_E.includes(ruta)).length, OPERACIONES_OPENAPI_ADM01_E);
 
     for (const [i, [metodo, ruta]] of operaciones.entries()) {
@@ -250,7 +251,7 @@ test("main.js: arranque HTTPS en loopback, Swagger único, base de entorno y cie
     // La base queda cerrada y consistente; una base de desarrollo no se acepta como demostración.
     const db = abrirBaseHttps(base, MIGRACIONES_HTTPS_VIGENTES);
     assert.equal((db.prepare("PRAGMA integrity_check").get() as { integrity_check: string }).integrity_check, "ok");
-    assert.equal((db.prepare("PRAGMA user_version").get() as { user_version: number }).user_version, 10); // ADM01-E: v10 (metadatos multimedia)
+    assert.equal((db.prepare("PRAGMA user_version").get() as { user_version: number }).user_version, 11); // UX03-GEO01
     db.close();
     const cruzado = spawnSync(process.execPath, [MAIN], { env: { ...env, URBANPULSE_ENTORNO: "demostracion" },
       encoding: "utf8", windowsHide: true, timeout: 20_000 });

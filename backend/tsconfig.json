@@ -12,6 +12,7 @@
     "forceConsistentCasingInFileNames": true,
     "incremental": false
   },
+  "include": ["test/ux03/**/*.test.ts"],
   "files": [
     "test/solicitudes/presentacion/documentacion-api-demo.test.ts",
     "src/solicitudes/aplicacion/consultar-coleccion-solicitudes-evento.ts",

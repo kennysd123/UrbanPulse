@@ -57,7 +57,7 @@ test("D-09: v8→v9 aditiva con copia previa, integridad, FKs y apertura repetid
     const v9 = abrirBaseHttps(ruta, MIGRACIONES_HTTPS_VIGENTES);
     assert.equal(v9.prepare("PRAGMA user_version").get()?.user_version, MIGRACIONES_HTTPS_VIGENTES.length);
     // ADM01-E añadió la v10 (metadatos multimedia): la v8 migra directamente a la versión vigente.
-    assert.equal(MIGRACIONES_HTTPS_VIGENTES.length, 10);
+    assert.equal(MIGRACIONES_HTTPS_VIGENTES.length, 11);
     assert.equal(v9.prepare("PRAGMA integrity_check").get()?.integrity_check, "ok");
     assert.equal(v9.prepare("PRAGMA foreign_key_check").all().length, 0);
     for (const tabla of ["usuarios_solicitud_propietario", "usuarios_evento", "establecimientos_estado_administrativo",
@@ -69,7 +69,7 @@ test("D-09: v8→v9 aditiva con copia previa, integridad, FKs y apertura repetid
     // Apertura repetida: sin nueva copia (la base ya es vigente) y sin cambios.
     assert.equal(respaldarAntesDeMigrar(ruta, MIGRACIONES_HTTPS_VIGENTES, AHORA_UX02 + 1), undefined);
     const otra = abrirBaseHttps(ruta, MIGRACIONES_HTTPS_VIGENTES);
-    assert.equal(otra.prepare("PRAGMA user_version").get()?.user_version, 10);
+    assert.equal(otra.prepare("PRAGMA user_version").get()?.user_version, 11);
     otra.close();
   } finally {
     rmSync(dir, { recursive: true, force: true });

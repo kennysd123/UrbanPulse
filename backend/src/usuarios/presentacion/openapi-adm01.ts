@@ -205,8 +205,7 @@ export const AMPLIACIONES_ADM01: Readonly<Record<string, Readonly<Record<string,
     esquemaAdicional: ref("FichaAdministrativa") } },
   "/api/v1/propietario/establecimientos/{establecimientoId}": {
     get: { cambio: "E3 · GET: estado administrativo (con motivo) y observaciones del administrador.", esquemaAdicional: ref("FichaAdministrativa") },
-    patch: { cambio: "E3 · PATCH (D-12): publicada, solo nombre, descripción y referencia; dirección, distrito, coordenadas, titularidad y "
-      + "contacto (salvo revocación) responden 409. Se registra actor, fecha y valores anteriores; no afecta Reservas." } },
+    patch: { cambio: "E3 · D-12 conserva edición descriptiva y auditoría. UX03 añade contacto autorizado y corrección geográfica revisada." } },
   "/api/v1/admin/establecimientos/{establecimientoId}/estado-publicacion": { patch: {
     cambio: "E4 · 409 `establecimiento_suspendido` con suspensión administrativa vigente; publicar cierra las observaciones abiertas." } },
   "/api/v1/propietario/establecimientos/{establecimientoId}/configuracion-canchas": {

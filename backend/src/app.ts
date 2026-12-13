@@ -10,7 +10,7 @@
  * configuración de canchas independientes y divisibles (UX02); agenda operativa centralizada (UX02 R3);
  * política y configuración comercial, condiciones y horarios-tarifas (M02/M03/CF02); operaciones, retenciones,
  * confirmación y consultas de Reservas del cliente y del propietario (M05); checkout financiero M08; galerías de
- * fotografías de establecimientos y recursos (ADM01-E, capacidad técnica de M02/M03 sobre la misma base, ahora v10).
+ * fotografías de establecimientos y recursos (ADM01-E, capacidad técnica de M02/M03 sobre la misma base, ahora v11).
  */
 import { randomUUID } from "node:crypto";
 import type { IncomingMessage, ServerResponse } from "node:http";
@@ -45,7 +45,7 @@ import { openapiCf01 } from "./disponibilidad/presentacion/openapi-cf01.js";
 import { GestionEstablecimientos } from "./establecimientos/aplicacion/gestion-https.js";
 import { RepositorioEstablecimientosHttps } from "./establecimientos/infraestructura/repositorio-establecimientos-https.js";
 import { crearHttpEstablecimientos } from "./establecimientos/presentacion/http-establecimientos-https.js";
-import { openapiEstablecimientosHttps } from "./establecimientos/presentacion/openapi-establecimientos-https.js";
+import { openapiEstablecimientosUx03 } from "./establecimientos/presentacion/openapi-establecimientos-https.js";
 import { GestionRecursosHttps } from "./recursos/aplicacion/gestion-https.js";
 import { RepositorioRecursosHttps } from "./recursos/infraestructura/repositorio-recursos-https.js";
 import { crearHttpRecursos } from "./recursos/presentacion/http-recursos-https.js";
@@ -60,7 +60,7 @@ import { AutoridadPilotoM04 } from "./disponibilidad/infraestructura/autoridad-p
 import { huellaComposicionPiloto, leerPoliticaPiloto } from "./disponibilidad/infraestructura/politica-operativa-piloto.js";
 import { RepositorioHorariosM04 } from "./disponibilidad/infraestructura/repositorio-horarios-m04.js";
 import { crearHttpDisponibilidad } from "./disponibilidad/presentacion/http-disponibilidad-https.js";
-import { openapiDisponibilidadHttps } from "./disponibilidad/presentacion/openapi-disponibilidad-https.js";
+import { openapiDisponibilidadUx03 } from "./disponibilidad/presentacion/openapi-disponibilidad-https.js";
 import { componerInicioComercialGras, crearGuardasCompromisosComerciales, crearLecturaAgendaComercial }
   from "./reservas/infraestructura/composicion-inicio-gras.js";
 import { ConsultarAgendaOperativa } from "./disponibilidad/aplicacion/consultar-agenda-operativa.js";
@@ -77,6 +77,7 @@ import { openapiOperacionGrasB, openapiReservasGras } from "./reservas/presentac
 import { componerMultimedia } from "./multimedia/infraestructura/composicion-multimedia.js";
 import type { ConfiguracionMultimedia } from "./multimedia/infraestructura/configuracion-multimedia.js";
 import { AMPLIACIONES_ADM01_E, EXTENSION_ADM01_E, openapiMultimedia } from "./multimedia/presentacion/openapi-multimedia.js";
+import { vigente, hoyLima, interpretarSemana } from "./disponibilidad/dominio/horarios-https.js";
 import { horariosAtencionPublicos } from "./disponibilidad/aplicacion/horario-publico.js";
 
 /** Componente de identidad (M01) compartido por el servidor y por el aprovisionamiento de cuentas. */
@@ -102,9 +103,9 @@ export function crearDocumentacionOficial(registroClientes: boolean) {
   const { ["/operaciones-gras/{procesoId}"]: _retiradaGetA, ...rutasOperacionesGrasSoloPost } = RUTAS_OPENAPI_OPERACIONES_GRAS;
   return crearSwaggerUsuarios(
     registroClientes,
-    openapiEstablecimientosHttps(),
+    openapiEstablecimientosUx03(),
     openapiRecursosHttps(),
-    openapiDisponibilidadHttps(),
+    openapiDisponibilidadUx03(),
     openapiAgendaGrasHttps(),
     openapiCf01(),
     openapiPoliticaComercialGras(),
@@ -160,7 +161,7 @@ export function componerAplicacion(db: DatabaseSync, config: OpcionesAplicacion)
   const autoridadM04 = new AutoridadPilotoM04(db, huellaComposicionPiloto(), politica);
   const autoridadCf01 = new AutoridadCf01(db, autoridadM04, politica);
   // D-05/D-07 (ADM01): la acreditación de instancia exige la declaración vigente del propietario para cada periodo.
-  autoridadM04.vincularDeclaraciones((id, desde, hasta, ahora) => autoridadCf01.cubrePeriodo(id, desde, hasta, ahora));
+  autoridadM04.vincularDeclaraciones((id, desde, hasta, ahora, recursoId) => autoridadCf01.cubrePeriodo(id, desde, hasta, ahora, recursoId));
   // ADM01 (HU15/HU16, RF21/RF22): solicitudes del rol propietario y administración mínima de cuentas.
   const operacionesEnCurso = crearGuardaOperacionesEnCurso(db);
   const atenderAdministracionUsuarios = crearHttpAdministracionUsuarios(new AdministracionUsuarios({
@@ -203,7 +204,7 @@ export function componerAplicacion(db: DatabaseSync, config: OpcionesAplicacion)
   const compromisosOperativos = crearLecturaCompromisosOperativos(db);
   const atenderDisponibilidad = crearHttpDisponibilidad(new GestionHorarioM04(acceso, repoEstablecimientos,
     repoRecursos, horarios, (id, ahora) => autoridadM04.autorizarEfecto(id, ahora),
-    randomUUID, undefined, Date.now, (id, desde, ahora) => compromisosOperativos.listar(id, desde, ahora)), origen);
+    randomUUID, undefined, Date.now, (id, desde, ahora) => compromisosOperativos.listar(id, desde, ahora, { incluirMantenimiento: true })), origen);
   const atenderRecursos = crearHttpRecursos(
     new GestionRecursosHttps(acceso, repoEstablecimientos, repoRecursos, randomUUID), origen);
   // ADM01-E (HU17/RF23): galerías de M02/M03. Titularidad, publicación y estado los aportan M02 y M03.
@@ -230,6 +231,11 @@ export function componerAplicacion(db: DatabaseSync, config: OpcionesAplicacion)
       leer: consulta => horarios.leer(consulta),
       listarGrasActivos: id => repoRecursos.listarGrasActivos(id),
       // ADM01-E (24.1): la ficha pública proyecta el horario semanal vigente de M04 (antes siempre vacío).
+      semanaVigente: (id, ahora) => vigente(horarios.historia(id), hoyLima(ahora))?.dias ?? null,
+      interpretarSemana,
+      proyectarSemana: (dias, ahora) => horariosAtencionPublicos([{ id: "informativo", desde: hoyLima(ahora), dias }], ahora),
+      bloqueaCorreccion: (id, ahora) => espacio.revisiones(id).some(revision => revision.desde > ahora)
+        || compromisosOperativos.listar(id, ahora, ahora, { incluirBloqueos: true }).length > 0,
       horariosVigentes: id => horariosAtencionPublicos(horarios.historia(id), Date.now()),
     }, (id, ahora) => ocupaciones.compromete(id, ahora) || compromisosComerciales.compromete(id, ahora, ahora),
     (id, ahora) => operacionesEnCurso.porEstablecimiento(id, ahora), fotografiasPublicas), origen);
