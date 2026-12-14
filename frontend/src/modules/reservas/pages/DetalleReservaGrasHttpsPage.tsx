@@ -10,7 +10,7 @@ import {
   misReservasGrasRoute,
 } from "../api/reservasGras.https.api";
 import { ReservaResumenFinanciero } from "../components/ReservaResumenFinanciero";
-import { UbicacionReserva } from "../components/UbicacionReserva";
+import { UbicacionDetalleReserva } from "../components/UbicacionDetalleReserva";
 import { formatDuracionReserva, nombreCanchaReserva } from "../utils/identificacionReserva";
 import type { ReservaGrasCliente } from "../types/reservasGras.https";
 
@@ -262,8 +262,7 @@ export function DetalleReservaGrasHttpsPage({
           </div>
 
           <div style={{ borderTop: "1px solid var(--line)", paddingTop: 10, display: "grid", gap: 6 }}>
-            <div className="m02-hint">Ubicación</div>
-            <UbicacionReserva identificacion={ident} formatoDistrito={(d) => formatM02Distrito(d as M02Distrito)} testId="detalle-ubicacion" />
+            <UbicacionDetalleReserva key={reserva.reservaId} establecimientoId={reserva.establecimientoId} identificacion={ident} formatoDistrito={(d) => formatM02Distrito(d as M02Distrito)} testId="detalle-ubicacion" />
           </div>
 
           <div style={{ borderTop: "1px solid var(--line)", paddingTop: 10 }}>

@@ -146,3 +146,6 @@ export const AdminEstablishmentsPage = /* @__PURE__ */ lazy(() =>
 export const AdminReviewDetailPage = /* @__PURE__ */ lazy(() =>
   import("./pages/AdminReviewDetailPage").then((m) => ({ default: m.AdminReviewDetailPage })),
 );
+
+export { PublicLocationSection } from "./components/PublicLocationSection";
+export { leerFichaPublicaUx03Https } from "./utils/ux03EstablecimientosAdapter";
