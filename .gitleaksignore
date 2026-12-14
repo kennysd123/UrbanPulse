@@ -31,3 +31,9 @@
 #    del cliente multimedia con fetch simulado (adm01-e-cola-y-contratos); no es una credencial. En el arbol actual el
 #    literal se sustituyo por un valor de baja entropia; esta huella cubre solo el commit historico 85a83af.
 85a83af724b251532db855d817dbebeda057aa1b:frontend/tests/adm01-e-cola-y-contratos.test.ts:generic-api-key:168
+#
+# 4) GEO01. Tres literales sinteticos de pruebas aisladas para configuracion y redaccion.
+#    Sustituidos en el arbol vigente. Solo estas lineas de 42ce01a.
+42ce01a12b4efdf91c583770acf3496dc58641a7:frontend/tests/ux03-geo01-leaflet-geoapify.test.ts:generic-api-key:389
+42ce01a12b4efdf91c583770acf3496dc58641a7:frontend/tests/ux03-geo01-leaflet-geoapify.test.ts:generic-api-key:559
+42ce01a12b4efdf91c583770acf3496dc58641a7:frontend/tests/ux03-geo01-mapas-publico-admin.test.ts:generic-api-key:78

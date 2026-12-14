@@ -604,3 +604,52 @@ test("GEO01 Atribución legal Geoapify/OpenMapTiles/OpenStreetMap, Cómo llegar 
     assert.ok(!src.includes("__UX03_ISOLATED_MAP_DOUBLE__"), `${archivo} no debe usar doble obsoleto`);
   }
 });
+
+test("UX-F02 ampliar, girar y cerrar reajusta una instancia sin cambiar el punto ni el zoom", () => {
+  const { L, estado } = crearDobleLeafletDeterminista();
+  const doc = crearDocumentoSintetico();
+  const container = doc.createElement("div");
+  Object.assign(container, { clientWidth: 360, clientHeight: 300 });
+  let notificar = () => {};
+  let ajustes = 0, escrituras = 0, desconectado = false;
+  const anterior = Object.getOwnPropertyDescriptor(globalThis, "ResizeObserver");
+  class Observador {
+    constructor(callback: () => void) { notificar = callback; }
+    observe(elemento: HTMLElement) { assert.equal(elemento, container); }
+    disconnect() { desconectado = true; }
+  }
+  Object.defineProperty(globalThis, "ResizeObserver", { configurable: true, value: Observador });
+  try {
+    const ctrl = montarMapaLeaflet({
+      L, container, documentOverride: doc,
+      config: leerConfiguracionMapas({ VITE_MAPAS_MODO: "simulado", MODE: "test", PROD: false }),
+      coordenadasIniciales: { latitud: -13.16, longitud: -74.22 },
+      confirmadoInicial: true, permitirCaptura: true,
+      onSelectCandidate: () => { escrituras++; },
+    });
+    const mapa = estado.maps[0]!;
+    Object.assign(mapa, { invalidateSize(options: unknown) {
+      assert.deepEqual(options, { animate: false, pan: true, debounceMoveend: true });
+      ajustes++;
+    } });
+    ctrl.ajustarZoom(1);
+    const zoom = ctrl.obtenerZoom();
+    const centro = [...mapa.center];
+    for (const ancho of [1120, 800, 360]) {
+      Object.assign(container, { clientWidth: ancho });
+      notificar();
+    }
+    assert.equal(estado.maps.length, 1);
+    assert.equal(estado.markers.length, 1);
+    assert.equal(ctrl.obtenerZoom(), zoom);
+    assert.deepEqual(mapa.center, centro);
+    assert.equal(escrituras, 0);
+    ctrl.destruir();
+    notificar();
+    assert.equal(ajustes, 3);
+    assert.equal(desconectado, true);
+  } finally {
+    if (anterior) Object.defineProperty(globalThis, "ResizeObserver", anterior);
+    else Reflect.deleteProperty(globalThis, "ResizeObserver");
+  }
+});
