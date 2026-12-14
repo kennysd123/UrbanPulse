@@ -519,13 +519,11 @@ export function OwnerHttpsFormPage({
   mode,
   establecimientoId,
   onNavigate,
-  modoDobleMapa = false,
   mapConfigOverride,
 }: {
   mode: "create" | "edit";
   establecimientoId?: string;
   onNavigate: (to: string) => void;
-  modoDobleMapa?: boolean;
   mapConfigOverride?: Ux03ConfiguracionMapas;
 }) {
   const {
@@ -1137,7 +1135,6 @@ export function OwnerHttpsFormPage({
                   coordenadas={createCoords}
                   ubicacionConfirmada={createCoordsConfirmed}
                   disabled={saving}
-                  modoDobleControlado={modoDobleMapa}
                   configOverride={mapConfigOverride}
                   onChange={(next) => {
                     setCreateCoords(next.coordenadas);
@@ -1782,7 +1779,6 @@ export function OwnerHttpsFormPage({
                 ubicacionConfirmada={editCoordsConfirmed}
                 teniaParPrevioSinConfirmar={teniaParHistoricoSinConfirmar}
                 disabled={saving}
-                modoDobleControlado={modoDobleMapa}
                 configOverride={mapConfigOverride}
                 onChange={(next) => {
                   setEditCoords(next.coordenadas);
@@ -2046,7 +2042,6 @@ export function OwnerHttpsFormPage({
                         ubicacionConfirmada={corrCoordsConfirmed}
                         teniaParPrevioSinConfirmar={teniaParHistoricoSinConfirmar}
                         disabled={saving}
-                        modoDobleControlado={modoDobleMapa}
                         configOverride={mapConfigOverride}
                         onChange={(next) => {
                           setCorrCoords(next.coordenadas);
