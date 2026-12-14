@@ -341,3 +341,7 @@ RN-13 y la prohibición concurrente se conservan; PC-05 y PC-08 requieren diseñ
 - **Decisión adoptada:** **Socket.IO** como canal de invalidación de agenda pública (`agenda.cambiada`), emisión directa posterior al `COMMIT` de SQLite (sin Outbox transaccional en el piloto), y recuperación autoritativa mediante **REST R3** (`GET /api/v1/demo/canchas/{recursoId}/agenda`).
 - **Alcance y límites:** Instancia única habilitada mediante `URBANPULSE_AGENDA_TIEMPO_REAL=1`; entrega *at-most-once* por defecto con posibilidad de perder notificaciones (recuperadas mediante polling REST de respaldo de 30 s, reconexión, retorno a pestaña visible y actualización manual); validación de elegibilidad pública neutral sin exponer datos privados (`RT-OBS-01`); ACK obligatorio en suscripción/desuscripción (`RT-OBS-02`); límites de seguridad y tamaño (`RT-OBS-04`); objetivo experimental `p95 <= 2 s` pendiente de medición E2E completa (`RT-OBS-05`).
 - **Restricciones preservadas:** No se extiende a reservas, pagos ni otros eventos críticos; no sustituye transacciones, guardas de concurrencia ni evidencias G7; mantiene a Redis (ADR-010) y RabbitMQ (ADR-011) en su alcance exclusivo de fichas públicas; conserva **PC-05** y **RF13** abiertos.
+
+## 9. Registro de ADR-016 · Cartografía de establecimientos
+
+[ADR-016](adr/ADR-016-cartografia-establecimientos.md) recoge la selección de Leaflet y Geoapify del 14/12/2026 para UX03-GEO01. El titular confirma la entrada y Google Maps URLs ofrece navegación externa. Las comprobaciones de operación y aceptación se registran por separado.

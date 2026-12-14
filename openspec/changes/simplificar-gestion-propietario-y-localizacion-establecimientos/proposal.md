@@ -9,7 +9,7 @@ El [backlog UX03-GEO01](../../../Doc/05-planificacion/02-proyecto-final/BACKLOG-
 - OBS-ACE-01/02/06 del backlog: enlazar alta simple y compuesta, fotos, semana, tarifas, declaración, pendientes y resultado real.
 - OBS-ACE-03/04: contacto autorizado en publicación y editor de atención con excepciones por cancha.
 - OBS-ACE-05: posición confirmada, corrección revisada, mapa opcional y navegación externa. **BREAKING**: ocultar pares históricos sin confirmación en lecturas públicas.
-- Resolver explícitamente el límite D-12 para contacto y correcciones y el desfase de cinco frente a seis pasos. R1.1 ratificada para producción comercial, con mapa Google Maps JavaScript API condicionado, apertura programada y compartir URL pública.
+- Resolver explícitamente el límite D-12 para contacto y correcciones y el desfase de cinco frente a seis pasos. R1.1 ratificada para producción comercial, con decisión cartográfica actualizada el 14/12/2026 a Leaflet y Geoapify, apertura programada y compartir URL pública.
 
 ## Capabilities
 

@@ -43,7 +43,17 @@ La aplicación web SHALL habilitar para el rol `propietario` autenticado por coo
 
 ### Requirement: Ubicación voluntaria y navegación pública
 
-La web SHALL mantener dirección, distrito y referencia editables según estado y ofrecer mapa opcional con zoom, toque, arrastre y alternativa por teclado. Solo SHALL solicitar posición por acción expresa y guardar el punto tras confirmación. El portal SHALL cargar mapa a demanda y ofrecer Cómo llegar solo para un par público confirmado. OBS-ACE-05.
+La web SHALL usar Leaflet y Geoapify en modo real a demanda, con atribución visible, sin geocodificar ni almacenar teselas. La web SHALL mantener dirección, distrito y referencia editables según estado y ofrecer mapa opcional con zoom, toque, arrastre y alternativa por teclado. Solo SHALL solicitar posición por acción expresa y guardar el punto tras confirmación. El portal SHALL cargar mapa a demanda y ofrecer Cómo llegar solo para un par público confirmado. OBS-ACE-05.
+
+#### Scenario: Mapa real con captura habilitada
+
+- **WHEN** el titular coloca o desplaza el marcador sobre la cartografía
+- **THEN** se calcula el par local y se solicita confirmación sin guardar automáticamente ni enviar identificadores del proveedor.
+
+#### Scenario: Modos aislados
+
+- **WHEN** falta configuración válida o se solicita simulación fuera de pruebas
+- **THEN** se evita toda petición cartográfica y se conserva la dirección y el ingreso manual.
 
 #### Scenario: Permiso denegado o impreciso
 

@@ -33,3 +33,7 @@ FULL-INTEGRATION-VERIFY-01 e INTEGRATION-RESUME-01 autorizan integración y comm
 - 4.18 cubre la revisión del diferencial, el índice, la selección explícita y el relevo local. La autorización no se extiende a publicación, Sync ni Archive.
 - Siguen abiertas 3.5, 3.6, 4.9, 4.12 y 4.16 en su parte cartográfica. Selección en doble aislado sin persistir, fallo de carga inducido y enlace externo no acreditan atribución, teselas o captura real. Ambas habilitaciones siguen apagadas. La tarea 4.17 requiere aceptación OBS-ACE-01–06 y Verify final.
 - Regresión integrada de 2.204 aprobadas, 0 fallidas y 4 omitidas en Windows. El expediente local e2e-integrado conserva los registros y el informe. Se mantienen las obligaciones previas de ADM01, ADM01-E, UX02 y CI.
+
+## GEOAPIFY-PRODUCTION-COMPLETION-01 · 14/12/2026
+
+El responsable seleccionó Leaflet y Geoapify como mapa visual y autorizó la adaptación sobre el candidato d826a3b. Esta decisión reemplaza la selección condicionada de Google Maps JavaScript API en D-GEO01-01. Conserva Google Maps URLs, SQLite v11, confirmación y revisión. R1.1 y los resultados del 13/12 se preservan. La decisión no acredita pruebas reales ni aceptación personal.
