@@ -48,3 +48,18 @@ El responsable autorizó integrar el frontend 42ce01a en el candidato 9a26799 y 
 - **4.16**. Regresión integrada, TypeScript, build HTTPS, fronteras, contratos, controles de Git y OpenSpec. Se conserva la verificación previa de R2, sin repetir cargas sobre aceptación. El registro externo geoapify/integrado contiene evidencias, resultado y límites de la prueba real.
 
 Permanece abierta **4.17** para OBS-ACE-01–06 y revisión final por el responsable. No se cierran obligaciones previas ni se autoriza publicación, Sync o Archive.
+
+## FINAL-UX-POLISH-MAIN-RELEASE-01 · 14/12/2026
+
+El responsable comunicó su conformidad personal con el candidato integrado 35bc1a5, incluida la cartografía real Leaflet y Geoapify. Autorizó UX-F01–06 y solicitó Cómo llegar desde el detalle de Mis reservas tras observar que allí solo podía copiar las coordenadas. Autorizó además Sync, publicación y Archive condicionado. Esta autorización actualiza los límites de la nota anterior.
+
+| Observación | Evidencia técnica y visual de Codex | Declaración personal |
+| --- | --- | --- |
+| OBS-ACE-01 | Alta individual y compuesta, recuperación de fotos | Conformidad general |
+| OBS-ACE-02 | Configuración y distribución de canchas | Conformidad general |
+| OBS-ACE-03 | WhatsApp y consentimiento por número | Conformidad general |
+| OBS-ACE-04 | Semana y excepciones por cancha | Conformidad general |
+| OBS-ACE-05 | Captura real, corrección revisada, ficha y detalle con mapa diferido | Cartografía real conforme y observación sobre el detalle |
+| OBS-ACE-06 | Continuidad de alta, horarios, tarifas y guía | Conformidad general |
+
+La evidencia de Codex para UX-F01–07 incluye pruebas aisladas y Chrome en escritorio y móvil con datos de ensayo. No se atribuyen al responsable recorridos individuales no comunicados ni aceptación personal de la versión posterior. Queda abierta 4.17 por ese contraste personal pendiente. No impide publicar según el mandato, pero impide Archive. Se mantienen las obligaciones independientes de ADM01, ADM01-E, UX02 y CI.

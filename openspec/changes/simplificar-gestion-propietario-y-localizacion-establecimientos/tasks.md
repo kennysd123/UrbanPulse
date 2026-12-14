@@ -44,3 +44,5 @@
 - [x] 4.16 Ejecutar regresión backend y frontend incluidas suites locales fuera de CI. Registrar comandos, omisiones justificadas, logs anonimizados y contraste con base. Probar cobertura cartográfica y R2 reales solo con autorización específica, distinguiendo dobles y evidencia externa.
 - [ ] 4.17 Obtener aceptación personal OBS-ACE-01–06, contrastar tareas y escenarios, corregir y repetir Verify integrado hasta limpio. No cerrar automáticamente obligaciones anteriores.
 - [x] 4.18 Revisar Git, índice, nuevos archivos y manifiesto, actualizar handoff. Separar permisos posteriores para selección, commit, publicación, Sync y Archive.
+
+El [registro de aceptación](approval.md) distingue la conformidad general y la observación UX-F07 de la comprobación personal pendiente de 4.17. Los ajustes UX-F01–07 se verifican dentro de 4.9, 4.12 y 4.16.

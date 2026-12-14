@@ -19,6 +19,8 @@ Ninguna.
 
 ### Modified Capabilities
 
+- `consulta-reservas-gras` — UX-F07 del 14/12/2026. Navegación voluntaria desde el detalle con la ficha pública confirmada como contraste.
+
 - `gestion-operativa-establecimientos` — consentimiento, edición, horario informativo fuera de gras y correcciones.
 - `gestion-operativa-establecimientos-web` — secciones, guía, mapa y navegación.
 - `gestion-operativa-recursos-web` — asistente y aplicación compartida.

@@ -75,6 +75,21 @@ La web SHALL usar Leaflet y Geoapify en modo real a demanda, con atribución vis
 - **WHEN** se pulsa Cómo llegar
 - **THEN** se abre Google Maps con destino codificado sin origen ni clave.
 
+#### Scenario: Ampliación accesible
+
+- **WHEN** el titular amplía, cambia la orientación o vuelve al formulario con Cerrar mapa o Escape
+- **THEN** la vista SHALL conservar centro, zoom, marcador, confirmación, atribución y formulario sin escrituras. Al cerrar se restauran foco y desplazamiento.
+
+#### Scenario: Prioridad de acciones
+
+- **WHEN** el titular elige o mueve el punto
+- **THEN** la web SHALL distinguir candidato morado y confirmado verde mediante texto e icono, solicitar nueva confirmación y conservar el ajuste manual entre las opciones secundarias.
+
+#### Scenario: Ficha comercial
+
+- **WHEN** se consulta una ficha
+- **THEN** la web SHALL destacar la reserva y agrupar contacto autorizado, ruta válida y compartir sin cargar el mapa antes de solicitarlo.
+
 ### Requirement: Guía accionable de preparación
 
 El detalle SHALL distinguir preparación, publicación y activación según lecturas privadas, ofrecer acceso por pendiente y señalar opcionales sin porcentajes. OBS-ACE-06.

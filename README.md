@@ -278,3 +278,17 @@ node backend/dist/src/app-demo-establecimientos.js --revocar-credencial <Credenc
 - Socket.IO actúa exclusivamente como canal de invalidación (*at-most-once*, instancia única, sin Outbox transaccional); **REST R3** sigue siendo la fuente autoritativa, apoyado por polling de respaldo de `30 s`.
 - **PC-05** (concurrencia de reservas), **RF13** (cancelación), reservas y pagos permanecen abiertos o fuera de alcance.
 - La medición local previa (`30/30` mutaciones, `p95 = 266 ms` desde inicio `POST` hasta DOM con `Date.now()`) no acredita rendimiento en producción ni instrumenta directamente el instante `COMMIT` de SQLite.
+
+## Llegar al establecimiento desde Mis reservas
+
+Abre el detalle y busca **Ubicación de tu reserva**. Se muestran los datos actuales. **Cómo llegar** abre Google Maps por acción expresa con el destino confirmado. **Ver mapa** carga Leaflet y las teselas de Geoapify solo cuando lo solicitas. Puedes copiar la dirección y desplegar las coordenadas para soporte. Si el mapa falla, puedes reintentar o usar el enlace cuando el destino esté verificado.
+
+La identificación de la reserva contiene la ubicación actual, sin instantánea histórica ni indicador de confirmación. El detalle contrasta el establecimiento, distrito, dirección, referencia y coordenadas con la ficha pública. Una propuesta pendiente no sustituye el destino vigente. Si falta publicación o las lecturas no coinciden, se conserva el texto sin sugerir ruta. Consulta de nuevo el detalle tras una corrección aprobada.
+
+En el registro o edición el titular puede ampliar el mapa, marcar la entrada y confirmar. Escape o Cerrar mapa devuelve el foco. Cambiar el punto exige confirmar de nuevo. También se admite GPS voluntario o ajuste manual. Las etiquetas «indefinido» de algunas paradas proceden del mapa del proveedor.
+
+### Configuración local por origen
+
+Con Node.js 24, usa `npm run instalar` para instalar desde los lockfiles. Consulta `npm run configuracion` y `npm run status` antes de `npm run dev`. Para reiniciar, ejecuta `npm run stop`, confirma la detención con `npm run status` y vuelve a iniciar el mismo perfil. Pruebas con `npm test -- --estricto` y compilación con `npm run build`.
+
+Para el perfil oficial usa una clave de navegador propia y restringida. Deja IP vacía, configura Allowed HTTP Referers en `^https://127\.0\.0\.1:5388/$` y tanto Allowed HTTP Origins como CORS response origin en `https://127.0.0.1:5388`. Guarda la variable en el archivo externo `geoapify-official.env`. Solo con la configuración autorizada y verificada usa `mapasArchivo` con su ruta absoluta, `mapasModo` real y `mapasCaptura` true. Sin ella mantén el mapa deshabilitado. Aceptación utiliza su propio origen en 5688. No reutilices la clave entre orígenes ni la mezcles con los secretos privados de R2.

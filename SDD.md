@@ -186,3 +186,7 @@ Los scripts comprueban errores de Git y coincidencia de raíz; inicio y verifica
 ## Ensayos cartográficos UX03-GEO01
 
 Aplicar [ADR-016](Doc/01-analisis-de-sistema/adr/ADR-016-cartografia-establecimientos.md). Por defecto la regresión no consume teselas externas. Reservar el tráfico real a comprobaciones explícitas con contador compartido, límite y registro saneado. Para carga futura usar mapas simulados o deshabilitados, multimedia local, datos sintéticos y pagos de prueba. El control definitivo de k6 corresponde a INF01.
+
+Para UX-F01–07, comprobar primero en aislamiento el redimensionamiento sin escritura, la titularidad de la reserva y la coincidencia con la ficha pública. En Chrome comprobar foco, atribución, copia, orientación, resumen financiero y degradación. Registrar aparte la conformidad personal y los resultados técnicos. No atribuir navegación GPS en movimiento a una prueba de apertura de URL.
+
+El controlador compartido externo reserva cada solicitud antes del envío bajo bloqueo global. Revisar el diario acumulado, la ventana UTC y las últimas 24 horas. Mantener el máximo interno de 150 créditos diarios, dos solicitudes por segundo, reintentos limitados y parada ante 429. Redactar claves y conservar el diario sin almacenar teselas. CI y las futuras pruebas de carga quedan sin tráfico cartográfico real.
