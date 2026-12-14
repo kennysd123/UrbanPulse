@@ -57,22 +57,28 @@ async function withMockFetch<T>(
 }
 
 test("UX03-GEO01 Mapas: configuración segura por defecto, captura controlada condicionada, centro Huamanga no confirmado y Cómo llegar", () => {
-  // Por defecto en pruebas aisladas: cero peticiones externas a Google Maps
+  // Por defecto en pruebas aisladas: modo deshabilitado y cero peticiones cartográficas externas
   const cfgDefault = leerConfiguracionMapas({});
+  assert.equal(cfgDefault.modo, "deshabilitado");
   assert.equal(cfgDefault.habilitado, false);
   assert.equal(cfgDefault.capturaHabilitada, false);
+  assert.equal(cfgDefault.apiKey, "");
 
-  // Aunque exista API Key, la captura real permanece bloqueada mientras no se habilite explícitamente
-  assert.equal(leerConfiguracionMapas({
-    VITE_MAPAS_HABILITADOS: "true", VITE_GOOGLE_MAPS_API_KEY: "doble",
-    VITE_MAPAS_CAPTURA_HABILITADA: "true",
-  }).habilitado, false);
+  // Claves sintéticas inválidas o fuera de formato permanecen deshabilitadas
+  assert.equal(
+    leerConfiguracionMapas({
+      VITE_MAPAS_MODO: "real",
+      VITE_GEOAPIFY_API_KEY: "doble",
+      VITE_MAPAS_CAPTURA_HABILITADA: "true",
+    }).habilitado,
+    false,
+  );
   const cfgKeySinCaptura = leerConfiguracionMapas({
-    VITE_MAPAS_HABILITADOS: "true",
-    VITE_GOOGLE_MAPS_API_KEY: "clave-sintetica",
-    VITE_GOOGLE_MAPS_MAP_ID: "mapa-sintetico",
+    VITE_MAPAS_MODO: "real",
+    VITE_GEOAPIFY_API_KEY: "clave_sintetica_valida_12345",
     VITE_MAPAS_CAPTURA_HABILITADA: "false",
   });
+  assert.equal(cfgKeySinCaptura.modo, "real");
   assert.equal(cfgKeySinCaptura.habilitado, true);
   assert.equal(cfgKeySinCaptura.capturaHabilitada, false);
 
@@ -105,17 +111,24 @@ test("UX03-GEO01 Mapas: configuración segura por defecto, captura controlada co
   assert.match(htmlSinConfig, /Marca la entrada por donde llegarán tus clientes\./);
   assert.match(htmlSinConfig, /Usar mi ubicación/);
 
-  // Doble cartográfico controlado con alternativa accesible por teclado / botones táctiles sin arrastre exclusivo
-  const htmlDoble = renderToStaticMarkup(
+  // Modo simulado aislado (MODE=test y !PROD) con confirmación explícita obligatoria
+  const cfgSimulado = leerConfiguracionMapas({
+    VITE_MAPAS_MODO: "simulado",
+    VITE_MAPAS_CAPTURA_HABILITADA: "true",
+    MODE: "test",
+    PROD: false,
+  });
+  assert.equal(cfgSimulado.modo, "simulado");
+  const htmlConCandidato = renderToStaticMarkup(
     createElement(LocationMapPicker, {
       coordenadas: { ...HUAMANGA_DEFAULT_CENTER },
       ubicacionConfirmada: false,
-      modoDobleControlado: true,
+      configOverride: cfgSimulado,
       onChange: () => {},
     }),
   );
-  assert.match(htmlDoble, /Marca la entrada por donde llegarán tus clientes\./);
-  assert.match(htmlDoble, /Confirmar entrada|Confirmar ubicación/i);
+  assert.match(htmlConCandidato, /Marca la entrada por donde llegarán tus clientes\./);
+  assert.match(htmlConCandidato, /Confirmar ubicación de entrada/);
 });
 
 test("UX03-GEO01 Estado Abierto ahora / Cerrado ahora / Horario no informado en America/Lima con cruce de medianoche", () => {
