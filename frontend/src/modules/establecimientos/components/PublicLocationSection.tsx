@@ -33,12 +33,16 @@ const MIN_PUBLIC_MAP_RETRY_MS = 1200;
 export function PublicLocationSection({
   nombreEstablecimiento,
   ubicacion,
+  rutaEnCabecera = false,
+  reserva = false,
   configOverride,
   simularFalloMapa = false,
   leafletLoaderOverride,
 }: {
   nombreEstablecimiento: string;
   ubicacion: M02Ubicacion;
+  rutaEnCabecera?: boolean;
+  reserva?: boolean;
   configOverride?: Ux03ConfiguracionMapas;
   simularFalloMapa?: boolean;
   leafletLoaderOverride?: CargadorLeaflet;
@@ -198,27 +202,29 @@ export function PublicLocationSection({
 
   return (
     <section
-      className="m02-glass-card"
+      className={reserva ? undefined : "m02-glass-card"}
       aria-labelledby="ficha-ubicacion-title"
-      style={{ display: "grid", gap: 12 }}
+      style={{ display: "grid", gap: 12, minWidth: 0, overflowWrap: "anywhere" }}
       data-testid="public-location-section"
     >
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
         <h2 id="ficha-ubicacion-title" style={{ margin: 0, fontSize: "1.08rem" }}>
-          Ubicación y cómo llegar
+          {reserva ? "Ubicación de tu reserva" : "Ubicación y cómo llegar"}
         </h2>
         <span className={coordenadasConfirmadas ? "m02-badge is-ok" : "m02-badge is-neutral"}>
-          {coordenadasConfirmadas ? "Ubicación confirmada" : "Ubicación exacta sin configurar"}
+          {coordenadasConfirmadas ? "Ubicación confirmada" : reserva ? "Solo dirección" : "Ubicación exacta sin configurar"}
         </span>
       </div>
 
       <div style={{ display: "grid", gap: 6 }}>
         <p style={{ margin: 0 }}>
+          {reserva && <><strong>{nombreEstablecimiento}</strong><br /></>}
           <strong>Dirección:</strong> {ubicacion.direccionCivil}
         </p>
         <p style={{ margin: 0 }}>
-          <strong>Distrito:</strong> {formatM02Distrito(ubicacion.distrito)}
+          <strong>Distrito:</strong> {formatM02Distrito(ubicacion.distrito)}{reserva && ", Huamanga"}
         </p>
+        {reserva && <small className="m02-hint">Datos actuales del establecimiento.</small>}
         {ubicacion.referencia && (
           <p style={{ margin: 0 }}>
             <strong>Referencia:</strong> {ubicacion.referencia}
@@ -227,7 +233,7 @@ export function PublicLocationSection({
       </div>
 
       <div style={{ display: "flex", flexWrap: "wrap", gap: 10, alignItems: "center" }}>
-        {urlComoLlegar && (
+        {!rutaEnCabecera && urlComoLlegar && (
           <a
             href={urlComoLlegar}
             target="_blank"
@@ -266,7 +272,8 @@ export function PublicLocationSection({
 
       {!coordenadasConfirmadas && (
         <p className="m02-hint" style={{ margin: 0 }} data-testid="ubicacion-sin-coordenadas-aviso">
-          El titular aún no ha marcado el punto exacto de entrada en el mapa. Usa la dirección y referencia anteriores para llegar.
+          {reserva ? "No pudimos verificar la entrada. Usa la dirección y la referencia." :
+            "El titular aún no ha marcado el punto exacto de entrada en el mapa. Usa la dirección y referencia anteriores para llegar."}
         </p>
       )}
 

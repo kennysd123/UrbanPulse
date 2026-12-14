@@ -1368,3 +1368,45 @@
   .ux03-leaflet-shell .m02-btn-sm { min-height: 44px; }
   .ux03-leaflet-attribution-bar { gap: 4px 8px; padding: 6px 8px; }
 }
+
+.ux03-leaflet-shell .ux03-leaflet-viewport.is-interactive {
+  height: clamp(280px, 40dvh, 410px);
+}
+.ux03-map-dialog {
+  margin: auto;
+  width: min(1120px, 98vw);
+  max-width: 100%;
+  max-height: 98dvh;
+  box-sizing: border-box;
+  padding: 10px;
+  border: 0;
+  border-radius: 16px;
+  color: var(--m02-ink);
+  overscroll-behavior: contain;
+}
+.ux03-map-dialog::backdrop { background: rgb(26 16 53 / 68%); }
+.ux03-map-heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 8px;
+  font-size: .92rem;
+}
+.ux03-map-dialog .ux03-leaflet-shell .ux03-leaflet-viewport {
+  height: calc(96dvh - 250px);
+  min-height: 165px;
+}
+.ux03-map-dialog .m02-btn { min-height: 44px; }
+
+@media (max-width: 600px) {
+  .ux03-location-edit,
+  .ux03-location-edit :is(div, select, textarea, input, button) {
+    min-width: 0;
+  }
+  .ux03-location-edit .m02-btn {
+    white-space: normal;
+    max-width: 100%;
+    overflow-wrap: anywhere;
+  }
+}

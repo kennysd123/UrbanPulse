@@ -460,7 +460,7 @@ export function PublicPlaceDetailPage({
                     onClick={() => void handleShareEstablishment()}
                     data-testid="ux03-share-btn"
                   >
-                    <span>{typeof navigator.share === "function" ? "Compartir establecimiento" : "Compartir establecimiento · Copiar enlace"}</span>
+                    <span>{typeof navigator.share === "function" ? "Compartir establecimiento" : "Copiar enlace"}</span>
                   </button>
                   {typeof navigator.share === "function" && (
                     <details>
@@ -803,41 +803,12 @@ export function PublicPlaceDetailPage({
       </section>
 
       {/* Ubicación con mapa diferido, Cómo llegar y Contacto autorizado */}
-      <div className="m02-two-col">
-        <PublicLocationSection
-          nombreEstablecimiento={ficha.nombrePublico}
-          ubicacion={ficha.ubicacion}
-        />
-
-        <section className="m02-glass-card" aria-labelledby="ficha-contacto-title" style={{ display: "grid", gap: 10, alignContent: "start" }}>
-          <h2 id="ficha-contacto-title" style={{ margin: 0, fontSize: "1.08rem" }}>
-            Contacto directo
-          </h2>
-          {validWhatsApp ? (
-            <>
-              <p style={{ margin: 0, color: "var(--m02-muted)" }}>
-                El establecimiento autorizó mostrar su enlace oficial de WhatsApp para consultas.
-              </p>
-              <a
-                href={validWhatsApp}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="m02-btn m02-btn-primary"
-              >
-                <M02Icon kind="whatsapp" size={18} />
-                <span>Contactar por WhatsApp</span>
-              </a>
-            </>
-          ) : (
-            <div className="m02-alert m02-alert-info" data-testid="contacto-no-disponible">
-              <strong>Contacto no disponible</strong>
-              <p style={{ margin: "4px 0 0", fontWeight: 500 }}>
-                Este establecimiento no ofrece información de contacto pública.
-              </p>
-            </div>
-          )}
-        </section>
-      </div>
+      <PublicLocationSection
+        nombreEstablecimiento={ficha.nombrePublico}
+        ubicacion={ficha.ubicacion}
+        rutaEnCabecera
+      />
+      {!validWhatsApp && <small className="m02-hint" data-testid="contacto-no-disponible">Contacto no disponible</small>}
 
       <PhotoLightboxModal
         open={lightboxState.open}

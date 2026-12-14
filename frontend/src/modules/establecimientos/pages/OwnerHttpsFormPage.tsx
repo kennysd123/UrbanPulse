@@ -1698,7 +1698,7 @@ export function OwnerHttpsFormPage({
 
       {/* SECCIÓN 2: UBICACIÓN */}
       {activeSection === "ubicacion" && (
-        <div className="m02-glass-card" style={{ display: "grid", gap: 18 }} data-testid="ux03-section-ubicacion">
+        <div className="m02-glass-card ux03-location-edit" style={{ display: "grid", gap: 18 }} data-testid="ux03-section-ubicacion">
           <div>
             <h2 style={{ margin: 0, fontSize: "1.12rem" }}>Ubicación del establecimiento</h2>
             <p className="m02-hint" style={{ margin: "4px 0 0" }}>

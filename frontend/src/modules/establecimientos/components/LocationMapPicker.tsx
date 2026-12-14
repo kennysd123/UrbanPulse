@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState, type KeyboardEvent } from "react";
+import { createPortal } from "react-dom";
+import { type ReactNode, useLayoutEffect, useEffect, useRef, useState, type KeyboardEvent } from "react";
 import type { M02Coordenadas } from "../types/establecimiento.https";
 import {
   cargarLeafletCliente,
@@ -384,9 +385,7 @@ export function LocationMapPicker({
           <strong style={{ fontSize: "1rem", color: "var(--m02-ink)" }}>
             Marca la entrada de tu establecimiento.
           </strong>
-          <span className="m02-hint">
-            Confirma el punto para que tus clientes puedan usar «Cómo llegar».
-          </span>
+
         </div>
 
         <span
@@ -418,7 +417,7 @@ export function LocationMapPicker({
         {!mapRequested && (
           <button
             type="button"
-            className="m02-btn m02-btn-secondary"
+            className="m02-btn m02-btn-primary"
             style={{ minHeight: 44 }}
             disabled={disabled}
             onClick={handleOpenMap}
@@ -441,36 +440,12 @@ export function LocationMapPicker({
           <span>{gpsStatus === "reading" ? "Detectando ubicación…" : "Usar mi ubicación"}</span>
         </button>
 
-        <button
-          type="button"
-          className="m02-btn m02-btn-secondary"
-          style={{ minHeight: 44 }}
-          disabled={disabled}
-          aria-expanded={manualOpen}
-          onClick={() => setManualOpen((v) => !v)}
-          data-testid="ux03-btn-toggle-manual-coords"
-        >
-          {manualOpen ? "Ocultar ajuste manual" : "Ajustar manualmente"}
-        </button>
-
-        {tieneCoordenadas && (
-          <button
-            type="button"
-            className="m02-btn m02-btn-danger"
-            style={{ minHeight: 44 }}
-            disabled={disabled}
-            onClick={handleClearCoordinates}
-            data-testid="ux03-btn-clear-coords"
-          >
-            Quitar punto del mapa
-          </button>
-        )}
       </div>
 
       {!mapRequested && (
         <span className="m02-hint">
           {effectiveConfig.modo === "real"
-            ? "Al abrir el mapa podrás marcar la entrada sin escribir coordenadas."
+            ? "Toca la entrada o arrastra el marcador."
             : effectiveConfig.modo === "simulado"
               ? "Modo de verificación local activo: el mapa abrirá una cuadrícula sintética de Leaflet sin tráfico externo."
               : "Puedes usar tu ubicación o indicar el punto manualmente."}
@@ -558,88 +533,103 @@ export function LocationMapPicker({
           )}
 
           {effectiveConfig.habilitado && mapState !== "error" && !tileErrorMsg && (
-            <div className="ux03-leaflet-shell" data-testid="ux03-leaflet-shell">
-              <div
-                style={{
-                  display: "flex",
-                  justifyContent: "space-between",
-                  alignItems: "center",
-                  gap: 8,
-                  flexWrap: "wrap",
-                  padding: "8px 12px",
-                  background: "#ffffff",
-                  borderBottom: "1px solid var(--m02-glass-border)",
-                }}
-              >
-                <span className="m02-hint" style={{ fontWeight: 600, color: "var(--m02-ink)" }}>
-                  {effectiveConfig.modo === "simulado"
-                    ? "Vista simulada local (Leaflet GridLayer · sin red externa)"
-                    : effectiveConfig.capturaHabilitada
-                      ? "Toca el mapa o arrastra el marcador."
-                      : "Mapa de referencia en Huamanga"}
-                </span>
-                <div style={{ display: "inline-flex", gap: 6 }} role="group" aria-label="Zoom del mapa">
-                  <button
-                    type="button"
-                    className="m02-btn m02-btn-secondary m02-btn-sm"
-                    aria-label="Acercar mapa"
-                    disabled={mapState !== "ready"}
-                    onClick={() => leafletControllerRef.current?.ajustarZoom(1)}
-                  >
-                    + Acercar
-                  </button>
-                  <button
-                    type="button"
-                    className="m02-btn m02-btn-secondary m02-btn-sm"
-                    aria-label="Alejar mapa"
-                    disabled={mapState !== "ready"}
-                    onClick={() => leafletControllerRef.current?.ajustarZoom(-1)}
-                  >
-                    − Alejar
-                  </button>
+            <ExpandableMap confirmed={ubicacionConfirmada} candidate={tieneCoordenadas} onConfirm={!disabled ? handleConfirmEntrance : undefined}>
+              <div className="ux03-leaflet-shell" data-testid="ux03-leaflet-shell">
+                <div
+                  style={{
+                    display: "flex",
+                    justifyContent: "space-between",
+                    alignItems: "center",
+                    gap: 8,
+                    flexWrap: "wrap",
+                    padding: "8px 12px",
+                    background: "#ffffff",
+                    borderBottom: "1px solid var(--m02-glass-border)",
+                  }}
+                >
+                  <span className="m02-hint" style={{ fontWeight: 600, color: "var(--m02-ink)" }}>
+                    {effectiveConfig.modo === "simulado"
+                      ? "Vista simulada local (Leaflet GridLayer · sin red externa)"
+                      : effectiveConfig.capturaHabilitada
+                        ? "Toca el mapa o arrastra el marcador."
+                        : "Mapa de referencia en Huamanga"}
+                  </span>
+                  <div style={{ display: "inline-flex", gap: 6 }} role="group" aria-label="Zoom del mapa">
+                    <button
+                      type="button"
+                      className="m02-btn m02-btn-secondary m02-btn-sm"
+                      aria-label="Acercar mapa"
+                      disabled={mapState !== "ready"}
+                      onClick={() => leafletControllerRef.current?.ajustarZoom(1)}
+                    >
+                      + Acercar
+                    </button>
+                    <button
+                      type="button"
+                      className="m02-btn m02-btn-secondary m02-btn-sm"
+                      aria-label="Alejar mapa"
+                      disabled={mapState !== "ready"}
+                      onClick={() => leafletControllerRef.current?.ajustarZoom(-1)}
+                    >
+                      − Alejar
+                    </button>
+                  </div>
+                </div>
+
+                <div
+                  ref={mapContainerRef}
+                  role="application"
+                  tabIndex={disabled || !effectiveConfig.capturaHabilitada ? -1 : 0}
+                  onKeyDown={handleKeyboardNudge}
+                  className={`ux03-leaflet-viewport${
+                    effectiveConfig.capturaHabilitada && !disabled ? " is-interactive" : ""
+                  }`}
+                  aria-label="Mapa interactivo de Huamanga para marcar la entrada del establecimiento. Haz clic, toca, arrastra el marcador o usa las flechas del teclado para ubicar el punto."
+                  data-testid="ux03-map-surface"
+                />
+
+                <div
+                  className="ux03-leaflet-attribution-bar leaflet-control-attribution"
+                  data-testid="ux03-map-attribution"
+                >
+                  {effectiveConfig.modo === "real" ? (
+                    <span>
+                      {GEOAPIFY_ATTRIBUTION_LINKS.map((item) => (
+                        <span key={item.href}>
+                          {item.prefijo}
+                          <a href={item.href} target="_blank" rel="noopener noreferrer">
+                            {item.etiqueta}
+                          </a>
+                          {item.sufijo}
+                        </span>
+                      ))}
+                    </span>
+                  ) : (
+                    <span data-testid="ux03-simulated-grid-badge">
+                      Cuadrícula sintética local Leaflet (zoom {zoom}x · sin tráfico cartográfico externo ni persistencia comercial)
+                    </span>
+                  )}
                 </div>
               </div>
-
-              <div
-                ref={mapContainerRef}
-                role="application"
-                tabIndex={disabled || !effectiveConfig.capturaHabilitada ? -1 : 0}
-                onKeyDown={handleKeyboardNudge}
-                className={`ux03-leaflet-viewport${
-                  effectiveConfig.capturaHabilitada && !disabled ? " is-interactive" : ""
-                }`}
-                aria-label="Mapa interactivo de Huamanga para marcar la entrada del establecimiento. Haz clic, toca, arrastra el marcador o usa las flechas del teclado para ubicar el punto."
-                data-testid="ux03-map-surface"
-              />
-
-              <div
-                className="ux03-leaflet-attribution-bar leaflet-control-attribution"
-                data-testid="ux03-map-attribution"
-              >
-                {effectiveConfig.modo === "real" ? (
-                  <span>
-                    {GEOAPIFY_ATTRIBUTION_LINKS.map((item) => (
-                      <span key={item.href}>
-                        {item.prefijo}
-                        <a href={item.href} target="_blank" rel="noopener noreferrer">
-                          {item.etiqueta}
-                        </a>
-                        {item.sufijo}
-                      </span>
-                    ))}
-                  </span>
-                ) : (
-                  <span data-testid="ux03-simulated-grid-badge">
-                    Cuadrícula sintética local Leaflet (zoom {zoom}x · sin tráfico cartográfico externo ni persistencia comercial)
-                  </span>
-                )}
-              </div>
-            </div>
+            </ExpandableMap>
           )}
         </div>
       )}
 
       {/* Ajuste accesible por teclado / declaración manual sin exigir al propietario conocer coordenadas en el flujo habitual */}
+      <div>
+        <button
+          type="button"
+          className="m02-btn m02-btn-secondary"
+          style={{ minHeight: 44 }}
+          disabled={disabled}
+          aria-expanded={manualOpen}
+          onClick={() => setManualOpen((v) => !v)}
+          data-testid="ux03-btn-toggle-manual-coords"
+        >
+          {manualOpen ? "Ocultar opciones" : "Más opciones de ubicación ▾"}
+        </button>
+      </div>
       {manualOpen && (
         <div
           style={{
@@ -652,9 +642,20 @@ export function LocationMapPicker({
           }}
           data-testid="ux03-manual-coords-panel"
         >
-          <strong style={{ fontSize: "0.9rem" }}>Ajustar las coordenadas</strong>
+        {tieneCoordenadas && (
+          <button
+            type="button"
+            className="m02-btn m02-btn-danger"
+            style={{ minHeight: 44 }}
+            disabled={disabled}
+            onClick={handleClearCoordinates}
+            data-testid="ux03-btn-clear-coords"
+          >
+            Quitar punto del mapa
+          </button>
+        )}
           <span className="m02-hint">
-            Si ya tienes las coordenadas de tu local o prefieres ajustarlas con precisión sin usar el mapa, ingrésalas aquí:
+            Ingresa o ajusta las coordenadas de la entrada.
           </span>
           <div className="m02-form-grid">
             <div className="m02-field">
@@ -746,8 +747,8 @@ export function LocationMapPicker({
           style={{
             padding: "12px 14px",
             borderRadius: 12,
-            background: ubicacionConfirmada ? "#f0fdf4" : "#fffbeb",
-            border: ubicacionConfirmada ? "1px solid #bbf7d0" : "1px solid #fde68a",
+            background: ubicacionConfirmada ? "#f0fdf4" : "#f5f3ff",
+            border: ubicacionConfirmada ? "1px solid #bbf7d0" : "1px solid #ddd6fe",
             display: "flex",
             justifyContent: "space-between",
             alignItems: "center",
@@ -757,10 +758,10 @@ export function LocationMapPicker({
           data-testid="ux03-confirm-entrance-box"
         >
           <div style={{ display: "grid", gap: 2 }}>
-            <strong style={{ fontSize: "0.92rem", color: ubicacionConfirmada ? "#166534" : "#92400e" }}>
+            <strong style={{ fontSize: "0.92rem", color: ubicacionConfirmada ? "#166534" : "#5b21b6" }}>
               {ubicacionConfirmada
-                ? "Ubicación confirmada."
-                : "¿Es esta la entrada?"}
+                ? "✓ Ubicación confirmada."
+                : "◎ ¿Es esta la entrada?"}
             </strong>
             <span className="m02-hint">
               {ubicacionConfirmada
@@ -783,6 +784,63 @@ export function LocationMapPicker({
           )}
         </div>
       )}
+    </div>
+  );
+}
+
+// El portal mantiene el mismo contenedor Leaflet al pasar al diálogo nativo.
+function ExpandableMap({ children, confirmed, candidate, onConfirm }: {
+  children: ReactNode;
+  confirmed: boolean;
+  candidate: boolean;
+  onConfirm?: () => void;
+}) {
+  const [expanded, setExpanded] = useState(false);
+  const [host] = useState(() => document.createElement("div"));
+  const inline = useRef<HTMLDivElement>(null);
+  const modal = useRef<HTMLDialogElement>(null);
+  const target = useRef<HTMLDivElement>(null);
+  const trigger = useRef<HTMLButtonElement>(null);
+
+  useLayoutEffect(() => {
+    const dialog = modal.current!;
+    const button = trigger.current!;
+    const slot = expanded ? target.current! : inline.current!;
+    slot.append(host);
+    if (expanded) {
+      const overflow = document.body.style.overflow;
+      dialog.showModal();
+      document.body.style.overflow = "hidden";
+      return () => {
+        dialog.close();
+        document.body.style.overflow = overflow;
+        button.focus({ preventScroll: true });
+        host.remove();
+      };
+    }
+    return () => host.remove();
+  }, [expanded, host]);
+
+  return (
+    <div style={{ minWidth: 0 }}>
+      <button ref={trigger} type="button" className="m02-btn m02-btn-secondary"
+        style={{ marginBottom: 6 }} aria-haspopup="dialog" onClick={() => setExpanded(true)}>
+        ⛶ Ampliar mapa
+      </button>
+      <div ref={inline} />
+      <dialog ref={modal} className="ux03-map-dialog" aria-label="Entrada del establecimiento"
+        onCancel={(event) => { event.preventDefault(); setExpanded(false); }}>
+        <div className="ux03-map-heading">
+          <strong role="status">{confirmed ? "✓ Entrada confirmada" : candidate ? "◎ Por confirmar" : "Marca la entrada"}</strong>
+          <button type="button" className="m02-btn m02-btn-secondary" onClick={() => setExpanded(false)}>Cerrar mapa</button>
+        </div>
+        <div ref={target} />
+        {candidate && !confirmed && onConfirm && (
+          <button type="button" className="m02-btn m02-btn-primary" style={{ marginTop: 8 }}
+            onClick={() => { onConfirm(); setExpanded(false); }}>Confirmar ubicación</button>
+        )}
+      </dialog>
+      {createPortal(children, host)}
     </div>
   );
 }

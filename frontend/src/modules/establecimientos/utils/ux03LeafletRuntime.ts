@@ -257,6 +257,12 @@ export function montarMapaLeaflet(opts: OpcionesMontajeMapaLeaflet): Controlador
 
   let marker: LeafletNS.Marker | null = null;
   let destruido = false;
+  const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(() => {
+    if (!destruido && container.clientWidth && container.clientHeight) {
+      map.invalidateSize({ animate: false, pan: true, debounceMoveend: true });
+    }
+  });
+  observer?.observe(container);
 
   const emitirCandidato = (lat: number, lng: number) => {
     if (destruido || !permitirCaptura || !onSelectCandidate) return;
@@ -345,6 +351,7 @@ export function montarMapaLeaflet(opts: OpcionesMontajeMapaLeaflet): Controlador
     destruir: () => {
       if (destruido) return;
       destruido = true;
+      observer?.disconnect();
       if (marker) {
         marker.off("dragend", handleMarkerDragEnd);
         marker.off();
