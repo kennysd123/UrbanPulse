@@ -46,7 +46,7 @@ Para la ficha de cancha, el sistema SHALL distinguir horario ausente, semana reg
 
 ### Requirement: Generación horaria determinista para gras sintético
 
-Disponibilidad SHALL derivar todos los bloques de 60 minutos de una cancha `gras_sintetico` a partir del horario aplicable, con inicios y fines en horas exactas, extremos semiabiertos y referencia `America/Lima`. SHALL devolver solo tramos completos dentro de ese horario, con fecha de inicio consultada y fechas explícitas en ambos extremos. SHALL recuperar arrastres aplicables de la víspera y SHALL omitir la captura manual diaria. Fuente ratificación funcional de gras sintético y alcance mínimo PC-04.
+Disponibilidad SHALL derivar todos los bloques de 60 minutos de una cancha `gras_sintetico` a partir del horario general aplicable intersectado con la limitación semanal vigente del recurso cuando exista, con inicios y fines en horas exactas, extremos semiabiertos y referencia `America/Lima`. SHALL devolver solo tramos completos dentro de ese horario, con fecha de inicio consultada y fechas explícitas en ambos extremos. SHALL recuperar arrastres aplicables de la víspera y SHALL omitir la captura manual diaria. Fuente ratificación funcional de gras sintético y alcance mínimo PC-04.
 
 #### Scenario: Jornada de dieciséis bloques
 
@@ -458,3 +458,31 @@ La acreditación de instancia SHALL NOT aprobar datos de negocio por sí sola: l
 
 - **WHEN** un establecimiento con la acreditación de instancia vigente tiene un recurso sin procedencia M04
 - **THEN** no queda acreditado y CF02 degrada a «Por verificar».
+
+### Requirement: Restricción semanal individual de cancha
+
+M04 SHALL admitir una limitación por cancha propia versionada, o herencia completa, manteniendo D-05 a D-08 y el control de compromisos sobre el horario efectivo. Vista previa, agenda, condiciones e inicio y confirmación SHALL usar el mismo corte. RF09 como contexto, ampliación OBS-ACE-04.
+
+#### Scenario: Restricción y herencia
+
+- **WHEN** dos canchas heredan 08:00–20:00 y una se limita a 10:00–18:00
+- **THEN** solo la segunda pierde los extremos al entrar en vigor y ninguna ofrece bloques fuera del general.
+
+#### Scenario: Conflicto futuro
+
+- **WHEN** una reducción excluye un bloque comprometido
+- **THEN** se rechaza con horario_incompatible y detalle y se indica vigencia compatible cuando pueda calcularse.
+
+#### Scenario: Ampliación
+
+- **WHEN** aparecen horas fuera de cobertura válida
+- **THEN** no se declaran libres ni se extiende la declaración.
+
+#### Scenario: Trasnoche
+
+- **WHEN** el cierre del domingo invade la apertura del lunes
+- **THEN** se rechaza el solapamiento semanal sin cambiar la revisión.
+
+#### Scenario: Restricción más amplia que la semana general
+- **WHEN** se prepara un intervalo individual fuera del general
+- **THEN** se conservan las horas solicitadas y se advierte la intersección efectiva antes de confirmar.
