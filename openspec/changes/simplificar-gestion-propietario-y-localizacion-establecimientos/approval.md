@@ -23,3 +23,13 @@
 Pruebas focalizadas de ADM01 y UX03 con SQLite independiente, 38 aprobadas. Recorrido HTTPS previo a la integración con pago de demostración, 28 comprobaciones y 5 adicionales tras reinicio. Comprobados por separado la persistencia del punto y la semana informativa, la privacidad del contacto y la revocación. La composición con registro expone 80 operaciones y el proxy admite 78. Los dos retornos de Mercado Pago quedan fuera. Las tareas 1.2 y 2.6 esperan el cotejo con el candidato frontend. La integración, los 14 recorridos de navegador, Verify conjunto y aceptación personal permanecen abiertos.
 
 La regresión global de backend incluye 1.942 pruebas, con 1.938 aprobadas, cero fallos y cuatro omisiones de enlaces simbólicos por permisos en Windows. Se conservan las expectativas históricas de M03 y M04 comprobando por separado la nueva operación administrativa.
+
+## Integración local UX03-GEO01 · 13/12/2026
+
+FULL-INTEGRATION-VERIFY-01 e INTEGRATION-RESUME-01 autorizan integración y commits locales. El expediente ratificado R1.1 se conserva. Esta nota actualiza el estado de ejecución de la sección anterior. La aceptación personal y el cierre siguen pendientes.
+
+- 1.2 y 2.6 contrastadas con los consumidores integrados. De las 80 operaciones de OpenAPI, el proxy cubre 78 y excluye ambos retornos de Mercado Pago. Swagger y el flujo HTTPS oficial pasaron.
+- 3.1–3.4 y 4.1–4.8, 4.10–4.11, 4.13–4.15 verificadas con las suites, Chrome y SQLite v11. Se recuperó la respuesta de alta con la misma clave y se reintentó una foto de dos canchas sin duplicar recursos. Se comprobó persistencia y renovación de OBS01. R2 real terminó con cero objetos de ensayo y cero limpiezas pendientes.
+- 4.18 cubre la revisión del diferencial, el índice, la selección explícita y el relevo local. La autorización no se extiende a publicación, Sync ni Archive.
+- Siguen abiertas 3.5, 3.6, 4.9, 4.12 y 4.16 en su parte cartográfica. Selección en doble aislado sin persistir, fallo de carga inducido y enlace externo no acreditan atribución, teselas o captura real. Ambas habilitaciones siguen apagadas. La tarea 4.17 requiere aceptación OBS-ACE-01–06 y Verify final.
+- Regresión integrada de 2.204 aprobadas, 0 fallidas y 4 omitidas en Windows. El expediente local e2e-integrado conserva los registros y el informe. Se mantienen las obligaciones previas de ADM01, ADM01-E, UX02 y CI.
