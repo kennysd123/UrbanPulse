@@ -75,7 +75,7 @@ test("UX03-GEO01 Mapas: configuración segura por defecto, captura controlada co
   );
   const cfgKeySinCaptura = leerConfiguracionMapas({
     VITE_MAPAS_MODO: "real",
-    VITE_GEOAPIFY_API_KEY: "clave_sintetica_valida_12345",
+    VITE_GEOAPIFY_API_KEY: "prueba".repeat(5),
     VITE_MAPAS_CAPTURA_HABILITADA: "false",
   });
   assert.equal(cfgKeySinCaptura.modo, "real");
@@ -108,7 +108,7 @@ test("UX03-GEO01 Mapas: configuración segura por defecto, captura controlada co
     }),
   );
   assert.equal(cambiosEmitidos, 0, "Jamás guarda automáticamente el centro inicial del mapa");
-  assert.match(htmlSinConfig, /Marca la entrada por donde llegarán tus clientes\./);
+  assert.match(htmlSinConfig, /Marca la entrada de tu establecimiento\./);
   assert.match(htmlSinConfig, /Usar mi ubicación/);
 
   // Modo simulado aislado (MODE=test y !PROD) con confirmación explícita obligatoria
@@ -127,8 +127,8 @@ test("UX03-GEO01 Mapas: configuración segura por defecto, captura controlada co
       onChange: () => {},
     }),
   );
-  assert.match(htmlConCandidato, /Marca la entrada por donde llegarán tus clientes\./);
-  assert.match(htmlConCandidato, /Confirmar ubicación de entrada/);
+  assert.match(htmlConCandidato, /Marca la entrada de tu establecimiento\./);
+  assert.match(htmlConCandidato, /Confirmar ubicación/);
 });
 
 test("UX03-GEO01 Estado Abierto ahora / Cerrado ahora / Horario no informado en America/Lima con cruce de medianoche", () => {
@@ -229,7 +229,7 @@ test("UX03-GEO01 Ficha pública, mapa diferido, Cómo llegar ante fallo cartogr�
       },
     }),
   );
-  assert.ok(!cardHtml.includes("maps.googleapis.com") && !cardHtml.includes("Ver ubicación en mapa"));
+  assert.ok(!cardHtml.includes("maps.googleapis.com") && !cardHtml.includes("Ver mapa"));
 
   // Sección de ubicación pública: mapa diferido bajo demanda y Cómo llegar disponible aunque falle el mapa
   const locConCoordsHtml = renderToStaticMarkup(
@@ -244,7 +244,7 @@ test("UX03-GEO01 Ficha pública, mapa diferido, Cómo llegar ante fallo cartogr�
       simularFalloMapa: true,
     }),
   );
-  assert.match(locConCoordsHtml, /Ver ubicación en mapa/);
+  assert.match(locConCoordsHtml, /Ver mapa/);
   assert.match(locConCoordsHtml, /Cómo llegar/);
   assert.match(locConCoordsHtml, /rel="noopener noreferrer"/);
 
@@ -438,5 +438,17 @@ test("UX03-GEO01 Accesibilidad y limpieza de jerga técnica en componentes y pá
       /aria-label|aria-labelledby|role="/.test(contenido),
       `${rel} debe incluir atributos semánticos y de accesibilidad`,
     );
+  }
+});
+
+test("GEO01 · la ficha muestra lunes a domingo según M04 y conserva el cierre nocturno", async () => {
+  const { formatearLineaDiaUx03, UX03_DIAS_SEMANA } = await import("../src/modules/establecimientos/utils/ux03HorarioAtencion");
+  const nombres = ["Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado", "Domingo"];
+  assert.deepEqual(UX03_DIAS_SEMANA.map(d => d.dia), [1, 2, 3, 4, 5, 6, 7]);
+  for (const { dia } of UX03_DIAS_SEMANA) {
+    const linea = formatearLineaDiaUx03({
+      diaSemana: dia, intervalos: [{ horaApertura: "19:00", horaCierre: "01:00", diaSiguiente: true }],
+    });
+    assert.equal(linea, nombres[dia - 1] + " · 7:00 PM – 1:00 AM del día siguiente");
   }
 });

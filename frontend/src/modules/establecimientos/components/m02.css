@@ -1353,3 +1353,18 @@
   outline: 2px solid var(--m02-violet);
   outline-offset: 2px;
 }
+
+/* Dejar espacio para las acciones de ubicación sobre la navegación fija. */
+@media (max-width: 640px) {
+  .up-portal-content :is(button, input, textarea, .ux03-leaflet-viewport) {
+    scroll-margin-bottom: calc(92px + env(safe-area-inset-bottom, 0px));
+  }
+
+  .ux03-leaflet-viewport,
+  .ux03-leaflet-viewport.is-public {
+    height: clamp(240px, 36svh, 320px);
+  }
+
+  .ux03-leaflet-shell .m02-btn-sm { min-height: 44px; }
+  .ux03-leaflet-attribution-bar { gap: 4px 8px; padding: 6px 8px; }
+}

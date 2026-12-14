@@ -25,7 +25,7 @@ const MIN_PUBLIC_MAP_RETRY_MS = 1200;
  *   - Presenta «Cómo llegar» mediante Google Maps URLs (`https://www.google.com/maps/dir/?api=1&destination=LAT%2CLON`)
  *     por acción explícita del usuario, con `rel="noopener noreferrer"`, sin origen, sin clave de API y disponible
  *     incluso cuando el mapa interactivo está deshabilitado o falla la carga de teselas.
- *   - Carga el mapa Leaflet únicamente bajo demanda («Ver ubicación en mapa»), muestra atribución legal visible y
+ *   - Carga el mapa Leaflet únicamente bajo demanda («Ver mapa»), muestra atribución legal visible y
  *     enlazada (`Geoapify`, `OpenMapTiles`, `OpenStreetMap`) en modo real y libera recursos/listeners al desmontar.
  * - Cuando no existen coordenadas confirmadas:
  *   - Indica «Ubicación exacta sin configurar», no muestra un mapa ficticio y ofrece «Copiar dirección».
@@ -88,7 +88,7 @@ export function PublicLocationSection({
   }, [nombreEstablecimiento, ubicacion.direccionCivil, ubicacion.distrito]);
 
   useEffect(() => {
-    if (!mostrarMapa || !coordenadasConfirmadas) return;
+    if (!mostrarMapa || !coordenadasConfirmadas || mensajeErrorTeselas) return;
 
     if (simularFalloMapa) {
       setEstadoMapa("error");
@@ -160,6 +160,7 @@ export function PublicLocationSection({
     };
   }, [
     mostrarMapa,
+    mensajeErrorTeselas,
     reloadNonce,
     coordenadasConfirmadas?.latitud,
     coordenadasConfirmadas?.longitud,
@@ -248,7 +249,7 @@ export function PublicLocationSection({
             onClick={solicitarCargaMapa}
             data-testid="btn-ver-ubicacion-mapa"
           >
-            Ver ubicación en mapa
+            Ver mapa
           </button>
         )}
 
@@ -271,7 +272,7 @@ export function PublicLocationSection({
 
       {coordenadasConfirmadas && !mostrarMapa && (
         <span className="m02-hint">
-          El mapa interactivo se carga bajo demanda únicamente cuando pulsas «Ver ubicación en mapa».
+          Abre el mapa para ver la entrada.
         </span>
       )}
 
@@ -309,7 +310,7 @@ export function PublicLocationSection({
               data-testid="public-tile-error"
             >
               <span>
-                No pudimos mostrar todas las teselas del mapa en este momento. Puedes reintentar o abrir directamente «Cómo llegar».
+                No pudimos cargar el mapa. Puedes intentarlo nuevamente o usar «Cómo llegar».
               </span>
               <button
                 type="button"
@@ -321,7 +322,7 @@ export function PublicLocationSection({
             </div>
           )}
 
-          {estadoMapa !== "error" && (
+          {effectiveConfig.habilitado && estadoMapa !== "error" && !mensajeErrorTeselas && (
             <div className="ux03-leaflet-shell" data-testid="public-leaflet-shell">
               <div
                 ref={containerRef}

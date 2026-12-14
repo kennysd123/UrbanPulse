@@ -122,7 +122,8 @@ export function formatearIntervaloLegibleUx03(it: Ux03IntervaloHorario): string 
 }
 
 export function formatearLineaDiaUx03(diaObj: Ux03DiaHorario): string {
-  const nombre = UX03_DIAS_SEMANA.find((d) => d.dia === diaObj.diaSemana)?.nombre ?? `Día ${diaObj.diaSemana}`;
+  const nombre = UX03_DIAS_SEMANA.find((d) => d.dia === diaObj.diaSemana)?.nombre;
+  if (!nombre) return "Horario no informado";
   if (diaObj.intervalos.length === 0) return `${nombre} · Cerrado`;
   if (esDiaAtencionContinua24h(diaObj.intervalos)) {
     return `${nombre} · Atención continua (24 horas)`;

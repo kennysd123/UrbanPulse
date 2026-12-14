@@ -154,7 +154,7 @@ export function crearCapaCartograficaLeaflet(
     const detalleSeguro = sanitizarMensajeCartografico(rawError, config.apiKey);
     void detalleSeguro;
     opciones?.onTileError?.(
-      "No se pudieron cargar algunas teselas del mapa en este momento. Tu formulario y acciones siguen disponibles; puedes reintentar o continuar con normalidad.",
+      "No pudimos cargar el mapa. Puedes intentarlo nuevamente o continuar con tu dirección.",
     );
   };
 
@@ -243,7 +243,8 @@ export function montarMapaLeaflet(opts: OpcionesMontajeMapaLeaflet): Controlador
     zoom: zoomInicial,
     minZoom: 11,
     maxZoom: 19,
-    zoomControl: true,
+    // El selector ya ofrece botones de zoom con etiquetas en español.
+    zoomControl: !onSelectCandidate,
     attributionControl: false,
     keyboard: !permitirCaptura,
   });

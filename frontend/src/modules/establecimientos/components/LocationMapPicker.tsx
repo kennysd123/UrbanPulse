@@ -27,11 +27,11 @@ const MIN_BURST_INTERVAL_MS = 1200;
 
 /**
  * Selector interactivo de entrada del establecimiento con Leaflet + Geoapify / GridLayer local (GEO01):
- * - Indicación principal: «Marca la entrada por donde llegarán tus clientes.»
+ * - Indicación principal: «Marca la entrada de tu establecimiento.»
  * - Carga bajo demanda sin recargas innecesarias y limpieza estricta al desmontar (`off()` + `remove()`).
  * - Centra la vista inicial en Huamanga sin guardar ni confirmar jamás el centro por defecto.
  * - Clic, toque, fin de arrastre (`dragend`) o ajuste por teclado capturan automáticamente el par candidato
- *   y revocan cualquier confirmación previa hasta que el propietario pulse «Confirmar ubicación de entrada».
+ *   y revocan cualquier confirmación previa hasta que el propietario pulse «Confirmar ubicación».
  * - Conserva geolocalización voluntaria («Usar mi ubicación») de lectura única, ajuste manual y degradación
  *   limpia ante entorno deshabilitado o fallo de teselas (`tileerror`), sin exponer `apiKey` ni bloquear el formulario.
  */
@@ -136,12 +136,12 @@ export function LocationMapPicker({
 
   // Montaje diferido bajo demanda de Leaflet (real con Geoapify osm-bright o simulado con GridLayer local)
   useEffect(() => {
-    if (!mapRequested) return;
+    if (!mapRequested || tileErrorMsg) return;
 
     if (simularFalloCarga) {
       setMapState("error");
       setMapErrorMsg(
-        "No se pudo cargar el servicio cartográfico en este momento. Tus datos de dirección siguen intactos; puedes reintentar, usar tu ubicación o ajustar el punto manualmente.",
+        "No pudimos cargar el mapa. Puedes intentarlo nuevamente o continuar con tu dirección.",
       );
       return;
     }
@@ -149,7 +149,7 @@ export function LocationMapPicker({
     if (!effectiveConfig.habilitado || effectiveConfig.modo === "deshabilitado") {
       setMapState("error");
       setMapErrorMsg(
-        "El mapa interactivo no está habilitado en este entorno. Puedes registrar tu dirección con normalidad, usar la ubicación de tu dispositivo o declarar coordenadas manualmente.",
+        "No pudimos cargar el mapa. Puedes intentarlo nuevamente o continuar con tu dirección.",
       );
       return;
     }
@@ -204,7 +204,7 @@ export function LocationMapPicker({
         void _seguro;
         setMapState("error");
         setMapErrorMsg(
-          "No se pudo inicializar el mapa interactivo en este momento. Tu formulario se conserva; puedes reintentar o continuar con tu dirección.",
+          "No pudimos cargar el mapa. Puedes intentarlo nuevamente o continuar con tu dirección.",
         );
       }
     })();
@@ -219,6 +219,7 @@ export function LocationMapPicker({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [
     mapRequested,
+    tileErrorMsg,
     reloadNonce,
     simularFalloCarga,
     effectiveConfig.modo,
@@ -289,15 +290,11 @@ export function LocationMapPicker({
         if (roundedAcc !== null && roundedAcc > MAX_ACCEPTABLE_ACCURACY_METERS) {
           setGpsStatus("low_accuracy");
           setGpsMessage(
-            `Ubicación candidata detectada con precisión aproximada (±${roundedAcc} m). Ajusta el marcador o repite la lectura antes de confirmar la entrada.`,
+            "Tu ubicación es aproximada. Ajusta el marcador o vuelve a intentarlo antes de confirmar.",
           );
         } else {
           setGpsStatus("ok");
-          setGpsMessage(
-            roundedAcc !== null
-              ? `Punto candidato detectado (±${roundedAcc} m). Revisa la posición y pulsa «Confirmar ubicación de entrada» para guardarla.`
-              : "Punto candidato detectado. Revisa la posición y pulsa «Confirmar ubicación de entrada» para guardarla.",
-          );
+          setGpsMessage("Encontramos tu ubicación. Revisa el punto antes de confirmar.");
         }
       },
       (err) => {
@@ -385,10 +382,10 @@ export function LocationMapPicker({
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 10, flexWrap: "wrap" }}>
         <div style={{ display: "grid", gap: 4 }}>
           <strong style={{ fontSize: "1rem", color: "var(--m02-ink)" }}>
-            Marca la entrada por donde llegarán tus clientes.
+            Marca la entrada de tu establecimiento.
           </strong>
           <span className="m02-hint">
-            Opcional · Si confirmas el punto exacto de ingreso, tus clientes podrán ver el mapa y abrir «Cómo llegar» en su celular.
+            Confirma el punto para que tus clientes puedan usar «Cómo llegar».
           </span>
         </div>
 
@@ -406,7 +403,7 @@ export function LocationMapPicker({
             ? "Entrada confirmada"
             : tieneCoordenadas
               ? "Falta confirmar entrada"
-              : "Sin punto en mapa (opcional)"}
+              : "Opcional"}
         </span>
       </div>
 
@@ -428,7 +425,7 @@ export function LocationMapPicker({
             data-testid="ux03-btn-open-map"
           >
             <M02Icon kind="pin" size={16} />
-            <span>Abrir mapa para elegir entrada</span>
+            <span>{ubicacionConfirmada && effectiveConfig.capturaHabilitada ? "Cambiar ubicación" : "Ver mapa"}</span>
           </button>
         )}
 
@@ -453,7 +450,7 @@ export function LocationMapPicker({
           onClick={() => setManualOpen((v) => !v)}
           data-testid="ux03-btn-toggle-manual-coords"
         >
-          {manualOpen ? "Ocultar ajuste manual" : "Ingresar o ajustar punto manualmente"}
+          {manualOpen ? "Ocultar ajuste manual" : "Ajustar manualmente"}
         </button>
 
         {tieneCoordenadas && (
@@ -473,10 +470,10 @@ export function LocationMapPicker({
       {!mapRequested && (
         <span className="m02-hint">
           {effectiveConfig.modo === "real"
-            ? "El mapa interactivo se carga bajo demanda solo si pulsas «Abrir mapa para elegir entrada»."
+            ? "Al abrir el mapa podrás marcar la entrada sin escribir coordenadas."
             : effectiveConfig.modo === "simulado"
               ? "Modo de verificación local activo: el mapa abrirá una cuadrícula sintética de Leaflet sin tráfico externo."
-              : "Si el mapa visual no está disponible en este entorno, puedes usar la ubicación de tu dispositivo o ingresar el punto manualmente."}
+              : "Puedes usar tu ubicación o indicar el punto manualmente."}
         </span>
       )}
 
@@ -495,7 +492,7 @@ export function LocationMapPicker({
         >
           <span>
             {gpsMessage}
-            {gpsAccuracyMeters !== null ? ` (precisión reportada: ±${gpsAccuracyMeters} m)` : ""}
+            {gpsAccuracyMeters !== null ? ` (±${gpsAccuracyMeters} m)` : ""}
           </span>
           {(gpsStatus === "low_accuracy" || gpsStatus === "error") && !disabled && (
             <button
@@ -503,7 +500,7 @@ export function LocationMapPicker({
               className="m02-btn m02-btn-secondary m02-btn-sm"
               onClick={handleUseMyLocation}
             >
-              Reintentar lectura
+              Volver a intentar
             </button>
           )}
         </div>
@@ -549,18 +546,18 @@ export function LocationMapPicker({
                 className="m02-btn m02-btn-secondary m02-btn-sm"
                 onClick={handleRetryMap}
               >
-                Reintentar carga de teselas
+                Reintentar mapa
               </button>
             </div>
           )}
 
           {effectiveConfig.habilitado && !effectiveConfig.capturaHabilitada && mapState === "ready" && (
             <div className="m02-alert m02-alert-info" role="note" data-testid="ux03-capture-disabled-notice">
-              Vista de referencia cartográfica activa. La captura por clic o arrastre sobre el mapa no está habilitada en esta configuración; utiliza «Usar mi ubicación» o ingresa el punto manualmente.
+              Para cambiar el punto, usa tu ubicación o ajusta las coordenadas.
             </div>
           )}
 
-          {mapState !== "error" && (
+          {effectiveConfig.habilitado && mapState !== "error" && !tileErrorMsg && (
             <div className="ux03-leaflet-shell" data-testid="ux03-leaflet-shell">
               <div
                 style={{
@@ -578,7 +575,7 @@ export function LocationMapPicker({
                   {effectiveConfig.modo === "simulado"
                     ? "Vista simulada local (Leaflet GridLayer · sin red externa)"
                     : effectiveConfig.capturaHabilitada
-                      ? "Haz clic, toca o arrastra el marcador para elegir la entrada"
+                      ? "Toca el mapa o arrastra el marcador."
                       : "Mapa de referencia en Huamanga"}
                 </span>
                 <div style={{ display: "inline-flex", gap: 6 }} role="group" aria-label="Zoom del mapa">
@@ -655,7 +652,7 @@ export function LocationMapPicker({
           }}
           data-testid="ux03-manual-coords-panel"
         >
-          <strong style={{ fontSize: "0.9rem" }}>Ajuste manual o por teclado de la posición</strong>
+          <strong style={{ fontSize: "0.9rem" }}>Ajustar las coordenadas</strong>
           <span className="m02-hint">
             Si ya tienes las coordenadas de tu local o prefieres ajustarlas con precisión sin usar el mapa, ingrésalas aquí:
           </span>
@@ -701,7 +698,7 @@ export function LocationMapPicker({
               disabled={disabled}
               onClick={handleApplyManualCoords}
             >
-              Aplicar punto candidato
+              Usar estas coordenadas
             </button>
             {tieneCoordenadas && (
               <div style={{ display: "inline-flex", gap: 6, flexWrap: "wrap" }} role="group" aria-label="Ajustar posición con botones">
@@ -762,13 +759,13 @@ export function LocationMapPicker({
           <div style={{ display: "grid", gap: 2 }}>
             <strong style={{ fontSize: "0.92rem", color: ubicacionConfirmada ? "#166534" : "#92400e" }}>
               {ubicacionConfirmada
-                ? "Ubicación de entrada confirmada para mostrar a tus clientes."
-                : "Confirma que este punto marca la entrada por donde llegarán tus clientes."}
+                ? "Ubicación confirmada."
+                : "¿Es esta la entrada?"}
             </strong>
             <span className="m02-hint">
               {ubicacionConfirmada
                 ? "Si mueves el marcador o cambias la dirección o el distrito, deberás volver a confirmar."
-                : "El punto seleccionado no se publicará ni guardará mientras no lo confirmes."}
+                : "Podrás mover el punto antes de guardar."}
             </span>
           </div>
 
@@ -781,7 +778,7 @@ export function LocationMapPicker({
               data-testid="ux03-btn-confirm-entrance"
             >
               <M02Icon kind="check" size={16} />
-              <span>Confirmar ubicación de entrada</span>
+              <span>Confirmar ubicación</span>
             </button>
           )}
         </div>

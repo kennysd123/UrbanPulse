@@ -30,9 +30,9 @@ export const GEOAPIFY_ATTRIBUTION_LINKS = Object.freeze([
   },
   {
     prefijo: "© ",
-    etiqueta: "OpenStreetMap",
+    etiqueta: "OpenStreetMap contributors",
     href: "https://www.openstreetmap.org/copyright",
-    sufijo: " contributors",
+    sufijo: "",
   },
 ] as const);
 
@@ -40,7 +40,7 @@ export const GEOAPIFY_ATTRIBUTION_LINKS = Object.freeze([
 export const GEOAPIFY_ATTRIBUTION_HTML =
   'Powered by <a href="https://www.geoapify.com/" target="_blank" rel="noopener noreferrer">Geoapify</a> | ' +
   '© <a href="https://openmaptiles.org/" target="_blank" rel="noopener noreferrer">OpenMapTiles</a> ' +
-  '© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap</a> contributors';
+  '© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap contributors</a>';
 
 export interface OpcionesCapaGeoapifyLeaflet {
   urlTemplate: typeof GEOAPIFY_OSM_BRIGHT_TILE_URL_TEMPLATE;

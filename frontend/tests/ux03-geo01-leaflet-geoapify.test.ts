@@ -386,7 +386,7 @@ test("GEO01 GridLayer simulado sin tráfico externo, cabeceras de teselas reales
     assert.equal(llamadasRed, 0);
 
     // 2) Modo real aplica crossOrigin y referrerPolicy en cada tesela y acota tileerror sin filtrar apiKey
-    const secretSintetico = "SECRET_GEOAPIFY_SYNTH_998877665544";
+    const secretSintetico = "prueba".repeat(5);
     const cfgReal = leerConfiguracionMapas({
       VITE_MAPAS_MODO: "real",
       VITE_GEOAPIFY_API_KEY: secretSintetico,
@@ -543,20 +543,20 @@ test("GEO01 Atribución legal Geoapify/OpenMapTiles/OpenStreetMap, Cómo llegar 
     [
       { etiqueta: "Geoapify", href: "https://www.geoapify.com/" },
       { etiqueta: "OpenMapTiles", href: "https://openmaptiles.org/" },
-      { etiqueta: "OpenStreetMap", href: "https://www.openstreetmap.org/copyright" },
+      { etiqueta: "OpenStreetMap contributors", href: "https://www.openstreetmap.org/copyright" },
     ],
   );
   assert.match(GEOAPIFY_ATTRIBUTION_HTML, /Powered by <a href="https:\/\/www\.geoapify\.com\/"/);
   assert.match(GEOAPIFY_ATTRIBUTION_HTML, /© <a href="https:\/\/openmaptiles\.org\/"/);
   assert.match(
     GEOAPIFY_ATTRIBUTION_HTML,
-    /© <a href="https:\/\/www\.openstreetmap\.org\/copyright"[^>]*>OpenStreetMap<\/a> contributors/,
+    /© <a href="https:\/\/www\.openstreetmap\.org\/copyright"[^>]*>OpenStreetMap contributors<\/a>/,
   );
 
   // 2) SSR seguro sin acceso prematuro a window y preservación de Cómo llegar (Google Maps URLs)
   const cfgReal = leerConfiguracionMapas({
     VITE_MAPAS_MODO: "real",
-    VITE_GEOAPIFY_API_KEY: "clave_sintetica_ssr_segura_123456",
+    VITE_GEOAPIFY_API_KEY: "prueba".repeat(5),
     VITE_MAPAS_CAPTURA_HABILITADA: "true",
   });
 
@@ -568,10 +568,11 @@ test("GEO01 Atribución legal Geoapify/OpenMapTiles/OpenStreetMap, Cómo llegar 
       onChange: () => {},
     }),
   );
-  assert.match(htmlPicker, /Abrir mapa para elegir entrada/);
+  assert.match(htmlPicker, /Ver mapa/);
   assert.match(htmlPicker, /Usar mi ubicación/);
-  assert.match(htmlPicker, /Confirmar ubicación de entrada/);
-  assert.ok(!htmlPicker.includes("clave_sintetica_ssr_segura_123456"));
+  assert.match(htmlPicker, /Confirmar ubicación/);
+  assert.ok(cfgReal.apiKey.length > 0);
+  assert.ok(!htmlPicker.includes(cfgReal.apiKey));
 
   const htmlPublic = renderToStaticMarkup(
     createElement(PublicLocationSection, {
@@ -588,9 +589,9 @@ test("GEO01 Atribución legal Geoapify/OpenMapTiles/OpenStreetMap, Cómo llegar 
   const expectedDirsUrl = construirUrlComoLlegar({ latitud: -13.16058, longitud: -74.22568 })!;
   const expectedHtmlHref = expectedDirsUrl.replace(/&/g, "&amp;");
   assert.ok(htmlPublic.includes(`href="${expectedHtmlHref}"`));
-  assert.match(htmlPublic, /Ver ubicación en mapa/);
+  assert.match(htmlPublic, /Ver mapa/);
   assert.match(htmlPublic, /Cómo llegar/);
-  assert.ok(!htmlPublic.includes("clave_sintetica_ssr_segura_123456"));
+  assert.ok(!htmlPublic.includes(cfgReal.apiKey));
 
   // 3) Auditoría estática de retiro completo de Google Maps JS SDK, Map ID y dobles obsoletos en frontend/src
   const archivosSrc = listarArchivosTs(srcDir);
