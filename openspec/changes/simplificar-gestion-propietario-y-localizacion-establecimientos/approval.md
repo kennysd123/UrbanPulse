@@ -37,3 +37,14 @@ FULL-INTEGRATION-VERIFY-01 e INTEGRATION-RESUME-01 autorizan integración y comm
 ## GEOAPIFY-PRODUCTION-COMPLETION-01 · 14/12/2026
 
 El responsable seleccionó Leaflet y Geoapify como mapa visual y autorizó la adaptación sobre el candidato d826a3b. Esta decisión reemplaza la selección condicionada de Google Maps JavaScript API en D-GEO01-01. Conserva Google Maps URLs, SQLite v11, confirmación y revisión. R1.1 y los resultados del 13/12 se preservan. La decisión no acredita pruebas reales ni aceptación personal.
+
+## GEOAPIFY-FULL-INTEGRATION-VERIFY-01 · 14/12/2026
+
+El responsable autorizó integrar el frontend 42ce01a en el candidato 9a26799 y habilitar Geoapify real para aceptación. El merge local 6a8ca29 conserva los consumidores y el contrato. El ajuste b010788 mantiene una botonera de zoom por mapa, evita seleccionar sobre un mapa fallido y distingue los siete días ISO de M04.
+
+- **3.5 y 3.6**. Suite aislada y Chrome en 1280 × 900 y 360 × 800. Carga a demanda, atribución enlazada, zoom, teclado, toque, arrastre, reconfirmación y liberación del mapa. La suite comprueba medianoche, horario no informado y URL de compartición. Se conserva la evidencia de copia del recorrido integrado anterior.
+- **4.9**. Captura real sobre teselas estándar de Geoapify, alta, edición, corrección de publicado y decisión administrativa. Las coordenadas públicas solo cambiaron al aprobar. SQLite v11 conservó el punto al reiniciar. GPS del navegador con permiso denegado y posición de prueba autorizada. Google Maps externo mostró rutas al destino de ensayo. No se acredita navegación GPS en calle ni precisión de un establecimiento real.
+- **4.12**. Se interrumpieron las imágenes en Chrome. Se conservó el formulario, la dirección y Cómo llegar. Se comprobó el reintento. Con el bloqueo aún activo el cliente pudo consultar catálogo y disponibilidad y completar una reserva de demostración en el establecimiento sembrado.
+- **4.16**. Regresión integrada, TypeScript, build HTTPS, fronteras, contratos, controles de Git y OpenSpec. Se conserva la verificación previa de R2, sin repetir cargas sobre aceptación. El registro externo geoapify/integrado contiene evidencias, resultado y límites de la prueba real.
+
+Permanece abierta **4.17** para OBS-ACE-01–06 y revisión final por el responsable. No se cierran obligaciones previas ni se autoriza publicación, Sync o Archive.

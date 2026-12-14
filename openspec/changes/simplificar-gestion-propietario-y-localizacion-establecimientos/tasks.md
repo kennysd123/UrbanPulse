@@ -20,9 +20,9 @@
 - [x] 3.2 Simplificar formulario y asistente básico y avanzado, recuperación por ref, estados efectivos, acceso a pendientes y fotos.
 - [x] 3.3 Implementar semana, tarifas y aplicación compartida con vista previa, conflictos, personalizaciones y recuperación individual.
 - [x] 3.4 Integrar mapa opcional y ficha con alternativa textual, permisos voluntarios, confirmación, teclado y enlace seguro.
-- [ ] 3.5 Ejecutar pruebas frontend aisladas y de accesibilidad, móvil, escritorio, desconexión, atribución, carga diferida y fallos parciales. Adjuntar evidencias saneadas.
+- [x] 3.5 Ejecutar pruebas frontend aisladas y de accesibilidad, móvil, escritorio, desconexión, atribución, carga diferida y fallos parciales. Adjuntar evidencias saneadas.
 
-- [ ] 3.6 Verificar captura automática, apertura al cambiar día, ausencia de semana, compartir y copiar URL sin datos privados.
+- [x] 3.6 Verificar captura automática, apertura al cambiar día, ausencia de semana, compartir y copiar URL sin datos privados.
 
 ## 4. Integración única de Codex tras 2 y 3 con autorización de integración
 
@@ -34,13 +34,13 @@
 - [x] 4.6 E2E-05 — Compartir horarios y tarifas, personalizar una cancha y reconciliar una respuesta perdida.
 - [x] 4.7 E2E-06 — Combinar o dividir, separar y programar retiro con protección de ocupaciones.
 - [x] 4.8 E2E-07 — Resolver pendientes y verificar activación real, acreditación, publicación y restricciones por separado.
-- [ ] 4.9 E2E-08 — Elegir marcador, verificar captura automática y corrección administrativa, confirmar, persistir y tramitar corrección de publicado con revisión.
+- [x] 4.9 E2E-08 — Elegir marcador, verificar captura automática y corrección administrativa, confirmar, persistir y tramitar corrección de publicado con revisión.
 - [x] 4.10 E2E-09 — Conceder, denegar y simular timeout de geolocalización. Completar manualmente.
 - [x] 4.11 E2E-10 — Consultar galería, horarios, apertura, compartir, contacto y mapa. Inspeccionar destino externo sin navegación automática.
-- [ ] 4.12 E2E-11 — Interrumpir teselas y verificar formulario, catálogo, disponibilidad y reserva.
+- [x] 4.12 E2E-11 — Interrumpir teselas y verificar formulario, catálogo, disponibilidad y reserva.
 - [x] 4.13 E2E-12 — Reservar bloque disponible y completar pago demo con backend real. Comparar snapshot.
 - [x] 4.14 E2E-13 — Provocar conflicto horario y geográfico con compromisos vivos. Comprobar rechazo sin pérdidas y vigencia sugerida aplicable.
 - [x] 4.15 E2E-14 — Reiniciar y comprobar contacto y consentimiento, semana, punto, fotos, recursos, reservas y pagos.
-- [ ] 4.16 Ejecutar regresión backend y frontend incluidas suites locales fuera de CI. Registrar comandos, omisiones justificadas, logs anonimizados y contraste con base. Probar cobertura cartográfica y R2 reales solo con autorización específica, distinguiendo dobles y evidencia externa.
+- [x] 4.16 Ejecutar regresión backend y frontend incluidas suites locales fuera de CI. Registrar comandos, omisiones justificadas, logs anonimizados y contraste con base. Probar cobertura cartográfica y R2 reales solo con autorización específica, distinguiendo dobles y evidencia externa.
 - [ ] 4.17 Obtener aceptación personal OBS-ACE-01–06, contrastar tareas y escenarios, corregir y repetir Verify integrado hasta limpio. No cerrar automáticamente obligaciones anteriores.
 - [x] 4.18 Revisar Git, índice, nuevos archivos y manifiesto, actualizar handoff. Separar permisos posteriores para selección, commit, publicación, Sync y Archive.
