@@ -1,18 +1,21 @@
-/// <reference types="google.maps" />
-import { importLibrary, setOptions } from "@googlemaps/js-api-loader";
-import { useEffect, useRef, useState, type KeyboardEvent, type MouseEvent } from "react";
+import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import type { M02Coordenadas } from "../types/establecimiento.https";
 import {
+  cargarLeafletCliente,
+  montarMapaLeaflet,
+  type CargadorLeaflet,
+  type ControladorMapaLeaflet,
+} from "../utils/ux03LeafletRuntime";
+import {
+  GEOAPIFY_ATTRIBUTION_LINKS,
   HUAMANGA_DEFAULT_CENTER,
-  esOrigenLocalDesarrollo,
   esParCoordenadasValido,
   leerConfiguracionMapas,
   redondearCoordenada,
+  sanitizarMensajeCartografico,
   type Ux03ConfiguracionMapas,
 } from "../utils/ux03MapConfig";
 import { M02Icon } from "./M02Ui";
-
-let googleMapsOptionsConfiguredKey: string | null = null;
 
 export interface EstadoUbicacionSeleccionada {
   coordenadas: M02Coordenadas | null;
@@ -23,15 +26,14 @@ const MAX_ACCEPTABLE_ACCURACY_METERS = 150;
 const MIN_BURST_INTERVAL_MS = 1200;
 
 /**
- * Selector voluntario de entrada del establecimiento en mapa (Mandato §§18–21 y R1.1):
+ * Selector interactivo de entrada del establecimiento con Leaflet + Geoapify / GridLayer local (GEO01):
  * - Indicación principal: «Marca la entrada por donde llegarán tus clientes.»
- * - Carga voluntaria con aviso de privacidad de tercero y control de ráfagas.
- * - Centra la vista inicial en Huamanga sin crear ni guardar un marcador confirmado por defecto.
- * - Clic, toque, fin de arrastre o ajuste con flechas del teclado actualizan el par candidato local
- *   y revocan cualquier confirmación anterior hasta que el propietario confirme explícitamente la entrada.
- * - Incluye geolocalización voluntaria («Usar mi ubicación») de lectura única con información de precisión.
- * - Ofrece alternativa manual accesible y degradación limpia cuando no hay proveedor o falla la red.
- * - Admite `modoDobleControlado` únicamente para desarrollo y pruebas aisladas (claramente identificado).
+ * - Carga bajo demanda sin recargas innecesarias y limpieza estricta al desmontar (`off()` + `remove()`).
+ * - Centra la vista inicial en Huamanga sin guardar ni confirmar jamás el centro por defecto.
+ * - Clic, toque, fin de arrastre (`dragend`) o ajuste por teclado capturan automáticamente el par candidato
+ *   y revocan cualquier confirmación previa hasta que el propietario pulse «Confirmar ubicación de entrada».
+ * - Conserva geolocalización voluntaria («Usar mi ubicación») de lectura única, ajuste manual y degradación
+ *   limpia ante entorno deshabilitado o fallo de teselas (`tileerror`), sin exponer `apiKey` ni bloquear el formulario.
  */
 export function LocationMapPicker({
   coordenadas,
@@ -39,8 +41,8 @@ export function LocationMapPicker({
   teniaParPrevioSinConfirmar = false,
   disabled = false,
   configOverride,
-  modoDobleControlado: modoDobleProp = false,
   simularFalloCarga = false,
+  leafletLoaderOverride,
   onChange,
 }: {
   coordenadas: M02Coordenadas | null;
@@ -48,22 +50,18 @@ export function LocationMapPicker({
   teniaParPrevioSinConfirmar?: boolean;
   disabled?: boolean;
   configOverride?: Ux03ConfiguracionMapas;
-  modoDobleControlado?: boolean;
   simularFalloCarga?: boolean;
+  leafletLoaderOverride?: CargadorLeaflet;
   onChange: (next: EstadoUbicacionSeleccionada) => void;
 }) {
-  const modoDobleControlado =
-    modoDobleProp ||
-    Boolean(
-      typeof window !== "undefined" &&
-        esOrigenLocalDesarrollo(window.location.origin) &&
-        (window as unknown as { __UX03_ISOLATED_MAP_DOUBLE__?: boolean }).__UX03_ISOLATED_MAP_DOUBLE__ === true,
-    );
   const effectiveConfig = configOverride ?? leerConfiguracionMapas();
   const [mapRequested, setMapRequested] = useState(false);
+  const [reloadNonce, setReloadNonce] = useState(0);
   const [mapState, setMapState] = useState<"idle" | "loading" | "ready" | "error">("idle");
   const [mapErrorMsg, setMapErrorMsg] = useState<string>();
+  const [tileErrorMsg, setTileErrorMsg] = useState<string>();
   const [zoom, setZoom] = useState(16);
+
   const [manualOpen, setManualOpen] = useState(false);
   const [manualLat, setManualLat] = useState(coordenadas ? String(coordenadas.latitud) : "");
   const [manualLng, setManualLng] = useState(coordenadas ? String(coordenadas.longitud) : "");
@@ -74,38 +72,13 @@ export function LocationMapPicker({
   const [gpsAccuracyMeters, setGpsAccuracyMeters] = useState<number | null>(null);
 
   const mapContainerRef = useRef<HTMLDivElement | null>(null);
-  const googleMapInstanceRef = useRef<google.maps.Map | null>(null);
-  const googleMarkerRef = useRef<google.maps.marker.AdvancedMarkerElement | null>(null);
-  const googleListenersRef = useRef<Array<{ remove: () => void }>>([]);
+  const leafletControllerRef = useRef<ControladorMapaLeaflet | null>(null);
   const lastLoadAttemptRef = useRef(0);
   const unmountedRef = useRef(false);
-
-  // Sincronizar campos manuales cuando cambian coordenadas externas
-  useEffect(() => {
-    setManualLat(coordenadas ? String(coordenadas.latitud) : "");
-    setManualLng(coordenadas ? String(coordenadas.longitud) : "");
-  }, [coordenadas?.latitud, coordenadas?.longitud]);
-
-  // Limpiar estado transitorio de GPS y listeners cartográficos al desmontar
-  useEffect(() => {
-    unmountedRef.current = false;
-    return () => {
-      unmountedRef.current = true;
-      for (const listener of googleListenersRef.current) {
-        try {
-          listener.remove();
-        } catch {
-          // noop
-        }
-      }
-      googleListenersRef.current = [];
-      if (googleMarkerRef.current) {
-        googleMarkerRef.current.map = null;
-        googleMarkerRef.current = null;
-      }
-      googleMapInstanceRef.current = null;
-    };
-  }, []);
+  const latestCoordsRef = useRef<M02Coordenadas | null>(coordenadas);
+  const latestConfirmedRef = useRef<boolean>(ubicacionConfirmada);
+  latestCoordsRef.current = coordenadas;
+  latestConfirmedRef.current = ubicacionConfirmada;
 
   function selectCandidatePoint(lat: number, lng: number) {
     if (disabled) return;
@@ -114,12 +87,30 @@ export function LocationMapPicker({
       longitud: redondearCoordenada(Math.max(-180, Math.min(180, lng))),
     };
     setManualError(undefined);
-    // R1.1: cualquier selección o desplazamiento revoca la confirmación previa hasta reconfirmar explícitamente.
     onChange({
       coordenadas: candidate,
       ubicacionConfirmada: false,
     });
   }
+
+  const selectCandidateRef = useRef(selectCandidatePoint);
+  selectCandidateRef.current = selectCandidatePoint;
+
+  useEffect(() => {
+    setManualLat(coordenadas ? String(coordenadas.latitud) : "");
+    setManualLng(coordenadas ? String(coordenadas.longitud) : "");
+  }, [coordenadas?.latitud, coordenadas?.longitud]);
+
+  useEffect(() => {
+    unmountedRef.current = false;
+    return () => {
+      unmountedRef.current = true;
+      if (leafletControllerRef.current) {
+        leafletControllerRef.current.destruir();
+        leafletControllerRef.current = null;
+      }
+    };
+  }, []);
 
   function handleConfirmEntrance() {
     if (disabled || !esParCoordenadasValido(coordenadas)) return;
@@ -143,19 +134,19 @@ export function LocationMapPicker({
     });
   }
 
-  // Inicialización diferida de Google Maps JavaScript API cuando está habilitado y solicitado
+  // Montaje diferido bajo demanda de Leaflet (real con Geoapify osm-bright o simulado con GridLayer local)
   useEffect(() => {
-    if (!mapRequested || modoDobleControlado) return;
+    if (!mapRequested) return;
 
     if (simularFalloCarga) {
       setMapState("error");
       setMapErrorMsg(
-        "No se pudo conectar con el servicio de mapas en este momento. Tus datos de dirección siguen intactos; puedes reintentar o usar tu ubicación / coordenadas manuales.",
+        "No se pudo cargar el servicio cartográfico en este momento. Tus datos de dirección siguen intactos; puedes reintentar, usar tu ubicación o ajustar el punto manualmente.",
       );
       return;
     }
 
-    if (!effectiveConfig.habilitado || !effectiveConfig.apiKey) {
+    if (!effectiveConfig.habilitado || effectiveConfig.modo === "deshabilitado") {
       setMapState("error");
       setMapErrorMsg(
         "El mapa interactivo no está habilitado en este entorno. Puedes registrar tu dirección con normalidad, usar la ubicación de tu dispositivo o declarar coordenadas manualmente.",
@@ -166,146 +157,109 @@ export function LocationMapPicker({
     const container = mapContainerRef.current;
     if (!container) return;
 
-    let cancelled = false;
+    let cancelado = false;
     setMapState("loading");
     setMapErrorMsg(undefined);
+    setTileErrorMsg(undefined);
+
+    const permitirCapturaEfectiva = Boolean(effectiveConfig.capturaHabilitada && !disabled);
 
     (async () => {
       try {
-        if (googleMapsOptionsConfiguredKey !== effectiveConfig.apiKey) {
-          setOptions({
-            key: effectiveConfig.apiKey,
-            v: "weekly",
-            language: "es",
-            region: "PE",
-          });
-          googleMapsOptionsConfiguredKey = effectiveConfig.apiKey;
+        const L = await cargarLeafletCliente(leafletLoaderOverride);
+        if (cancelado || unmountedRef.current || !mapContainerRef.current) return;
+
+        if (leafletControllerRef.current) {
+          leafletControllerRef.current.destruir();
+          leafletControllerRef.current = null;
         }
 
-        const [{ Map }, { AdvancedMarkerElement }] = await Promise.all([
-          importLibrary("maps") as Promise<google.maps.MapsLibrary>,
-          importLibrary("marker") as Promise<google.maps.MarkerLibrary>,
-        ]);
-
-        if (cancelled || unmountedRef.current || !mapContainerRef.current) return;
-
-        const center = coordenadas
-          ? { lat: coordenadas.latitud, lng: coordenadas.longitud }
-          : { lat: HUAMANGA_DEFAULT_CENTER.latitud, lng: HUAMANGA_DEFAULT_CENTER.longitud };
-
-        const map = new Map(mapContainerRef.current, {
-          center,
-          zoom,
-          ...(effectiveConfig.mapId ? { mapId: effectiveConfig.mapId } : {}),
-          mapTypeControl: false,
-          streetViewControl: false,
-          fullscreenControl: false,
+        const controller = montarMapaLeaflet({
+          L,
+          container: mapContainerRef.current,
+          config: effectiveConfig,
+          coordenadasIniciales: latestCoordsRef.current,
+          confirmadoInicial: latestConfirmedRef.current,
+          zoomInicial: zoom,
+          permitirCaptura: permitirCapturaEfectiva,
+          tituloMarcador: "Entrada del establecimiento",
+          onSelectCandidate: (cand) => {
+            selectCandidateRef.current(cand.latitud, cand.longitud);
+          },
+          onTileError: (mensaje) => {
+            if (cancelado || unmountedRef.current) return;
+            setTileErrorMsg(sanitizarMensajeCartografico(mensaje, effectiveConfig.apiKey));
+          },
+          onZoomChange: (nextZoom) => {
+            if (cancelado || unmountedRef.current) return;
+            setZoom(nextZoom);
+          },
         });
-        googleMapInstanceRef.current = map;
 
-        if (coordenadas) {
-          const marker = new AdvancedMarkerElement({
-            map,
-            position: { lat: coordenadas.latitud, lng: coordenadas.longitud },
-            gmpDraggable: Boolean(effectiveConfig.capturaHabilitada && !disabled),
-            title: "Entrada del establecimiento",
-          });
-          googleMarkerRef.current = marker;
-
-          if (effectiveConfig.capturaHabilitada && !disabled) {
-            const dragListener = marker.addListener("dragend", () => {
-              const pos = marker.position;
-              if (!pos) return;
-              const rawPos = pos as unknown as { lat: number | (() => number); lng: number | (() => number) };
-              const lat = typeof rawPos.lat === "function" ? rawPos.lat() : rawPos.lat;
-              const lng = typeof rawPos.lng === "function" ? rawPos.lng() : rawPos.lng;
-              selectCandidatePoint(lat, lng);
-            });
-            googleListenersRef.current.push(dragListener);
-          }
-        }
-
-        if (effectiveConfig.capturaHabilitada && !disabled) {
-          const clickListener = map.addListener("click", (ev: google.maps.MapMouseEvent) => {
-            if (!ev.latLng) return;
-            selectCandidatePoint(ev.latLng.lat(), ev.latLng.lng());
-          });
-          googleListenersRef.current.push(clickListener);
-        }
-
+        leafletControllerRef.current = controller;
         setMapState("ready");
-      } catch {
-        if (cancelled || unmountedRef.current) return;
+      } catch (err) {
+        if (cancelado || unmountedRef.current) return;
+        const _seguro = sanitizarMensajeCartografico(err, effectiveConfig.apiKey);
+        void _seguro;
         setMapState("error");
         setMapErrorMsg(
-          "El proveedor de mapas no respondió o rechazó la solicitud. Tu formulario se conserva; puedes reintentar o continuar con tu dirección.",
+          "No se pudo inicializar el mapa interactivo en este momento. Tu formulario se conserva; puedes reintentar o continuar con tu dirección.",
         );
       }
     })();
 
     return () => {
-      cancelled = true;
-      for (const listener of googleListenersRef.current) {
-        try {
-          listener.remove();
-        } catch {
-          // noop
-        }
+      cancelado = true;
+      if (leafletControllerRef.current) {
+        leafletControllerRef.current.destruir();
+        leafletControllerRef.current = null;
       }
-      googleListenersRef.current = [];
-      if (googleMarkerRef.current) {
-        googleMarkerRef.current.map = null;
-        googleMarkerRef.current = null;
-      }
-      googleMapInstanceRef.current = null;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [mapRequested, modoDobleControlado, simularFalloCarga, effectiveConfig.habilitado, effectiveConfig.apiKey, effectiveConfig.mapId, effectiveConfig.capturaHabilitada]);
+  }, [
+    mapRequested,
+    reloadNonce,
+    simularFalloCarga,
+    effectiveConfig.modo,
+    effectiveConfig.habilitado,
+    effectiveConfig.apiKey,
+    effectiveConfig.capturaHabilitada,
+    disabled,
+    leafletLoaderOverride,
+  ]);
 
-  // Actualizar posición del marcador en Google Maps cuando cambian las coordenadas
+  // Sincronizar marcador sin recargar ni recrear el mapa ni solicitar nuevas teselas innecesariamente
   useEffect(() => {
-    const map = googleMapInstanceRef.current;
-    if (!map || mapState !== "ready") return;
-    if (coordenadas) {
-      const nextPos = { lat: coordenadas.latitud, lng: coordenadas.longitud };
-      map.panTo(nextPos);
-      if (googleMarkerRef.current) {
-        googleMarkerRef.current.position = nextPos;
-      }
-    }
-  }, [coordenadas, mapState]);
+    const ctrl = leafletControllerRef.current;
+    if (!ctrl || mapState !== "ready") return;
+    ctrl.sincronizarMarcador(
+      esParCoordenadasValido(coordenadas) ? coordenadas : null,
+      ubicacionConfirmada,
+      Boolean(effectiveConfig.capturaHabilitada && !disabled),
+    );
+  }, [
+    coordenadas,
+    ubicacionConfirmada,
+    effectiveConfig.capturaHabilitada,
+    disabled,
+    mapState,
+  ]);
 
   function handleOpenMap() {
     const now = Date.now();
     if (now - lastLoadAttemptRef.current < MIN_BURST_INTERVAL_MS) return;
     lastLoadAttemptRef.current = now;
     setMapRequested(true);
-    if (modoDobleControlado) {
-      if (simularFalloCarga) {
-        setMapState("error");
-        setMapErrorMsg(
-          "Fallo simulado de carga cartográfica. La dirección, las fotos y el resto del formulario se conservan.",
-        );
-      } else {
-        setMapState("ready");
-        setMapErrorMsg(undefined);
-      }
-    }
   }
 
   function handleRetryMap() {
     const now = Date.now();
     if (now - lastLoadAttemptRef.current < MIN_BURST_INTERVAL_MS) return;
     lastLoadAttemptRef.current = now;
-    setMapState("idle");
-    setMapRequested(false);
-    queueMicrotask(() => {
-      setMapRequested(true);
-      if (modoDobleControlado && !simularFalloCarga) {
-        setMapState("ready");
-        setMapErrorMsg(undefined);
-      }
-    });
+    setTileErrorMsg(undefined);
+    setMapErrorMsg(undefined);
+    setReloadNonce((n) => n + 1);
   }
 
   function handleUseMyLocation() {
@@ -371,35 +325,26 @@ export function LocationMapPicker({
     );
   }
 
-  function handleDoubleSurfaceClick(e: MouseEvent<HTMLDivElement>) {
-    if (disabled) return;
-    const rect = e.currentTarget.getBoundingClientRect();
-    const relX = rect.width > 0 ? (e.clientX - rect.left) / rect.width : 0.5;
-    const relY = rect.height > 0 ? (e.clientY - rect.top) / rect.height : 0.5;
-    const span = 0.018 / Math.max(1, zoom - 12);
-    const baseLat = coordenadas?.latitud ?? HUAMANGA_DEFAULT_CENTER.latitud;
-    const baseLng = coordenadas?.longitud ?? HUAMANGA_DEFAULT_CENTER.longitud;
-    const nextLat = baseLat + (0.5 - relY) * span;
-    const nextLng = baseLng + (relX - 0.5) * span;
-    selectCandidatePoint(nextLat, nextLng);
-  }
-
   function handleKeyboardNudge(e: KeyboardEvent<HTMLElement>) {
-    if (disabled) return;
+    if (disabled || !effectiveConfig.capturaHabilitada) return;
     const step = e.shiftKey ? 0.001 : 0.00025;
     const baseLat = coordenadas?.latitud ?? HUAMANGA_DEFAULT_CENTER.latitud;
     const baseLng = coordenadas?.longitud ?? HUAMANGA_DEFAULT_CENTER.longitud;
     if (e.key === "ArrowUp") {
       e.preventDefault();
+      e.stopPropagation();
       selectCandidatePoint(baseLat + step, baseLng);
     } else if (e.key === "ArrowDown") {
       e.preventDefault();
+      e.stopPropagation();
       selectCandidatePoint(baseLat - step, baseLng);
     } else if (e.key === "ArrowRight") {
       e.preventDefault();
+      e.stopPropagation();
       selectCandidatePoint(baseLat, baseLng + step);
     } else if (e.key === "ArrowLeft") {
       e.preventDefault();
+      e.stopPropagation();
       selectCandidatePoint(baseLat, baseLng - step);
     }
   }
@@ -525,9 +470,13 @@ export function LocationMapPicker({
         )}
       </div>
 
-      {!mapRequested && !modoDobleControlado && (
+      {!mapRequested && (
         <span className="m02-hint">
-          Aviso de privacidad: el mapa de Google Maps solo se carga si pulsas «Abrir mapa para elegir entrada».
+          {effectiveConfig.modo === "real"
+            ? "El mapa interactivo se carga bajo demanda solo si pulsas «Abrir mapa para elegir entrada»."
+            : effectiveConfig.modo === "simulado"
+              ? "Modo de verificación local activo: el mapa abrirá una cuadrícula sintética de Leaflet sin tráfico externo."
+              : "Si el mapa visual no está disponible en este entorno, puedes usar la ubicación de tu dispositivo o ingresar el punto manualmente."}
         </span>
       )}
 
@@ -560,7 +509,7 @@ export function LocationMapPicker({
         </div>
       )}
 
-      {/* Superficie cartográfica (Google Maps real diferido o doble controlado de desarrollo) */}
+      {/* Superficie cartográfica Leaflet bajo demanda */}
       {mapRequested && (
         <div style={{ display: "grid", gap: 8 }}>
           {mapState === "loading" && (
@@ -587,28 +536,58 @@ export function LocationMapPicker({
             </div>
           )}
 
-          {modoDobleControlado && mapState === "ready" && (
+          {tileErrorMsg && mapState === "ready" && (
             <div
-              style={{
-                borderRadius: 14,
-                border: "2px dashed rgba(124, 58, 237, 0.45)",
-                background: "linear-gradient(135deg, #f5f3ff 0%, #eef2ff 100%)",
-                padding: 14,
-                display: "grid",
-                gap: 10,
-              }}
-              data-testid="ux03-controlled-map-double"
+              className="m02-alert m02-alert-warn"
+              role="alert"
+              style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, flexWrap: "wrap" }}
+              data-testid="ux03-tile-error-banner"
             >
-              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
-                <span className="m02-badge is-neutral" style={{ whiteSpace: "normal", lineHeight: 1.3 }}>
-                  Vista cartográfica simulada de desarrollo (doble local controlado, sin proveedor externo)
+              <span>{tileErrorMsg}</span>
+              <button
+                type="button"
+                className="m02-btn m02-btn-secondary m02-btn-sm"
+                onClick={handleRetryMap}
+              >
+                Reintentar carga de teselas
+              </button>
+            </div>
+          )}
+
+          {effectiveConfig.habilitado && !effectiveConfig.capturaHabilitada && mapState === "ready" && (
+            <div className="m02-alert m02-alert-info" role="note" data-testid="ux03-capture-disabled-notice">
+              Vista de referencia cartográfica activa. La captura por clic o arrastre sobre el mapa no está habilitada en esta configuración; utiliza «Usar mi ubicación» o ingresa el punto manualmente.
+            </div>
+          )}
+
+          {mapState !== "error" && (
+            <div className="ux03-leaflet-shell" data-testid="ux03-leaflet-shell">
+              <div
+                style={{
+                  display: "flex",
+                  justifyContent: "space-between",
+                  alignItems: "center",
+                  gap: 8,
+                  flexWrap: "wrap",
+                  padding: "8px 12px",
+                  background: "#ffffff",
+                  borderBottom: "1px solid var(--m02-glass-border)",
+                }}
+              >
+                <span className="m02-hint" style={{ fontWeight: 600, color: "var(--m02-ink)" }}>
+                  {effectiveConfig.modo === "simulado"
+                    ? "Vista simulada local (Leaflet GridLayer · sin red externa)"
+                    : effectiveConfig.capturaHabilitada
+                      ? "Haz clic, toca o arrastra el marcador para elegir la entrada"
+                      : "Mapa de referencia en Huamanga"}
                 </span>
-                <div style={{ display: "flex", gap: 6 }} role="group" aria-label="Zoom del mapa">
+                <div style={{ display: "inline-flex", gap: 6 }} role="group" aria-label="Zoom del mapa">
                   <button
                     type="button"
                     className="m02-btn m02-btn-secondary m02-btn-sm"
                     aria-label="Acercar mapa"
-                    onClick={() => setZoom((z) => Math.min(20, z + 1))}
+                    disabled={mapState !== "ready"}
+                    onClick={() => leafletControllerRef.current?.ajustarZoom(1)}
                   >
                     + Acercar
                   </button>
@@ -616,7 +595,8 @@ export function LocationMapPicker({
                     type="button"
                     className="m02-btn m02-btn-secondary m02-btn-sm"
                     aria-label="Alejar mapa"
-                    onClick={() => setZoom((z) => Math.max(12, z - 1))}
+                    disabled={mapState !== "ready"}
+                    onClick={() => leafletControllerRef.current?.ajustarZoom(-1)}
                   >
                     − Alejar
                   </button>
@@ -624,95 +604,40 @@ export function LocationMapPicker({
               </div>
 
               <div
+                ref={mapContainerRef}
                 role="application"
-                tabIndex={disabled ? -1 : 0}
-                aria-label="Área interactiva para marcar la entrada del establecimiento. Haz clic, toca o usa las flechas del teclado para ubicar el marcador."
-                onClick={handleDoubleSurfaceClick}
+                tabIndex={disabled || !effectiveConfig.capturaHabilitada ? -1 : 0}
                 onKeyDown={handleKeyboardNudge}
+                className={`ux03-leaflet-viewport${
+                  effectiveConfig.capturaHabilitada && !disabled ? " is-interactive" : ""
+                }`}
+                aria-label="Mapa interactivo de Huamanga para marcar la entrada del establecimiento. Haz clic, toca, arrastra el marcador o usa las flechas del teclado para ubicar el punto."
                 data-testid="ux03-map-surface"
-                style={{
-                  position: "relative",
-                  height: 230,
-                  borderRadius: 12,
-                  background:
-                    "repeating-linear-gradient(0deg, rgba(124,58,237,0.08), rgba(124,58,237,0.08) 1px, transparent 1px, transparent 28px), repeating-linear-gradient(90deg, rgba(124,58,237,0.08), rgba(124,58,237,0.08) 1px, transparent 1px, transparent 28px), #ffffff",
-                  border: "1px solid rgba(124, 58, 237, 0.25)",
-                  cursor: disabled ? "default" : "crosshair",
-                  display: "grid",
-                  placeItems: "center",
-                  overflow: "hidden",
-                }}
-              >
-                <span className="m02-hint" style={{ pointerEvents: "none", textAlign: "center", padding: "0 12px" }}>
-                  Referencia Huamanga (zoom {zoom}x) · Haz clic o toca donde está la entrada, o usa las flechas del teclado.
-                </span>
+              />
 
-                {tieneCoordenadas && coordenadas && (
-                  <button
-                    type="button"
-                    draggable={!disabled}
-                    onDragEnd={(e) => {
-                      const parent = e.currentTarget.parentElement;
-                      if (!parent || disabled) return;
-                      const rect = parent.getBoundingClientRect();
-                      const relX = rect.width > 0 ? (e.clientX - rect.left) / rect.width : 0.5;
-                      const relY = rect.height > 0 ? (e.clientY - rect.top) / rect.height : 0.5;
-                      const span = 0.018 / Math.max(1, zoom - 12);
-                      selectCandidatePoint(
-                        HUAMANGA_DEFAULT_CENTER.latitud + (0.5 - relY) * span,
-                        HUAMANGA_DEFAULT_CENTER.longitud + (relX - 0.5) * span,
-                      );
-                    }}
-                    onKeyDown={handleKeyboardNudge}
-                    aria-label="Marcador de entrada seleccionado. Usa las flechas del teclado o arrástralo para ajustar la posición."
-                    data-testid="ux03-map-marker"
-                    style={{
-                      position: "absolute",
-                      top: "44%",
-                      left: "50%",
-                      transform: "translate(-50%, -50%)",
-                      padding: "6px 12px",
-                      borderRadius: 999,
-                      border: "2px solid #ffffff",
-                      background: ubicacionConfirmada ? "#166534" : "#7c3aed",
-                      color: "#ffffff",
-                      fontWeight: 700,
-                      fontSize: "0.82rem",
-                      boxShadow: "0 6px 16px rgba(15, 23, 42, 0.28)",
-                      cursor: disabled ? "default" : "grab",
-                      display: "inline-flex",
-                      alignItems: "center",
-                      gap: 6,
-                    }}
-                  >
-                    <M02Icon kind="pin" size={15} />
-                    <span>{ubicacionConfirmada ? "Entrada confirmada" : "Entrada candidata"}</span>
-                  </button>
+              <div
+                className="ux03-leaflet-attribution-bar leaflet-control-attribution"
+                data-testid="ux03-map-attribution"
+              >
+                {effectiveConfig.modo === "real" ? (
+                  <span>
+                    {GEOAPIFY_ATTRIBUTION_LINKS.map((item) => (
+                      <span key={item.href}>
+                        {item.prefijo}
+                        <a href={item.href} target="_blank" rel="noopener noreferrer">
+                          {item.etiqueta}
+                        </a>
+                        {item.sufijo}
+                      </span>
+                    ))}
+                  </span>
+                ) : (
+                  <span data-testid="ux03-simulated-grid-badge">
+                    Cuadrícula sintética local Leaflet (zoom {zoom}x · sin tráfico cartográfico externo ni persistencia comercial)
+                  </span>
                 )}
               </div>
             </div>
-          )}
-
-          {!modoDobleControlado && (
-            <>
-              {effectiveConfig.habilitado && !effectiveConfig.capturaHabilitada && mapState === "ready" && (
-                <div className="m02-alert m02-alert-info" role="note" data-testid="ux03-google-capture-disabled-notice">
-                  Vista de referencia Google Maps activa. La captura directa por clic sobre la cartografía de Google permanece deshabilitada hasta completar la validación normativa de almacenamiento; utiliza «Usar mi ubicación» o ingresa el punto manualmente.
-                </div>
-              )}
-              <div
-                ref={mapContainerRef}
-                style={{
-                  display: mapState === "error" ? "none" : "block",
-                  width: "100%",
-                  height: 260,
-                  borderRadius: 14,
-                  overflow: "hidden",
-                  border: "1px solid var(--m02-glass-border)",
-                }}
-                aria-label="Mapa de ubicación en Huamanga"
-              />
-            </>
           )}
         </div>
       )}

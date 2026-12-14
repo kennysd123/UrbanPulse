@@ -1240,3 +1240,116 @@
     padding-bottom: 12px;
   }
 }
+
+/* ==========================================================================
+   GEO01 · Superficies cartográficas Leaflet + Geoapify / GridLayer simulado
+   ========================================================================== */
+.ux03-leaflet-shell {
+  position: relative;
+  width: 100%;
+  min-width: 0;
+  border-radius: 14px;
+  overflow: hidden;
+  border: 1px solid var(--m02-glass-border);
+  background: #f8fafc;
+}
+
+.ux03-leaflet-viewport {
+  width: 100%;
+  height: 270px;
+  min-height: 230px;
+  z-index: 1;
+  outline: none;
+}
+
+.ux03-leaflet-viewport.is-public {
+  height: 245px;
+}
+
+.ux03-leaflet-viewport:focus-visible {
+  outline: 3px solid var(--m02-violet);
+  outline-offset: -3px;
+}
+
+.ux03-leaflet-viewport.is-interactive {
+  cursor: crosshair;
+}
+
+.ux03-leaflet-marker-icon {
+  background: transparent !important;
+  border: 0 !important;
+}
+
+.ux03-leaflet-pin {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 999px 999px 999px 4px;
+  transform: rotate(-45deg);
+  background: #7c3aed;
+  border: 2.5px solid #ffffff;
+  box-shadow: 0 6px 16px rgba(15, 23, 42, 0.32);
+  transition: background-color 140ms ease, transform 140ms ease;
+}
+
+.ux03-leaflet-pin.is-confirmed {
+  background: #166534;
+}
+
+.ux03-leaflet-pin-dot {
+  width: 11px;
+  height: 11px;
+  border-radius: 999px;
+  background: #ffffff;
+  transform: rotate(45deg);
+}
+
+.ux03-leaflet-synthetic-tile {
+  box-sizing: border-box;
+  width: 256px;
+  height: 256px;
+  border: 1px dashed rgba(124, 58, 237, 0.24);
+  background-color: #f8f7ff;
+  background-image:
+    linear-gradient(to right, rgba(124, 58, 237, 0.08) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(124, 58, 237, 0.08) 1px, transparent 1px),
+    linear-gradient(135deg, rgba(91, 33, 182, 0.04) 0%, rgba(16, 185, 129, 0.05) 100%);
+  background-size: 32px 32px, 32px 32px, 100% 100%;
+  color: #4c1d95;
+  font-family: Inter, system-ui, sans-serif;
+  font-size: 11px;
+  font-weight: 600;
+  padding: 8px 10px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  user-select: none;
+  pointer-events: none;
+}
+
+.ux03-leaflet-attribution-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 12px;
+  padding: 7px 12px;
+  font-size: 0.76rem;
+  line-height: 1.35;
+  color: var(--m02-muted);
+  background: rgba(255, 255, 255, 0.96);
+  border-top: 1px solid var(--m02-glass-border);
+}
+
+.ux03-leaflet-attribution-bar a {
+  color: var(--m02-violet-deep);
+  font-weight: 600;
+  text-decoration: underline;
+}
+
+.ux03-leaflet-attribution-bar a:focus-visible {
+  outline: 2px solid var(--m02-violet);
+  outline-offset: 2px;
+}

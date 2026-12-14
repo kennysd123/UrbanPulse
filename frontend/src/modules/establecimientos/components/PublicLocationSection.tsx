@@ -1,27 +1,32 @@
-/// <reference types="google.maps" />
-import { importLibrary, setOptions } from "@googlemaps/js-api-loader";
 import { useEffect, useRef, useState } from "react";
 import { formatM02Distrito, type M02Ubicacion } from "../types/establecimiento.https";
 import {
+  cargarLeafletCliente,
+  montarMapaLeaflet,
+  type CargadorLeaflet,
+  type ControladorMapaLeaflet,
+} from "../utils/ux03LeafletRuntime";
+import {
+  GEOAPIFY_ATTRIBUTION_LINKS,
   construirUrlComoLlegar,
-  esOrigenLocalDesarrollo,
   esParCoordenadasValido,
   leerConfiguracionMapas,
+  sanitizarMensajeCartografico,
   type Ux03ConfiguracionMapas,
 } from "../utils/ux03MapConfig";
 import { M02Icon } from "./M02Ui";
 
-let publicMapsConfiguredKey: string | null = null;
 const MIN_PUBLIC_MAP_RETRY_MS = 1200;
 
 /**
- * Sección pública de ubicación en la ficha del establecimiento (Mandato §§23–24 y R1.1):
+ * Sección pública de ubicación en la ficha del establecimiento con Leaflet + Geoapify / GridLayer local (GEO01):
  * - Muestra dirección, distrito y referencia siempre disponibles.
  * - Cuando existen coordenadas públicas confirmadas:
- *   - Presenta «Cómo llegar» hacia `https://www.google.com/maps/dir/?api=1&destination=LAT%2CLON`
- *     con `rel="noopener noreferrer"`, sin origen, sin clave de API y disponible aunque el mapa interactivo falle.
- *   - Carga el mapa interactivo únicamente bajo demanda («Ver ubicación en mapa»), conservando atribución legal de Google
- *     y liberando recursos/listeners al desmontar.
+ *   - Presenta «Cómo llegar» mediante Google Maps URLs (`https://www.google.com/maps/dir/?api=1&destination=LAT%2CLON`)
+ *     por acción explícita del usuario, con `rel="noopener noreferrer"`, sin origen, sin clave de API y disponible
+ *     incluso cuando el mapa interactivo está deshabilitado o falla la carga de teselas.
+ *   - Carga el mapa Leaflet únicamente bajo demanda («Ver ubicación en mapa»), muestra atribución legal visible y
+ *     enlazada (`Geoapify`, `OpenMapTiles`, `OpenStreetMap`) en modo real y libera recursos/listeners al desmontar.
  * - Cuando no existen coordenadas confirmadas:
  *   - Indica «Ubicación exacta sin configurar», no muestra un mapa ficticio y ofrece «Copiar dirección».
  */
@@ -29,34 +34,30 @@ export function PublicLocationSection({
   nombreEstablecimiento,
   ubicacion,
   configOverride,
-  modoDobleControlado: modoDobleProp = false,
   simularFalloMapa = false,
+  leafletLoaderOverride,
 }: {
   nombreEstablecimiento: string;
   ubicacion: M02Ubicacion;
   configOverride?: Ux03ConfiguracionMapas;
-  modoDobleControlado?: boolean;
   simularFalloMapa?: boolean;
+  leafletLoaderOverride?: CargadorLeaflet;
 }) {
-  const modoDobleControlado =
-    modoDobleProp ||
-    Boolean(
-      typeof window !== "undefined" &&
-        esOrigenLocalDesarrollo(window.location.origin) &&
-        (window as unknown as { __UX03_ISOLATED_MAP_DOUBLE__?: boolean }).__UX03_ISOLATED_MAP_DOUBLE__ === true,
-    );
   const effectiveConfig = configOverride ?? leerConfiguracionMapas();
   const coordenadasConfirmadas = esParCoordenadasValido(ubicacion.coordenadas) ? ubicacion.coordenadas : null;
   const urlComoLlegar = construirUrlComoLlegar(coordenadasConfirmadas);
 
   const [mostrarMapa, setMostrarMapa] = useState(false);
+  const [reloadNonce, setReloadNonce] = useState(0);
   const [estadoMapa, setEstadoMapa] = useState<"idle" | "loading" | "ready" | "error">("idle");
   const [mensajeErrorMapa, setMensajeErrorMapa] = useState<string>();
+  const [mensajeErrorTeselas, setMensajeErrorTeselas] = useState<string>();
   const [direccionCopiada, setDireccionCopiada] = useState(false);
 
   const containerRef = useRef<HTMLDivElement | null>(null);
-  const markerRef = useRef<google.maps.marker.AdvancedMarkerElement | null>(null);
+  const leafletControllerRef = useRef<ControladorMapaLeaflet | null>(null);
   const lastAttemptRef = useRef(0);
+  const unmountedRef = useRef(false);
 
   const direccionTextoCompleto = [
     ubicacion.direccionCivil,
@@ -68,14 +69,26 @@ export function PublicLocationSection({
     .join(", ");
 
   useEffect(() => {
+    unmountedRef.current = false;
+    return () => {
+      unmountedRef.current = true;
+      if (leafletControllerRef.current) {
+        leafletControllerRef.current.destruir();
+        leafletControllerRef.current = null;
+      }
+    };
+  }, []);
+
+  useEffect(() => {
     setMostrarMapa(false);
     setEstadoMapa("idle");
     setMensajeErrorMapa(undefined);
+    setMensajeErrorTeselas(undefined);
     setDireccionCopiada(false);
   }, [nombreEstablecimiento, ubicacion.direccionCivil, ubicacion.distrito]);
 
   useEffect(() => {
-    if (!mostrarMapa || !coordenadasConfirmadas || modoDobleControlado) return;
+    if (!mostrarMapa || !coordenadasConfirmadas) return;
 
     if (simularFalloMapa) {
       setEstadoMapa("error");
@@ -85,7 +98,7 @@ export function PublicLocationSection({
       return;
     }
 
-    if (!effectiveConfig.habilitado || !effectiveConfig.apiKey) {
+    if (!effectiveConfig.habilitado || effectiveConfig.modo === "deshabilitado") {
       setEstadoMapa("error");
       setMensajeErrorMapa(
         "La vista interactiva del mapa no está disponible en este momento. Utiliza «Cómo llegar» para abrir la ubicación exacta en Google Maps.",
@@ -93,48 +106,44 @@ export function PublicLocationSection({
       return;
     }
 
+    if (!containerRef.current) return;
+
     let cancelado = false;
     setEstadoMapa("loading");
     setMensajeErrorMapa(undefined);
+    setMensajeErrorTeselas(undefined);
 
     (async () => {
       try {
-        if (publicMapsConfiguredKey !== effectiveConfig.apiKey) {
-          setOptions({
-            key: effectiveConfig.apiKey,
-            v: "weekly",
-            language: "es",
-            region: "PE",
-          });
-          publicMapsConfiguredKey = effectiveConfig.apiKey;
+        const L = await cargarLeafletCliente(leafletLoaderOverride);
+        if (cancelado || unmountedRef.current || !containerRef.current) return;
+
+        if (leafletControllerRef.current) {
+          leafletControllerRef.current.destruir();
+          leafletControllerRef.current = null;
         }
 
-        const [{ Map }, { AdvancedMarkerElement }] = await Promise.all([
-          importLibrary("maps") as Promise<google.maps.MapsLibrary>,
-          importLibrary("marker") as Promise<google.maps.MarkerLibrary>,
-        ]);
-
-        if (cancelado || !containerRef.current) return;
-
-        const center = { lat: coordenadasConfirmadas.latitud, lng: coordenadasConfirmadas.longitud };
-        const map = new Map(containerRef.current, {
-          center,
-          zoom: 16,
-          ...(effectiveConfig.mapId ? { mapId: effectiveConfig.mapId } : {}),
-          mapTypeControl: false,
-          streetViewControl: false,
-          fullscreenControl: true,
+        const controller = montarMapaLeaflet({
+          L,
+          container: containerRef.current,
+          config: effectiveConfig,
+          coordenadasIniciales: coordenadasConfirmadas,
+          confirmadoInicial: true,
+          zoomInicial: 16,
+          permitirCaptura: false,
+          tituloMarcador: nombreEstablecimiento,
+          onTileError: (mensaje) => {
+            if (cancelado || unmountedRef.current) return;
+            setMensajeErrorTeselas(sanitizarMensajeCartografico(mensaje, effectiveConfig.apiKey));
+          },
         });
 
-        markerRef.current = new AdvancedMarkerElement({
-          map,
-          position: center,
-          title: nombreEstablecimiento,
-        });
-
+        leafletControllerRef.current = controller;
         setEstadoMapa("ready");
-      } catch {
-        if (cancelado) return;
+      } catch (err) {
+        if (cancelado || unmountedRef.current) return;
+        const _seguro = sanitizarMensajeCartografico(err, effectiveConfig.apiKey);
+        void _seguro;
         setEstadoMapa("error");
         setMensajeErrorMapa(
           "No se pudo mostrar el mapa interactivo. Puedes reintentar o abrir directamente «Cómo llegar».",
@@ -144,37 +153,34 @@ export function PublicLocationSection({
 
     return () => {
       cancelado = true;
-      if (markerRef.current) {
-        markerRef.current.map = null;
-        markerRef.current = null;
+      if (leafletControllerRef.current) {
+        leafletControllerRef.current.destruir();
+        leafletControllerRef.current = null;
       }
     };
   }, [
     mostrarMapa,
-    coordenadasConfirmadas,
-    modoDobleControlado,
+    reloadNonce,
+    coordenadasConfirmadas?.latitud,
+    coordenadasConfirmadas?.longitud,
     simularFalloMapa,
+    effectiveConfig.modo,
     effectiveConfig.habilitado,
     effectiveConfig.apiKey,
-    effectiveConfig.mapId,
     nombreEstablecimiento,
+    leafletLoaderOverride,
   ]);
 
   function solicitarCargaMapa() {
     const ahora = Date.now();
     if (ahora - lastAttemptRef.current < MIN_PUBLIC_MAP_RETRY_MS) return;
     lastAttemptRef.current = ahora;
-    setMostrarMapa(true);
-    if (modoDobleControlado) {
-      if (simularFalloMapa) {
-        setEstadoMapa("error");
-        setMensajeErrorMapa(
-          "No pudimos cargar la vista del mapa en este momento. La dirección y el botón «Cómo llegar» siguen disponibles.",
-        );
-      } else {
-        setEstadoMapa("ready");
-        setMensajeErrorMapa(undefined);
-      }
+    if (!mostrarMapa) {
+      setMostrarMapa(true);
+    } else {
+      setMensajeErrorMapa(undefined);
+      setMensajeErrorTeselas(undefined);
+      setReloadNonce((n) => n + 1);
     }
   }
 
@@ -265,7 +271,7 @@ export function PublicLocationSection({
 
       {coordenadasConfirmadas && !mostrarMapa && (
         <span className="m02-hint">
-          El mapa interactivo se carga bajo demanda desde Google Maps únicamente cuando pulsas «Ver ubicación en mapa».
+          El mapa interactivo se carga bajo demanda únicamente cuando pulsas «Ver ubicación en mapa».
         </span>
       )}
 
@@ -295,71 +301,57 @@ export function PublicLocationSection({
             </div>
           )}
 
-          {modoDobleControlado && estadoMapa === "ready" && (
+          {mensajeErrorTeselas && estadoMapa === "ready" && (
             <div
-              style={{
-                borderRadius: 14,
-                border: "2px dashed rgba(124, 58, 237, 0.4)",
-                background: "linear-gradient(135deg, #f5f3ff 0%, #eef2ff 100%)",
-                padding: 14,
-                display: "grid",
-                gap: 10,
-              }}
-              data-testid="public-controlled-map-double"
+              className="m02-alert m02-alert-warn"
+              role="alert"
+              style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, flexWrap: "wrap" }}
+              data-testid="public-tile-error"
             >
-              <span className="m02-badge is-neutral" style={{ justifySelf: "start" }}>
-                Vista cartográfica simulada (doble controlado de verificación)
+              <span>
+                No pudimos mostrar todas las teselas del mapa en este momento. Puedes reintentar o abrir directamente «Cómo llegar».
               </span>
-              <div
-                role="img"
-                aria-label={`Ubicación confirmada de ${nombreEstablecimiento} en ${ubicacion.direccionCivil}`}
-                style={{
-                  height: 200,
-                  borderRadius: 12,
-                  background:
-                    "repeating-linear-gradient(0deg, rgba(124,58,237,0.08), rgba(124,58,237,0.08) 1px, transparent 1px, transparent 26px), repeating-linear-gradient(90deg, rgba(124,58,237,0.08), rgba(124,58,237,0.08) 1px, transparent 1px, transparent 26px), #ffffff",
-                  border: "1px solid rgba(124, 58, 237, 0.25)",
-                  display: "grid",
-                  placeItems: "center",
-                }}
+              <button
+                type="button"
+                className="m02-btn m02-btn-secondary m02-btn-sm"
+                onClick={solicitarCargaMapa}
               >
-                <div
-                  style={{
-                    padding: "7px 14px",
-                    borderRadius: 999,
-                    background: "#7c3aed",
-                    color: "#ffffff",
-                    fontWeight: 700,
-                    fontSize: "0.86rem",
-                    display: "inline-flex",
-                    alignItems: "center",
-                    gap: 6,
-                    boxShadow: "0 6px 16px rgba(15, 23, 42, 0.24)",
-                  }}
-                >
-                  <M02Icon kind="pin" size={16} />
-                  <span>{nombreEstablecimiento}</span>
-                </div>
-              </div>
-              <span className="m02-hint">
-                Datos cartográficos © Google (atribución visible conservada en integración real con Google Maps).
-              </span>
+                Reintentar mapa
+              </button>
             </div>
           )}
 
-          {!modoDobleControlado && (
-            <div
-              ref={containerRef}
-              style={{
-                display: estadoMapa === "error" ? "none" : "block",
-                width: "100%",
-                height: 240,
-                borderRadius: 14,
-                overflow: "hidden",
-                border: "1px solid var(--m02-glass-border)",
-              }}
-              aria-label={`Mapa de ubicación de ${nombreEstablecimiento}`}
-            />
+          {estadoMapa !== "error" && (
+            <div className="ux03-leaflet-shell" data-testid="public-leaflet-shell">
+              <div
+                ref={containerRef}
+                className="ux03-leaflet-viewport is-public"
+                aria-label={`Mapa de ubicación confirmada de ${nombreEstablecimiento}`}
+                data-testid="public-map-surface"
+              />
+              <div
+                className="ux03-leaflet-attribution-bar leaflet-control-attribution"
+                data-testid="public-map-attribution"
+              >
+                {effectiveConfig.modo === "real" ? (
+                  <span>
+                    {GEOAPIFY_ATTRIBUTION_LINKS.map((item) => (
+                      <span key={item.href}>
+                        {item.prefijo}
+                        <a href={item.href} target="_blank" rel="noopener noreferrer">
+                          {item.etiqueta}
+                        </a>
+                        {item.sufijo}
+                      </span>
+                    ))}
+                  </span>
+                ) : (
+                  <span data-testid="public-simulated-grid-badge">
+                    Vista cartográfica simulada local (Leaflet GridLayer · sin solicitudes externas)
+                  </span>
+                )}
+              </div>
+            </div>
           )}
         </div>
       )}
