@@ -90,6 +90,9 @@ La configuración por defecto funciona sin archivo. Para cambiarla, copie `urban
 | `registroClientes` | `false` | Permite el autorregistro de clientes desde la web. |
 | `swagger` | `true` | Publica Swagger UI en `/docs`. |
 | `sesionMinutos` | `60` | Vigencia de la sesión. |
+| `mapasModo` | `deshabilitado` | [ADR-016](Doc/01-analisis-de-sistema/adr/ADR-016-cartografia-establecimientos.md). Usar `real` para Geoapify o `simulado` solo en pruebas de desarrollo con multimedia local y base sintética. |
+| `mapasArchivo` | `null` | Ruta externa al archivo con una línea VITE_GEOAPIFY_API_KEY. La clave es visible en el navegador y debe restringirse. |
+| `mapasCaptura` | `false` | Permite seleccionar un punto sobre el mapa habilitado. El titular debe confirmarlo. |
 | `multimedia` | `local` | Almacén de fotografías (ADR-015): `local` (en `<runtime>/multimedia`), `r2` (Cloudflare R2, bucket privado; el backend entrega las imágenes) o `deshabilitado`. |
 | `multimediaDirectorio` | `null` | Carpeta del almacén `local` si no se usa `<runtime>/multimedia`. Fuera del repositorio. |
 | `multimediaArchivoR2` | `null` | Con `r2`: **ruta** de un archivo privado fuera del repositorio con las credenciales. El lanzador no muestra sus valores; nunca copie credenciales en la configuración. |

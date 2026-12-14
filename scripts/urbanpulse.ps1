@@ -44,6 +44,9 @@ function Get-Configuracion {
         multimediaArchivoR2 = $null
         # Prefijo opcional de las claves de objeto (por defecto urbanpulse/<entorno>); separa runtimes que comparten bucket.
         multimediaPrefijo = $null
+        mapasModo = 'deshabilitado'
+        mapasCaptura = $false
+        mapasArchivo = $null
     }
     $archivo = if ($env:URBANPULSE_CONFIG) { Resolve-Ruta $env:URBANPULSE_CONFIG } else { Join-Path $raiz 'urbanpulse.local.json' }
     $origen = 'valores por defecto'
@@ -81,9 +84,23 @@ function Get-Configuracion {
     $c.multimediaArchivoR2 = Resolve-Ruta $c.multimediaArchivoR2
     if ($c.multimedia -eq 'r2' -and !$c.multimediaArchivoR2) { throw 'Con multimedia = r2 indique multimediaArchivoR2 (ruta del archivo privado, fuera del repositorio).' }
     if ($c.multimediaPrefijo -and $c.multimediaPrefijo -cnotmatch '^[a-z0-9][a-z0-9_-]*(/[a-z0-9][a-z0-9_-]*){0,5}$') { throw 'multimediaPrefijo solo admite segmentos en minusculas, digitos, - y _ separados por /.' }
+    if ($c.mapasModo -isnot [string] -or $c.mapasModo -cnotin @('deshabilitado','real','simulado') -or $c.mapasCaptura -isnot [bool]) {
+        throw 'Revise mapasModo (deshabilitado, real o simulado) y mapasCaptura (booleano).'
+    }
+    if ($c.mapasModo -eq 'simulado' -and ($c.entorno -ne 'desarrollo' -or $c.multimedia -ne 'local')) {
+        throw 'Simulacion solo para pruebas en desarrollo con multimedia local.'
+    }
+    if ($c.mapasModo -eq 'real') {
+        $c.mapasArchivo = Resolve-Ruta $c.mapasArchivo
+        if (!$c.mapasArchivo -or !(Test-Path -LiteralPath $c.mapasArchivo -PathType Leaf)) {
+            Write-Warning 'Sin archivo de Geoapify. Mapas deshabilitados.'
+            $c.mapasModo = 'deshabilitado'
+        }
+    }
+    if ($c.mapasModo -eq 'deshabilitado') { $c.mapasCaptura = $false }
     $c.tls = Resolve-Ruta $c.tls
     $c.node = Resolve-Ruta $c.node
-    foreach ($nombre in @('runtime', 'tls', 'multimediaDirectorio', 'multimediaArchivoR2')) {
+    foreach ($nombre in @('runtime', 'tls', 'multimediaDirectorio', 'multimediaArchivoR2', 'mapasArchivo')) {
         if (!$c[$nombre]) { continue }
         if ($c[$nombre].StartsWith($raiz.TrimEnd('\') + '\', [StringComparison]::OrdinalIgnoreCase) -or $c[$nombre] -eq $raiz) {
             throw "La carpeta '$nombre' ($($c[$nombre])) debe estar fuera del repositorio: contiene la base SQLite o claves privadas."
@@ -129,7 +146,7 @@ try {
     switch ($Accion) {
         'configuracion' {
             Write-Output "Configuracion ($($config.origen)):"
-            $config | Select-Object entorno, puertoApi, puertoWeb, runtime, tls, node, registroClientes, swagger, sesionMinutos, multimedia, multimediaDirectorio, multimediaArchivoR2, multimediaPrefijo | Format-List
+            $config | Select-Object entorno, puertoApi, puertoWeb, runtime, tls, node, registroClientes, swagger, sesionMinutos, multimedia, multimediaDirectorio, multimediaArchivoR2, multimediaPrefijo, mapasModo, mapasCaptura | Format-List
         }
         'certificados' {
             $script = Join-Path $PSScriptRoot 'certificados-desarrollo.ps1'
@@ -212,6 +229,7 @@ try {
             if ($config.registroClientes) { $env:URBANPULSE_USUARIOS_REGISTRO = '1' } else { Remove-Item Env:URBANPULSE_USUARIOS_REGISTRO -ErrorAction SilentlyContinue }
             try {
                 $argumentos = @{
+                    MapasModo = $config.mapasModo; MapasCaptura = $config.mapasCaptura; MapasArchivo = $config.mapasArchivo
                     PuertoApi = $config.puertoApi; PuertoWeb = $config.puertoWeb; Runtime = $config.runtime
                     CertificadoHoja = $tls.hoja; ClaveHoja = $tls.clave; CaDesarrollo = $tls.ca
                     Entorno = $config.entorno; Swagger = $(if ($config.swagger) { '1' } else { '0' }); SesionMinutos = $config.sesionMinutos

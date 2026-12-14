@@ -118,6 +118,13 @@ export default defineConfig(({ command, mode }) => {
     proxy["^/socket\\.io(?:/|\\?|$)"] = { ...route, ws: true };
   }
 
+  // Las fotografías se sirven por el backend propio. Solo el mapa real requiere imágenes externas.
+  const teselas = env.VITE_MAPAS_MODO === "real" ? " https://maps.geoapify.com" : "";
+  const headers = {
+    "Referrer-Policy": "strict-origin-when-cross-origin",
+    "Content-Security-Policy": `img-src 'self' data: blob:${teselas}`,
+  };
+
   const allowedPatterns = Object.keys(proxy).map((p) => new RegExp(p));
   const isEnabledApiPath = (url: string) => allowedPatterns.some((re) => re.test(url));
 
@@ -156,7 +163,7 @@ export default defineConfig(({ command, mode }) => {
         },
       },
     },
-    server: { host: "127.0.0.1", port: 5173, strictPort: true, ...(httpsConfig ? { https: httpsConfig } : {}), proxy },
-    preview: { host: "127.0.0.1", port: 4173, strictPort: true, ...(httpsConfig ? { https: httpsConfig } : {}), proxy },
+    server: { host: "127.0.0.1", port: 5173, strictPort: true, headers, ...(httpsConfig ? { https: httpsConfig } : {}), proxy },
+    preview: { host: "127.0.0.1", port: 4173, strictPort: true, headers, ...(httpsConfig ? { https: httpsConfig } : {}), proxy },
   };
 });

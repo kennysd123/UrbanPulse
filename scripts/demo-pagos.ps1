@@ -17,6 +17,9 @@ param(
     [ValidateSet('demostracion', 'desarrollo')][string]$Entorno = 'demostracion',
     [ValidateSet('0', '1')][string]$Swagger = '1',
     [ValidateRange(1, 1440)][int]$SesionMinutos = 60,
+    [ValidateSet('deshabilitado','real','simulado')][string]$MapasModo = 'deshabilitado',
+    [bool]$MapasCaptura = $false,
+    [string]$MapasArchivo,
     [switch]$Estado
 )
 $ErrorActionPreference = 'Stop'
@@ -364,8 +367,35 @@ try {
     }
     Write-RegistroProcesos $registro
     EsperarServidor "$api/openapi.json" $procesos
-    # Vite recibe el destino real por la variable dedicada del proxy.
-    $procesos += Start-Process -FilePath $node -ArgumentList @('"node_modules/vite/bin/vite.js"', '--port', "$puertoWeb") -WorkingDirectory $frontend -PassThru -WindowStyle Hidden -RedirectStandardInput $entradaVacia -RedirectStandardOutput (Join-Path $runtime 'web.log') -RedirectStandardError (Join-Path $runtime 'web.err.log')
+    # Solo el hijo web necesita la clave de navegador. No pasarla como argumento ni escribirla.
+    $opcionesWeb = @('"node_modules/vite/bin/vite.js"', '--port', "$puertoWeb")
+    $claveMapa = '-'
+    if ($MapasModo -eq 'real') {
+        try {
+            $lineas = @(Get-Content -LiteralPath $MapasArchivo -ErrorAction Stop | Where-Object { $_ -cmatch '^VITE_GEOAPIFY_API_KEY=' })
+            if ($lineas.Count -eq 1 -and $lineas[0] -cmatch '^VITE_GEOAPIFY_API_KEY=([a-zA-Z0-9_-]{16,128})\s*$') {
+                $claveMapa = $Matches[1]
+            }
+        } catch { $claveMapa = '-' }
+        if ($claveMapa -eq '-') {
+            Write-Warning 'Configuracion de Geoapify no disponible. Se conserva la ubicacion textual.'
+            $MapasModo = 'deshabilitado'
+        }
+    } elseif ($MapasModo -eq 'simulado') {
+        if ($Entorno -ne 'desarrollo' -or $env:URBANPULSE_MEDIA_PROVIDER -ne 'local') { throw 'Simulacion fuera de pruebas.' }
+        $opcionesWeb += @('--mode', 'test')
+    }
+    $mapasWeb = @{
+        VITE_MAPAS_MODO = $MapasModo
+        VITE_MAPAS_CAPTURA_HABILITADA = ($MapasCaptura -and $MapasModo -ne 'deshabilitado').ToString().ToLowerInvariant()
+        VITE_GEOAPIFY_API_KEY = $claveMapa
+    }
+    foreach ($nombre in $mapasWeb.Keys) {
+        $previas[$nombre] = [Environment]::GetEnvironmentVariable($nombre, 'Process')
+        [Environment]::SetEnvironmentVariable($nombre, $mapasWeb[$nombre], 'Process')
+    }
+    Write-Output "Mapas: $MapasModo"
+    $procesos += Start-Process -FilePath $node -ArgumentList $opcionesWeb -WorkingDirectory $frontend -PassThru -WindowStyle Hidden -RedirectStandardInput $entradaVacia -RedirectStandardOutput (Join-Path $runtime 'web.log') -RedirectStandardError (Join-Path $runtime 'web.err.log')
     $registro.procesos += [ordered]@{ rol = 'web'; pid = $procesos[1].Id; inicio = "$(Get-InicioUtc $procesos[1].Id)"; patron = $patronWeb }
     Write-RegistroProcesos $registro
     EsperarServidor $web $procesos

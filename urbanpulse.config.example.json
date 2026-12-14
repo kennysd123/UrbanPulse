@@ -14,5 +14,9 @@
   "multimediaDirectorio": null,
   "multimediaArchivoR2": null,
   "_multimediaPrefijo": "Opcional: prefijo de las claves de objeto (por defecto urbanpulse/<entorno>), p. ej. para separar un runtime de pruebas de otro de aceptacion que comparten bucket.",
-  "multimediaPrefijo": null
+  "multimediaPrefijo": null,
+  "_mapas": "real requiere mapasArchivo externo con VITE_GEOAPIFY_API_KEY. simulado solo para pruebas en desarrollo con multimedia local.",
+  "mapasModo": "deshabilitado",
+  "mapasCaptura": false,
+  "mapasArchivo": null
 }
